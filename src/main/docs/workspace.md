@@ -122,6 +122,25 @@ limit means an unconstrained axis; equal limits mean a locked axis. Missing limi
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
 affected preview. A suitable skeleton node frame is required for world geometry.
 
+`requested_linear_reference` describes the source `useLinearReferenceFrameA` request;
+legacy `linear_reference` is a deprecated alias for that request. Neither identifies the
+solver's effective basis. `effective_linear_reference` is therefore `null`: importing XML
+does not identify an installed provider. Old saved documents retain their source bytes and
+gain the explicit request/effective distinction when reopened.
+
+The reviewed FSMP 4.1.1 adapter uses Bullet Spring2: false leaves the XML bodies unswapped,
+while true swaps their roles. Spring2 projects the joint displacement through its effective
+frame A inverse. A source request labelled B is consequently not proof of frame-B projection.
+See the pinned [FSMP adapter](https://github.com/DaymareOn/hdtSMP64/blob/e52ad960048c14e637d14fcbd65314ca017fc3b8/src/hdtSkyrimSystem.cpp#L1174),
+[Spring2 wrapper](https://github.com/DaymareOn/hdtSMP64/blob/e52ad960048c14e637d14fcbd65314ca017fc3b8/src/hdtSkinnedMesh/hdtGeneric6DofConstraint.cpp#L4)
+and [Bullet 3.25 projection](https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletDynamics/ConstraintSolver/btGeneric6DofSpring2Constraint.cpp#L591).
+
+`rest_node_joint_frames.a/b.matrix` derives the common authored rest joint frame in each
+supplied node's coordinates; unavailable/unsupported nodes return `null`. For identity
+`frameInA` with B one local Y unit from A, the derived B pivot is `(0,-1,0)`, not B's origin.
+A moving pivot must be transformed with its node before measuring displacement. These are
+derived rest **node** frames, not observed Havok bodies or stored solver constraints.
+
 CBPC collision sections show spheres and capsules in the skeleton **node** frame, including
 full names such as `NPC L Hand [LHnd]`. `&` joins endpoints; `|` separates weight-0 and
 weight-100 geometry. **Contact preview weight (0–100)** interpolates those endpoints and radii;

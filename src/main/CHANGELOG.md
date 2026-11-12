@@ -11,6 +11,8 @@
   and retain field read-only/minimum controls after replacing source documents.
 - Search physics parameters by their readable body/constraint group names.
 - Keep all Ranges records and overlays visible after filtering a body in Configuration.
+- Distinguish source reference requests from unresolved provider projection, including old
+  saved documents, and expose derived rest-node joint pivots for both bodies.
 
 All notable changes to morphbench. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbering follows

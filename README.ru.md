@@ -1,7 +1,7 @@
 # Morphbench
 
 Верстак для Windows: меши Skyrim NIF/TRI, морфы, шары охвата и капсулы столкновений
-скелета. В версии 0.8.9 доступны Морфы, Коллайдеры, Физика, автоматизация CLI/HTTP и браузерные
+скелета. В версии 0.9.0 доступны Морфы, Коллайдеры, Физика, автоматизация CLI/HTTP и браузерные
 плагины. Ищите меши по имени или пути слева, управляйте плагинами в отдельном меню.
 Физика редактирует существующие настройки FSMP/CBPC и показывает заданные пределы и
 статическую геометрию коллизий без решателя провайдера. Встроенной вкладки Body Slots нет.
@@ -35,7 +35,7 @@ python release.py --list
 
 Готовые выпуски находятся среди [файлов GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases)
 и [файлов Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/194795).
-На GitHub есть отдельные релизы [Application 0.8.9](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.8.9)
+На GitHub есть отдельные релизы [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
 и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 Для первой установки скачайте оба пакета; если Launcher v3 уже установлен, достаточно
 обновить Application. На Nexus обе части тоже остаются отдельными загрузками.

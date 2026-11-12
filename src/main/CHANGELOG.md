@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.8.9] — 2026-11-12
+## [0.9.0] — 2026-11-12
 
 - Enable Physics configuration/range inspection in the workspace.
 - Preview source-preserving CBPC spheres/capsules at an explicit weight, using node frames

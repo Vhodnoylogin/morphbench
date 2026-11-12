@@ -154,8 +154,9 @@ class PhysicsWorkspaceMirror {
   envelopes(frames={},options={}) {
     const radius=this._finite(options.angular_radius===undefined?1:options.angular_radius),segments=options.angular_segments===undefined?24:options.angular_segments;
     const weight=this._finite(options.weight===undefined?0:options.weight),contactSegments=options.contact_segments===undefined?24:options.contact_segments;
+    const contactGeometry=options.contact_geometry===undefined?true:options.contact_geometry;
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
-    if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
+    if(typeof contactGeometry!=="boolean"||radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
     const vector=(items,size)=>{
@@ -171,6 +172,7 @@ class PhysicsWorkspaceMirror {
     for(const record of state.records) {
       const row=this._clone(record);result.records.push(row);
       if(record.type==="contact") {
+        if(!contactGeometry){Object.assign(row,{status:"withheld_unqualified_provider",local_endpoints:null,world_endpoints:null});warning("contact_geometry_withheld","physicsw.contactWithheld",record);continue;}
         Object.assign(row,{weight,status:"invalid_geometry",local_endpoints:null,world_endpoints:null});
         const geometry=record.geometry,low=geometry.low.map((end)=>vector(end,4)),high=geometry.high.map((end)=>vector(end,4));
         if(low.concat(high).some((end)=>!end||end[3]<0)){warning("invalid_contact","physicsw.invalidContact",record);continue;}

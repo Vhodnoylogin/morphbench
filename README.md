@@ -3,8 +3,8 @@
 A Windows workbench for Skyrim NIF/TRI meshes, morphs, bounds and skeleton collision
 capsules. Version 0.9.0 offers Morphs, Colliders, Physics, CLI/HTTP automation and browser plugins.
 Find meshes by name or path in the left sidebar; manage plugins in their own menu.
-Physics edits existing FSMP/CBPC settings and previews nominal limits and static contact
-geometry. It does not simulate a provider. Body Slots has no built-in tab.
+Physics edits existing FSMP/CBPC settings and shows nominal FSMP limits. CBPC spatial
+preview is withheld. No provider solver runs. Body Slots has no built-in tab.
 
 [Русская версия](README.ru.md) · [User guide](src/main/README.md) ·
 [Installation](src/main/docs/install-layout.md) · [Quick start](src/main/docs/quickstart.md)

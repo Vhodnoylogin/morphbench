@@ -141,15 +141,15 @@ supplied node's coordinates; unavailable/unsupported nodes return `null`. For id
 A moving pivot must be transformed with its node before measuring displacement. These are
 derived rest **node** frames, not observed Havok bodies or stored solver constraints.
 
-CBPC collision sections show spheres and capsules in the skeleton **node** frame, including
-full names such as `NPC L Hand [LHnd]`. `&` joins endpoints; `|` separates weight-0 and
-weight-100 geometry. **Contact preview weight (0–100)** interpolates those endpoints and radii;
-it does not change the displayed body's geometry. Exported workspace recipes retain this
-weight explicitly, including zero. Unequal radii use the two-sphere convex hull. Missing
-nodes, unsupported frames and malformed geometry withhold the affected shape. A Configuration
-group filters that tab's fields and wireframe. Ranges always shows all constraint/contact
-records and geometry, independently of that hidden filter. Contact lines are pink;
-configured limits remain separate.
+CBPC collision source preserves full names such as `NPC L Hand [LHnd]`, sphere/capsule
+numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. These numeric fields remain
+editable and exportable. Its spatial preview is withheld pending provider/game verification:
+the public Physics API and browser return `withheld_unqualified_provider`, no contact lines
+and no computed local/world endpoints. The notice appears in Ranges. Existing weight
+recipes remain readable; their spatial controls are hidden. No user setting enables this
+unqualified layer. Existing Colliders and PPB editing retain their released behavior.
+A Configuration group filters its fields and available FSMP wireframe. Ranges lists all
+records independently of that hidden filter, including explicit CBPC withheld status.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response
@@ -184,8 +184,8 @@ axis while the body remains still. Mass and damping changes have no animated pre
 
 Download the changed configuration, reopen it, and check that the intended parameter changed
 while comments and unrelated settings remain intact. A real CBPC TXT can be checked the same
-way for source editing. Supported collision shapes are displayed at the selected weight;
-dynamic parameter ranges are not inferred. These checks verify the
+way for source editing. CBPC spatial preview remains withheld; dynamic parameter ranges
+are not inferred. These checks verify the
 editor and configured limits. To evaluate actual motion, damping and contacts, test the
 exported configuration with its provider in the game.
 

@@ -374,7 +374,8 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24):
+    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24,
+                  contact_geometry=True):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
         Angular arcs are a unit glyph in radians; their radius is visual only. An unconstrained
@@ -383,7 +384,7 @@ class PhysicsWorkspace:
         radius, weight = _finite(angular_radius), _finite(weight)
         if not 0 <= weight <= 100:
             raise ValueError(t("physicsw.contactWeight"))
-        if (radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
+        if (type(contact_geometry) is not bool or radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
                 or type(contact_segments) is not int or not 3 <= contact_segments <= 256):
             raise ValueError(t("physicsw.geometry"))
         state = self.state()
@@ -414,6 +415,10 @@ class PhysicsWorkspace:
             row = copy.deepcopy(record)
             result["records"].append(row)
             if record.get("type") == "contact":
+                if not contact_geometry:
+                    row.update(status="withheld_unqualified_provider", local_endpoints=None, world_endpoints=None)
+                    warning("contact_geometry_withheld", t("physicsw.contactWithheld"), record.get("id"))
+                    continue
                 row.update(weight=weight, status="invalid_geometry", local_endpoints=None, world_endpoints=None)
                 geometry = record["geometry"]
                 low = [vector(endpoint, 4) for endpoint in geometry["low"]]

@@ -22,6 +22,7 @@
   "physicsw.component": "Component %(index)s",
   "physicsw.cbpcRaw": "Dynamic CBPC parameters are raw settings only. Offset clamps are not final displacement or direct angles. Contact geometry is separate; forces, collision response and provider behavior are not simulated.",
   "physicsw.contactWeight": "Contact preview weight must be between 0 and 100.",
+  "physicsw.contactWithheld": "CBPC contact geometry preview is unavailable. Raw source settings remain editable.",
   "physicsw.contactNominal": "Configured CBPC contact geometry at the selected weight and rest node frames; no actor filtering or contact solver is evaluated.",
   "physicsw.invalidContact": "Invalid contact geometry; no shape was inferred.",
   "physicsw.contactRadius": "Contact radius cannot be negative.",

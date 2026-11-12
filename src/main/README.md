@@ -25,8 +25,8 @@ The project was extracted from Skyrim-Mods on 2026-10-02. All 42 retained histor
 the module contents and Git LFS were verified on 2026-10-03. The old local and remote
 `Skyrim-Mods/morphbench` branches were deleted after verification; historical checkouts remain.
 
-Version **0.9.0** enables the Physics editor for existing FSMP/CBPC settings, nominal limits
-and static contact geometry. It retains mesh search, the model sidebar, the Plugins menu,
+Version **0.9.0** enables the Physics editor for existing FSMP/CBPC settings and nominal FSMP
+limits; unqualified CBPC spatial preview is withheld. It retains mesh search, the model sidebar, the Plugins menu,
 visual capsule editing, source-preserving [PPB tuning editing](docs/ppb.md), browser API v1
 and the distinction between [native file visibility](docs/visibility.md) and viewer selection.
 The workspace enables **Morphs**, **Colliders** and **Physics**. No provider solver runs.
@@ -304,8 +304,8 @@ The 0.9.0 viewer enables **Morphs**, **Colliders** and **Physics**, with mode ta
 on the left and an inspector on the right. Edit supported collision capsules, save a
 replayable workspace and export new files. The Physics editor preserves source text;
 **Body Slots** is intended for a separate plugin. FSMP XML/CBPC TXT editing is also available through `mb.py workspace`
-and the local HTTP API. Physics shows static CBPC contact placement and nominal FSMP
-limits, not a simulation.
+and the local HTTP API. Physics shows nominal FSMP limits. CBPC source fields remain editable;
+its spatial preview is withheld. No provider simulation runs.
 See [the workspace workflow](docs/workspace.md) for controls, automation and offline limits.
 
 ## Offline Slots mode

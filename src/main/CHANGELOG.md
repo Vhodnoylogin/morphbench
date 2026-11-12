@@ -3,10 +3,9 @@
 ## [0.9.0] — 2026-11-12
 
 - Enable Physics configuration/range inspection in the workspace.
-- Preview source-preserving CBPC spheres/capsules at an explicit weight, using node frames
-  and unequal-radius geometry; retain raw dynamic settings without simulating a solver.
-- Preserve full nested bone names, reject invalid radius edits, retain zero-weight recipes,
-  and batch dense contact overlays without recomputing mesh bounds per segment.
+- Edit source-preserving CBPC numeric settings, full nested bone names and sphere/capsule
+  source values; withhold its unqualified spatial preview from the public API and browser.
+- Preserve weight recipes and reject negative contact radii while keeping Colliders/PPB unchanged.
 - Keep numeric-looking FSMP identities read-only, withhold unresolved template ranges,
   and retain field read-only/minimum controls after replacing source documents.
 - Search physics parameters by their readable body/constraint group names.

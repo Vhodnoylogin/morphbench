@@ -174,8 +174,10 @@ class EditorPanel {
     section.appendChild(el("div",{class:"row"},[this.kind,this.configUpload]));
     const applyWeight=()=>this.app.invoke("physics_weight",this.contactWeight.value.trim()===""?NaN:Number(this.contactWeight.value));
     this.contactWeight=el("input",{type:"number",min:"0",max:"100",step:"any",value:"0","aria-label":T.edContactWeight,on:{input:applyWeight,change:applyWeight}});
-    section.appendChild(el("label",{class:"physics-field"},[el("span",{text:T.edContactWeight}),this.contactWeight]));
-    section.appendChild(el("p",{class:"muted",text:T.edContactHelp}));
+    // Preserve weight recipes while the unqualified CBPC spatial controls are withheld.
+    section.appendChild(el("div",{hidden:""},[
+      el("label",{class:"physics-field"},[el("span",{text:T.edContactWeight}),this.contactWeight]),
+      el("p",{class:"muted",text:T.edContactHelp})]));
     this.physicsNote=el("p",{class:"muted",text:T.edNoConfig});section.appendChild(this.physicsNote);
     this.groups=el("select",{"aria-label":T.edGroup,on:{change:()=>{this.fieldSignature="";this.refreshPhysics();this.app.draw();}}});
     this.filter=el("input",{type:"text",placeholder:T.edFilter,on:{input:()=>{this.fieldSignature="";this.refreshPhysics();}}});

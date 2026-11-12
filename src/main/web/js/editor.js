@@ -190,7 +190,7 @@ Object.assign(BenchMirror.prototype,{
     try{owner.checkRecipeSize();}catch(error){owner.physicsWeight=before;throw error;}return value;
   },
   physics_export() {return editorOwner(this).physics.export_text();},
-  physics_envelopes() {const owner=editorOwner(this);return owner.physics.envelopes(this.slots_anchors(),{weight:owner.physicsWeight});},
+  physics_envelopes() {const owner=editorOwner(this);return owner.physics.envelopes(this.slots_anchors(),{weight:owner.physicsWeight,contact_geometry:false});},
   ppb_replace(document) {
     if(!document||document.kind!=="ppb")editorError("document");
     const candidate=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},{max_chars:this.settings.physicsMaxChars,max_fields:this.settings.physicsMaxFields});

@@ -115,6 +115,10 @@ the document baseline, including any structural changes you made. Download the e
 for a new configuration file, or download the workspace JSON to preserve the original document
 and numeric edits for replay.
 
+Applying Source without typing retains the authoritative exported text, including its
+original line endings. Deliberate textarea edits establish a new baseline with the
+browser's LF line endings. Numeric controls continue to preserve original source spans.
+
 In **Physics → Ranges**, supported FSMP generic constraints show nominal configured limits at
 the supplied rest node frames. Linear axes/boxes are in the provider's configured units;
 angular arcs are visual glyphs in radians, with a visual radius. A lower limit above its upper
@@ -122,15 +126,34 @@ limit means an unconstrained axis; equal limits mean a locked axis. Missing limi
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
 affected preview. A suitable skeleton node frame is required for world geometry.
 
-CBPC collision sections show spheres and capsules in the skeleton **node** frame, including
-full names such as `NPC L Hand [LHnd]`. `&` joins endpoints; `|` separates weight-0 and
-weight-100 geometry. **Contact preview weight (0–100)** interpolates those endpoints and radii;
-it does not change the displayed body's geometry. Exported workspace recipes retain this
-weight explicitly, including zero. Unequal radii use the two-sphere convex hull. Missing
-nodes, unsupported frames and malformed geometry withhold the affected shape. A Configuration
-group filters that tab's fields and wireframe. Ranges always shows all constraint/contact
-records and geometry, independently of that hidden filter. Contact lines are pink;
-configured limits remain separate.
+`requested_linear_reference` describes the source `useLinearReferenceFrameA` request;
+legacy `linear_reference` is a deprecated alias for that request. Neither identifies the
+solver's effective basis. `effective_linear_reference` is therefore `null`: importing XML
+does not identify an installed provider. Old saved documents retain their source bytes and
+gain the explicit request/effective distinction when reopened.
+
+The reviewed FSMP 4.1.1 adapter uses Bullet Spring2: false leaves the XML bodies unswapped,
+while true swaps their roles. Spring2 projects the joint displacement through its effective
+frame A inverse. A source request labelled B is consequently not proof of frame-B projection.
+See the pinned [FSMP adapter](https://github.com/DaymareOn/hdtSMP64/blob/e52ad960048c14e637d14fcbd65314ca017fc3b8/src/hdtSkyrimSystem.cpp#L1174),
+[Spring2 wrapper](https://github.com/DaymareOn/hdtSMP64/blob/e52ad960048c14e637d14fcbd65314ca017fc3b8/src/hdtSkinnedMesh/hdtGeneric6DofConstraint.cpp#L4)
+and [Bullet 3.25 projection](https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletDynamics/ConstraintSolver/btGeneric6DofSpring2Constraint.cpp#L591).
+
+`rest_node_joint_frames.a/b.matrix` derives the common authored rest joint frame in each
+supplied node's coordinates; unavailable/unsupported nodes return `null`. For identity
+`frameInA` with B one local Y unit from A, the derived B pivot is `(0,-1,0)`, not B's origin.
+A moving pivot must be transformed with its node before measuring displacement. These are
+derived rest **node** frames, not observed Havok bodies or stored solver constraints.
+
+CBPC collision source preserves full names such as `NPC L Hand [LHnd]`, sphere/capsule
+numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. These numeric fields remain
+editable and exportable. Its spatial preview is withheld pending provider/game verification:
+the public Physics API and browser return `withheld_unqualified_provider`, no contact lines
+and no computed local/world endpoints. The notice appears in Ranges. Existing weight
+recipes remain readable; their spatial controls are hidden. No user setting enables this
+unqualified layer. Existing Colliders and PPB editing retain their released behavior.
+A Configuration group filters its fields and available FSMP wireframe. Ranges lists all
+records independently of that hidden filter, including explicit CBPC withheld status.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response
@@ -165,8 +188,8 @@ axis while the body remains still. Mass and damping changes have no animated pre
 
 Download the changed configuration, reopen it, and check that the intended parameter changed
 while comments and unrelated settings remain intact. A real CBPC TXT can be checked the same
-way for source editing. Supported collision shapes are displayed at the selected weight;
-dynamic parameter ranges are not inferred. These checks verify the
+way for source editing. CBPC spatial preview remains withheld; dynamic parameter ranges
+are not inferred. These checks verify the
 editor and configured limits. To evaluate actual motion, damping and contacts, test the
 exported configuration with its provider in the game.
 

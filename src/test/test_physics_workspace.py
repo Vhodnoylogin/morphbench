@@ -159,6 +159,24 @@ class TestLosslessDocuments(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(ValueError):
                 parse_document("xml", source)
 
+    def test_invalid_node_identities_reject_replace_before_geometry_and_preserve_edits(self):
+        document = parse_document("fsmp", XML)
+        owner = PhysicsWorkspace(document)
+        owner.set("f0", 2)
+        before = owner.state()
+        for key in ("frame", "body_a", "body_b"):
+            for value in ([], {}, None, True, 123):
+                broken = copy.deepcopy(document)
+                record = broken["records"][0]
+                if key == "frame":
+                    record["frame"]["body"] = value
+                else:
+                    record[key] = value
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    owner.replace(broken)
+                self.assertEqual(owner.state(), before)
+        self.assertTrue(owner.envelopes({"Anchor": FRAME})["lines"])
+
     def test_numeric_entities_and_string_identifiers_are_never_rewritten(self):
         source = '<system><bone name="123"><mass>&#49;</mass><tag>1</tag></bone></system>'
         document = parse_document("fsmp", source)
@@ -201,6 +219,54 @@ class TestLosslessDocuments(unittest.TestCase):
 
 
 class TestConfiguredGeometry(unittest.TestCase):
+    def test_rest_joint_pivots_use_both_node_frames_and_do_not_infer_solver_reference(self):
+        source = ('<system><generic-constraint bodyA="A" bodyB="B"><frameInA/>'
+                  '<linearLowerLimit x="-.15" y="-.15" z="-.15"/>'
+                  '<linearUpperLimit x=".15" y=".15" z=".15"/>'
+                  '<angularLowerLimit x="0" y="0" z="0"/>'
+                  '<angularUpperLimit x="0" y="0" z="0"/></generic-constraint></system>')
+        for a in ([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], FRAME):
+            b = copy.deepcopy(a)
+            for axis in range(3):
+                b[axis][3] += a[axis][1]  # B is one local Y unit from A.
+            for flag, requested in (("", "B"), ("false", "B"), ("true", "A")):
+                with self.subTest(frame=a, flag=flag):
+                    xml = source.replace('</generic-constraint>',
+                        ('<useLinearReferenceFrameA>' + flag + '</useLinearReferenceFrameA>' if flag else '')
+                        + '</generic-constraint>')
+                    owner = PhysicsWorkspace(parse_document("fsmp", xml))
+                    row = owner.envelopes({"A": a, "B": b})["records"][0]
+                    self.assertEqual(row["requested_linear_reference"], requested)
+                    self.assertEqual(row["linear_reference_scope"], "source_request_only")
+                    self.assertIsNone(row["effective_linear_reference"])
+                    self.assertEqual(row["world_origin"], [a[axis][3] for axis in range(3)])
+                    local = row["rest_node_joint_frames"]
+                    self.assertEqual([local["a"]["matrix"][axis][3] for axis in range(3)], [0, 0, 0])
+                    self.assertEqual([local["b"]["matrix"][axis][3] for axis in range(3)], [0, -1, 0])
+                    self.assertEqual(owner.export_text(), xml)
+                    missing = owner.envelopes({"A": a})["records"][0]
+                    self.assertIsNone(missing["rest_node_joint_frames"]["b"]["matrix"])
+                    nonuniform = copy.deepcopy(b)
+                    for axis in range(3):
+                        nonuniform[axis][0] *= 2
+                    for unsupported in (nonuniform, {"source": "ragdoll", "matrix": b}):
+                        hidden = owner.envelopes({"A": a, "B": unsupported})["records"][0]
+                        self.assertIsNone(hidden["rest_node_joint_frames"]["b"]["matrix"])
+
+    def test_legacy_source_reference_is_migrated_without_preserving_effective_claim(self):
+        document = parse_document("fsmp", XML)
+        record = document["records"][0]
+        record.pop("requested_linear_reference")
+        record.pop("linear_reference_scope")
+        record["effective_linear_reference"] = "B"
+        owner = PhysicsWorkspace(document)
+        row = owner.state()["records"][0]
+        self.assertEqual(row["requested_linear_reference"], "B")
+        self.assertEqual(row["linear_reference"], "B")  # Deprecated source-request alias only.
+        self.assertEqual(row["linear_reference_scope"], "source_request_only")
+        self.assertIsNone(row["effective_linear_reference"])
+        self.assertEqual(owner.export_text(), XML)
+
     def test_frame_quaternion_uniform_scale_and_inverted_axis(self):
         owner = PhysicsWorkspace(parse_document("fsmp", XML))
         result = owner.envelopes({"Anchor": FRAME}, angular_segments=4)
@@ -292,6 +358,55 @@ class TestConfiguredGeometry(unittest.TestCase):
 
 
 class TestBrowserMirror(unittest.TestCase):
+    def test_invalid_node_identities_reject_replace_atomically_like_python(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node is unavailable for browser parity")
+        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        code = script + """
+const source=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(source);
+owner.set('f0',2);const before=JSON.stringify(owner.state());let rejected=0;
+for(const key of ['frame','body_a','body_b'])for(const value of [[],{},null,true,123]) {
+  const broken=JSON.parse(JSON.stringify(source));
+  if(key==='frame')broken.records[0].frame.body=value;else broken.records[0][key]=value;
+  let failed=false;try{owner.replace(broken);}catch(error){failed=true;rejected++;}
+  if(!failed||JSON.stringify(owner.state())!==before)throw Error('non-atomic identity validation');
+}
+process.stdout.write(JSON.stringify({rejected}));
+"""
+        completed = subprocess.run([node, "-e", code, json.dumps(parse_document("fsmp", XML))],
+                                   text=True, encoding="utf-8", capture_output=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout), {"rejected": 15})
+
+    def test_legacy_reference_and_derived_p1_rest_pivots_match_python(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node is unavailable for browser parity")
+        source = XML.replace('bodyA="Tip"', 'bodyA="Anchor"').replace('bodyB="Anchor"', 'bodyB="Tip"')
+        source = source.replace("frameInB", "frameInA")
+        source = source.replace('<origin x="1" y="2" z="3"/>', '<origin x="0" y="0" z="0"/>')
+        document = parse_document("fsmp", source)
+        record = document["records"][0]
+        record.pop("requested_linear_reference")
+        record.pop("linear_reference_scope")
+        record["effective_linear_reference"] = "B"
+        b = copy.deepcopy(FRAME)
+        for axis in range(3):
+            b[axis][3] += FRAME[axis][1]
+        frames = {"Anchor": FRAME, "Tip": b}
+        owner = PhysicsWorkspace(document)
+        self.assertEqual([owner.envelopes(frames)["records"][0]["rest_node_joint_frames"]["b"]["matrix"][axis][3]
+                          for axis in range(3)], [0, -1, 0])
+        texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
+        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        code = script + "\nconst data=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
+               "process.stdout.write(JSON.stringify({state:owner.state(),envelopes:owner.envelopes(data.frames)}));"
+        completed = subprocess.run([node, "-e", code, json.dumps({"document": document, "frames": frames, "texts": texts})],
+                                   text=True, encoding="utf-8", capture_output=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout), {"state": owner.state(), "envelopes": owner.envelopes(frames)})
+
     def test_reordered_spans_keep_unicode_source_and_match_python(self):
         node = shutil.which("node")
         if node is None:

@@ -199,13 +199,19 @@ def _xml(text, result, group, field):
         if any("ref" in name.lower() for name in element.attrib if name not in ("bodyA", "bodyB")):
             record["frame_supported"] = False
         ref = by_tag.get("useLinearReferenceFrameA", [])
-        record["linear_reference"] = "B"
+        # This is a source request, not the solver's effective coordinate convention.
+        # FSMP's Spring2 adapter can swap bodies; Spring2 itself projects in its frame A.
+        requested_reference = "B"
         if ref:
             setting = (ref[-1]["element"].text or "").strip().lower()
             if setting not in ("true", "false", "0", "1"):
                 record["frame_supported"] = False
+                requested_reference = None
             else:
-                record["linear_reference"] = "A" if setting in ("true", "1") else "B"
+                requested_reference = "A" if setting in ("true", "1") else "B"
+        record.update(linear_reference=requested_reference,
+                      requested_linear_reference=requested_reference,
+                      effective_linear_reference=None, linear_reference_scope="source_request_only")
         if any(len(found) > 1 for tag, found in by_tag.items() if tag in _VECTOR_TAGS) or len(frame_nodes) > 1:
             result["warnings"].append({"code": "last_wins", "message": t("physicsw.lastWins"), "group": node["group"]})
         if not record["frame_supported"]:

@@ -93,6 +93,31 @@ def _rotate(quaternion):
             [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
 
 
+def _rest_node_joint_frame(frame, axes, centre):
+    """Inverse supplied rest-node frame times the authored common rest joint frame.
+
+    These are affine node coordinates, not observed provider/Havok body frames. Inversion
+    uses the same supported positive uniform-scale, orthogonal frames as the rest glyph.
+    """
+    node = _matrix(frame)
+    if node is None:
+        return None
+    columns = [[node[row][col] for row in range(3)] for col in range(3)]
+    cofactors = []
+    for row in range(3):
+        a, b = columns[(row + 1) % 3], columns[(row + 2) % 3]
+        cofactors.append([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+    determinant = sum(value * cofactor for value, cofactor in zip(columns[0], cofactors[0]))
+    if not math.isfinite(determinant) or determinant <= 0:
+        return None
+    inverse = [[value / determinant for value in row] for row in cofactors]
+    result = [[sum(inverse[row][k] * axes[k][col] for k in range(3))
+               for col in range(3)] +
+              [sum(inverse[row][k] * (centre[k] - node[k][3]) for k in range(3))]
+              for row in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+    return result if all(math.isfinite(value) for row in result for value in row) else None
+
+
 def _contact_wire(endpoints, segments):
     """Wire curves on the convex hull of one or two spheres, including unequal radii.
 
@@ -256,8 +281,17 @@ class PhysicsWorkspace:
                 if (type(item.get("range_supported")) is not bool
                         or type(item.get("frame_supported")) is not bool
                         or not isinstance(item.get("frame"), dict)
+                        or not isinstance(item["frame"].get("body", ""), str)
+                        or any(not isinstance(item.get("body_" + side, ""), str) for side in ("a", "b"))
                         or any(not isinstance(item.get(kind), dict) for kind in ("linear", "angular"))):
                     raise ValueError(t("physicsw.document"))
+                requested = item.get("requested_linear_reference", item.get("linear_reference"))
+                if requested is not None and requested not in ("A", "B"):
+                    raise ValueError(t("physicsw.document"))
+                # Migrate old saved documents: the legacy alias never established an
+                # effective provider reference. No installed provider is identified here.
+                item.update(linear_reference=requested, requested_linear_reference=requested,
+                            effective_linear_reference=None, linear_reference_scope="source_request_only")
             if item["type"] == "contact":
                 shape = item.get("shape")
                 count = {"sphere": 1, "capsule": 2}.get(shape) if isinstance(shape, str) else None
@@ -342,7 +376,8 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24):
+    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24,
+                  contact_geometry=True):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
         Angular arcs are a unit glyph in radians; their radius is visual only. An unconstrained
@@ -351,7 +386,7 @@ class PhysicsWorkspace:
         radius, weight = _finite(angular_radius), _finite(weight)
         if not 0 <= weight <= 100:
             raise ValueError(t("physicsw.contactWeight"))
-        if (radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
+        if (type(contact_geometry) is not bool or radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
                 or type(contact_segments) is not int or not 3 <= contact_segments <= 256):
             raise ValueError(t("physicsw.geometry"))
         state = self.state()
@@ -382,6 +417,10 @@ class PhysicsWorkspace:
             row = copy.deepcopy(record)
             result["records"].append(row)
             if record.get("type") == "contact":
+                if not contact_geometry:
+                    row.update(status="withheld_unqualified_provider", local_endpoints=None, world_endpoints=None)
+                    warning("contact_geometry_withheld", t("physicsw.contactWithheld"), record.get("id"))
+                    continue
                 row.update(weight=weight, status="invalid_geometry", local_endpoints=None, world_endpoints=None)
                 geometry = record["geometry"]
                 low = [vector(endpoint, 4) for endpoint in geometry["low"]]
@@ -452,6 +491,10 @@ class PhysicsWorkspace:
 
             row["world_origin"] = centre
             row["world_axes"] = [[axes[rowno][col] for rowno in range(3)] for col in range(3)]
+            row["rest_node_joint_frames"] = {
+                side: {"body": record.get("body_" + side, ""),
+                       "matrix": _rest_node_joint_frame(frames.get(record.get("body_" + side)), axes, centre)}
+                for side in ("a", "b")}
 
             def line(kind, axis, a, b):
                 points = world(a), world(b)

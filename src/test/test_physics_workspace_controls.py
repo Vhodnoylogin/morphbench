@@ -9,6 +9,54 @@ from test_workspace_integration import action, make_bench, run_browser
 
 
 class TestPhysicsWeight(unittest.TestCase):
+    def test_apply_unedited_source_preserves_endings_but_applies_real_source_edits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            result = run_browser(self, temporary, WebPage(bench).payload(), """
+eval(require('fs').readFileSync(input.panelScript,'utf8')+'\\n;input.EditorPanel=EditorPanel;');
+const original='\\ufeff<system>\\r\\n<!-- keep -->\\r<bone/>\\n</system>\\r\\n';
+const applied=[],panel={rawDirty:false,kind:{value:'fsmp'},source:{value:original.replace(/\\r\\n?/g,'\\n')},
+  bench:{physics_export(){return original;}},async _importDocument(kind,text){return {kind,text};},
+  app:{invoke(method,doc){applied.push(doc.text);}},fail(error){throw error;}};
+(async()=>{
+  await input.EditorPanel.prototype.applySource.call(panel);
+  panel.rawDirty=true;panel.source.value='<system><bone name="changed"/></system>';
+  await input.EditorPanel.prototype.applySource.call(panel);
+  console.log(JSON.stringify({applied,rawDirty:panel.rawDirty}));
+})();
+""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+            self.assertEqual(result, {"applied": ['\ufeff<system>\r\n<!-- keep -->\r<bone/>\n</system>\r\n',
+                                                  '<system><bone name="changed"/></system>'], "rawDirty": False})
+
+    def test_public_cbpc_geometry_is_withheld_while_source_edits_and_colliders_remain(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            source = "[A]\n0,0,0,1 | 0,0,0,3\n"
+            document = parse_document("cbpc", source)
+            bench.physics_replace(document)
+            colliders = bench.collider_edit_state()
+            radius = document["records"][0]["geometry"]["low"][0][3]
+            bench.physics_set(radius, 2)
+            bench.physics_weight(50)
+            envelopes = bench.physics_envelopes()
+            self.assertFalse(envelopes["lines"])
+            self.assertEqual(envelopes["records"][0]["status"], "withheld_unqualified_provider")
+            self.assertIsNone(envelopes["records"][0]["local_endpoints"])
+            self.assertIsNone(envelopes["records"][0]["world_endpoints"])
+            self.assertTrue(any(row["code"] == "contact_geometry_withheld" for row in envelopes["warnings"]))
+            self.assertEqual(bench.physics_export(), "[A]\n0,0,0,2 | 0,0,0,3\n")
+            self.assertEqual(bench.collider_edit_state(), colliders)
+            result = run_browser(self, temporary, WebPage(bench).payload(), """
+const bench=new BenchMirror(DATA),before=JSON.stringify(bench.collider_edit_state());
+const recipe=bench.workspace_recipe(),restored=new BenchMirror(DATA);restored.workspace_replay(recipe.actions);
+console.log(JSON.stringify({envelopes:bench.physics_envelopes(),restored:restored.physics_envelopes(),
+  text:restored.physics_export(),collidersUnchanged:before===JSON.stringify(restored.collider_edit_state())}));
+""")
+            self.assertEqual(result["envelopes"], envelopes)
+            self.assertEqual(result["restored"], envelopes)
+            self.assertEqual(result["text"], bench.physics_export())
+            self.assertTrue(result["collidersUnchanged"])
+
     def test_ranges_ignore_configuration_group_that_has_no_constraint(self):
         with tempfile.TemporaryDirectory() as temporary:
             bench = make_bench(common.config(temporary))

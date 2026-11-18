@@ -46,7 +46,15 @@ class PhysicsWorkspaceMirror {
       recordIds.add(record.id);
       if(record.type==="limits"&&(typeof record.range_supported!=="boolean"||typeof record.frame_supported!=="boolean"||
         !record.frame||Array.isArray(record.frame)||typeof record.frame!=="object"||
+        (record.frame.body!==undefined&&typeof record.frame.body!=="string")||
+        ["body_a","body_b"].some((key)=>record[key]!==undefined&&typeof record[key]!=="string")||
         ["linear","angular"].some((key)=>!record[key]||Array.isArray(record[key])||typeof record[key]!=="object")))this._fail("physicsw.document");
+      if(record.type==="limits") {
+        const requested=record.requested_linear_reference===undefined?(record.linear_reference===undefined?null:record.linear_reference):record.requested_linear_reference;
+        if(requested!==null&&!["A","B"].includes(requested))this._fail("physicsw.document");
+        Object.assign(record,{linear_reference:requested,requested_linear_reference:requested,
+          effective_linear_reference:null,linear_reference_scope:"source_request_only"});
+      }
       if(record.type==="contact") {
         const count=record.shape==="sphere"?1:record.shape==="capsule"?2:null,geometry=record.geometry;
         if(!count||typeof record.node!=="string"||!record.node||!geometry||typeof geometry!=="object"||Array.isArray(geometry)||typeof record.weighted!=="boolean")this._fail("physicsw.document");
@@ -148,8 +156,9 @@ class PhysicsWorkspaceMirror {
   envelopes(frames={},options={}) {
     const radius=this._finite(options.angular_radius===undefined?1:options.angular_radius),segments=options.angular_segments===undefined?24:options.angular_segments;
     const weight=this._finite(options.weight===undefined?0:options.weight),contactSegments=options.contact_segments===undefined?24:options.contact_segments;
+    const contactGeometry=options.contact_geometry===undefined?true:options.contact_geometry;
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
-    if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
+    if(typeof contactGeometry!=="boolean"||radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
     const vector=(items,size)=>{
@@ -165,6 +174,7 @@ class PhysicsWorkspaceMirror {
     for(const record of state.records) {
       const row=this._clone(record);result.records.push(row);
       if(record.type==="contact") {
+        if(!contactGeometry){Object.assign(row,{status:"withheld_unqualified_provider",local_endpoints:null,world_endpoints:null});warning("contact_geometry_withheld","physicsw.contactWithheld",record);continue;}
         Object.assign(row,{weight,status:"invalid_geometry",local_endpoints:null,world_endpoints:null});
         const geometry=record.geometry,low=geometry.low.map((end)=>vector(end,4)),high=geometry.high.map((end)=>vector(end,4));
         if(low.concat(high).some((end)=>!end||end[3]<0)){warning("invalid_contact","physicsw.invalidContact",record);continue;}
@@ -193,6 +203,19 @@ class PhysicsWorkspaceMirror {
       if(axes.flat().concat(centre).some((value)=>!Number.isFinite(value))){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const world=(point)=>[0,1,2].map((rowno)=>centre[rowno]+[0,1,2].reduce((total,k)=>total+axes[rowno][k]*point[k],0));
       row.world_origin=centre;row.world_axes=[0,1,2].map((col)=>[0,1,2].map((rowno)=>axes[rowno][col]));
+      const localJoint=(frame)=>{
+        const node=this._matrix(frame);if(!node)return null;
+        const columns=[0,1,2].map((col)=>[0,1,2].map((rowno)=>node[rowno][col]));
+        const cofactors=[0,1,2].map((rowno)=>{const a=columns[(rowno+1)%3],b=columns[(rowno+2)%3];
+          return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];});
+        const determinant=columns[0].reduce((sum,value,k)=>sum+value*cofactors[0][k],0);
+        if(!Number.isFinite(determinant)||determinant<=0)return null;
+        const inverse=cofactors.map((row)=>row.map((value)=>value/determinant));
+        const matrix=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*axes[k][col],0))
+          .concat([0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*(centre[k]-node[k][3]),0)));
+        matrix.push([0,0,0,1]);return matrix.flat().every(Number.isFinite)?matrix:null;
+      };
+      row.rest_node_joint_frames=Object.fromEntries(["a","b"].map((side)=>[side,{body:record["body_"+side]||"",matrix:localJoint(frames&&frames[record["body_"+side]])}]));
       const line=(kind,axis,a,b)=>{const points=[world(a),world(b)];if(points.flat().every(Number.isFinite))result.lines.push({kind,record:record.id,axis,a:points[0],b:points[1]});};
       if(row.linear) {
         row.linear.forEach((limit,index)=>{if(limit.status==="unconstrained")return;const a=[0,0,0],b=[0,0,0];a[index]=limit.lower;b[index]=limit.upper;line("linear_axis",["x","y","z"][index],a,b);});

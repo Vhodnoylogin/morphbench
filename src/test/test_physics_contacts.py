@@ -138,7 +138,7 @@ class TestContactParsing(unittest.TestCase):
 
 class TestContactGeometry(unittest.TestCase):
     def test_weight_interpolation_rotated_scaled_node_frame_and_numeric_record(self):
-        owner = PhysicsWorkspace(parse_document("cbpc", SOURCE))
+        owner = PhysicsWorkspace(parse_document("cbpc", SOURCE.replace("[Options]", "[ExtraOptions]")))
         result = owner.envelopes({NODE: FRAME}, weight=25, contact_segments=8)
         row = result["records"][1]
         self.assertEqual(row["type"], "contact")

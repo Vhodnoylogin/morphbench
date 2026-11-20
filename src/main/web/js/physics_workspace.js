@@ -1,6 +1,7 @@
 "use strict";
 // Numeric owner for normalized source spans; raw provider formats are parsed by the server.
 // Static configured geometry only. Keep the generic math in sync with PhysicsWorkspace.
+const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration"];
 class PhysicsWorkspaceMirror {
   constructor(document=null,texts={},limits={}) {
     this._document=null;this._edits=Object.create(null);this._source=[];this._texts=texts;this._contactRadii=new Set();
@@ -56,6 +57,7 @@ class PhysicsWorkspaceMirror {
           effective_linear_reference:null,linear_reference_scope:"source_request_only"});
       }
       if(record.type==="contact") {
+        if(record.contact_context!==undefined&&![null,"source_snippet","declared",...CONTACT_CONTEXT_HOLDS].includes(record.contact_context))this._fail("physicsw.document");
         const count=record.shape==="sphere"?1:record.shape==="capsule"?2:null,geometry=record.geometry;
         if(!count||typeof record.node!=="string"||!record.node||!geometry||typeof geometry!=="object"||Array.isArray(geometry)||typeof record.weighted!=="boolean")this._fail("physicsw.document");
         for(const side of ["low","high"]) {
@@ -180,6 +182,7 @@ class PhysicsWorkspaceMirror {
         if(low.concat(high).some((end)=>!end||end[3]<0)){warning("invalid_contact","physicsw.invalidContact",record);continue;}
         const mix=weight/100,ends=low.map((a,index)=>a.map((lo,axis)=>(1-mix)*lo+mix*high[index][axis]));row.local_endpoints=ends;
         if(ends.flat().some((value)=>!Number.isFinite(value))){warning("invalid_contact","physicsw.invalidContact",record);continue;}
+        if(CONTACT_CONTEXT_HOLDS.includes(record.contact_context)){row.status="withheld_configured_context";warning("contact_context_withheld","physicsw.contactContextWithheld",record);continue;}
         const name=record.node,node=this._matrix(frames&&frames[name]);
         if(!node){row.status=frames&&Object.prototype.hasOwnProperty.call(frames,name)?"unsupported_frame":"unresolved_node";warning("missing_frame","physicsw.unresolvedContact",record,{name});continue;}
         const scale=Math.sqrt([0,1,2].reduce((total,index)=>total+node[index][0]*node[index][0],0));

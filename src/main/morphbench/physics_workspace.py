@@ -17,6 +17,8 @@ from .i18n import t
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z", re.ASCII)
 _AXES = ("x", "y", "z")
+_CONTACT_CONTEXT_HOLDS = ("actor_specific_config", "nondefault_scale_weight", "ambiguous_role",
+                          "undeclared_node", "late_role_declaration")
 
 
 def _finite(value):
@@ -293,6 +295,8 @@ class PhysicsWorkspace:
                 item.update(linear_reference=requested, requested_linear_reference=requested,
                             effective_linear_reference=None, linear_reference_scope="source_request_only")
             if item["type"] == "contact":
+                if item.get("contact_context") not in (None, "source_snippet", "declared", *_CONTACT_CONTEXT_HOLDS):
+                    raise ValueError(t("physicsw.document"))
                 shape = item.get("shape")
                 count = {"sphere": 1, "capsule": 2}.get(shape) if isinstance(shape, str) else None
                 geometry = item.get("geometry")
@@ -433,6 +437,10 @@ class PhysicsWorkspace:
                 row["local_endpoints"] = ends
                 if not all(math.isfinite(value) for endpoint in ends for value in endpoint):
                     warning("invalid_contact", t("physicsw.invalidContact"), record.get("id"))
+                    continue
+                if record.get("contact_context") in _CONTACT_CONTEXT_HOLDS:
+                    row["status"] = "withheld_configured_context"
+                    warning("contact_context_withheld", t("physicsw.contactContextWithheld"), record.get("id"))
                     continue
                 name = record["node"]
                 node = _matrix(frames.get(name))

@@ -17,6 +17,7 @@ from morphbench.i18n import t
 _DECIMAL = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 _NUMBER = re.compile(_DECIMAL + r"\Z", re.ASCII)
 _NUMBERS = re.compile(_DECIMAL, re.ASCII)
+_CBPC_FLOAT_MAX = float.fromhex("0x1.fffffep+127")
 _TOKEN = re.compile(r"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<[^>\"']*(?:\"[^\"]*\"[^>\"']*|'[^']*'[^>\"']*)*>|[^<]+")
 _ATTR = re.compile(r"([^\s=/>]+)\s*=\s*([\"'])(.*?)\2", re.DOTALL)
 _GROUP_TAGS = {"bone", "generic-constraint", "per-vertex-shape", "per-triangle-shape", "collision"}
@@ -221,9 +222,14 @@ def _xml(text, result, group, field):
 def _cbpc(text, result, group, field):
     owner = group(t("physicsw.file"), section="")
     section, group_ids, records, cursor = "", {}, {}, 0
-    non_geometry = {"configmap", "affectednodes", "collidernodes", "playernodes", "options", "extraoptions"}
+    role_sections = {name.lower(): name for name in ("AffectedNodes", "ColliderNodes", "PlayerNodes")}
+    non_geometry = set(role_sections) | {"configmap", "options", "extraoptions"}
+    declared, scoped, actor_specific = {}, False, False
+    shape_contexts = []
+    scale_weight = 1.0
     sphere = r"\s*" + r"\s*,\s*".join([_DECIMAL] * 4) + r"\s*"
     contact = re.compile(sphere + r"(?:&" + sphere + r")?(?:\|" + sphere + r"(?:&" + sphere + r")?)?\Z", re.ASCII)
+    header = re.compile(r"\s*\[(.+)\]\s*(?::\s*(" + _DECIMAL + r"))?\s*", re.ASCII)
     for number, raw in enumerate(text.splitlines(keepends=True), 1):
         # CBPC uses # comments. Semicolon-only lines are also preserved as comments.
         line = raw.split("#", 1)[0]
@@ -232,7 +238,7 @@ def _cbpc(text, result, group, field):
             continue
         # A node name commonly contains its own [Tag]. Match the final outer bracket.
         header_line = line[1:] if cursor == 0 and line.startswith("\ufeff") else line
-        head = re.fullmatch(r"\s*\[(.+)\]\s*", header_line)
+        head = header.fullmatch(header_line)
         if head:
             depth = 0
             for character in head.group(1):
@@ -243,6 +249,14 @@ def _cbpc(text, result, group, field):
                 head = None
         if head:
             section = head.group(1).strip()
+            scoped = scoped or section.lower() in role_sections
+            actor_specific = actor_specific or section.lower() == "options"
+            if head.group(2) is not None:
+                # Base CBPC carries the most recent explicit scale across sections.
+                scale = float(head.group(2))
+                scale_weight = None
+                if math.isfinite(scale) and abs(scale) <= _CBPC_FLOAT_MAX:
+                    scale_weight = max(0.0, min(1.0, scale))
             owner = group(section, section=section)
             group_ids = {}
             cursor += len(raw)
@@ -250,6 +264,14 @@ def _cbpc(text, result, group, field):
         if header_line.lstrip().startswith("["):
             # A malformed header must not attach following shapes to the preceding node.
             section = ""
+            cursor += len(raw)
+            continue
+        if section.lower() in role_sections:
+            name = line.strip()
+            if section.lower() == "affectednodes":
+                name = re.split(r"[,()]", name, maxsplit=1)[0].strip()
+            if name and section == role_sections[section.lower()]:
+                declared.setdefault(name, []).append(number)
             cursor += len(raw)
             continue
         if section and section.lower() not in non_geometry and contact.fullmatch(line):
@@ -274,13 +296,15 @@ def _cbpc(text, result, group, field):
                         end_offset += len(chunk) + 1
                     geometry.append(ends)
                     offset += len(part) + 1
-                result["records"].append({"id": "r%d" % len(result["records"]), "type": "contact",
-                                          "group": owner, "label": section, "node": section, "line": number,
-                                          "shape": "sphere" if counts[0] == 1 else "capsule",
-                                          "frame": {"body": section, "source": "node"},
-                                          "weighted": len(geometry) == 2,
-                                          "geometry": {"low": geometry[0], "high": geometry[-1]},
-                                          "interpretation": t("physicsw.contactNominal")})
+                shape = {"id": "r%d" % len(result["records"]), "type": "contact",
+                         "group": owner, "label": section, "node": section, "line": number,
+                         "shape": "sphere" if counts[0] == 1 else "capsule",
+                         "frame": {"body": section, "source": "node"},
+                         "weighted": len(geometry) == 2,
+                         "geometry": {"low": geometry[0], "high": geometry[-1]},
+                         "interpretation": t("physicsw.contactNominal")}
+                result["records"].append(shape)
+                shape_contexts.append((shape, scale_weight))
                 cursor += len(raw)
                 continue
         entry = re.match(r"\s*([^\s=]+)\s*(?:=\s*|\s+)(.+?)\s*$", line)
@@ -326,4 +350,21 @@ def _cbpc(text, result, group, field):
                 field(cursor + token.start(), cursor + token.end(), owner,
                       t("physicsw.component", index=index + 1), component=index)
         cursor += len(raw)
+    for shape, scale in shape_contexts:
+        declarations = declared.get(shape["node"], [])
+        if actor_specific:
+            context = "actor_specific_config"
+        elif scale != 1.0:
+            context = "nondefault_scale_weight"
+        elif not scoped:
+            context = "source_snippet"
+        elif len(declarations) > 1:
+            context = "ambiguous_role"
+        elif not declarations:
+            context = "undeclared_node"
+        elif declarations[0] > shape["line"]:
+            context = "late_role_declaration"
+        else:
+            context = "declared"
+        shape["contact_context"] = context
     result["warnings"].append({"code": "cbpc_raw", "message": t("physicsw.cbpcRaw")})

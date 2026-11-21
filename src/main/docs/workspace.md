@@ -6,9 +6,9 @@ This workspace enables **Morphs**, **Colliders** and **Physics**, including
 keyboard navigation. **Body Slots** has no built-in tab: its future interface will be a
 plugin. Old links to unavailable modes open Morphs.
 A second row holds the current mode's tabs. Models and parts stay on the left, the 3D view
-in the centre, and the current inspector on the right. Ragdoll capsules are shown in Colliders
-mode. Physics shows source settings, configured ranges and contact geometry separately;
-it does not execute a provider solver. [Placement](slots.md) scripted APIs remain available.
+in the centre, and the current inspector on the right. Colliders shows ragdoll capsules.
+Physics edits FSMP and CBPC source settings and shows nominal FSMP limits in the rest pose.
+[Placement](slots.md) scripted APIs remain available.
 
 Enabled plugins are full workspace tabs in the same top navigation, marked **Plugin**.
 Their persistent colours also identify their inspector and their entry in the separate

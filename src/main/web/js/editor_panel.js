@@ -168,6 +168,8 @@ class EditorPanel {
     if(!this.ppbRawDirty)this.ppbSource.value=state.document?this.bench.ppb_export():"";
   }
   makePhysics() {
+    this.root.insertBefore(el("p",{"data-mode":"physics",class:"warn",text:T.edNominal}),
+      this.root.querySelector(".session-section"));
     const section=this.section("physics","configuration",T.edPhysics);
     this.kind=el("select",{"aria-label":T.edImport},[el("option",{value:"fsmp",text:"FSMP · XML"}),el("option",{value:"cbpc",text:"CBPC · TXT"})]);
     this.configUpload=el("input",{type:"file",accept:".xml,.txt,.json","aria-label":T.edLoad,on:{change:()=>this.importPhysics()}});
@@ -190,7 +192,6 @@ class EditorPanel {
       this.button(T.edExport,()=>{const state=this.bench.physics_state();if(state.document)this.download("morphbench-physics."+(state.document.kind==="fsmp"?"xml":"txt"),this.bench.physics_export(),"text/plain;charset=utf-8");}),
       this.button(T.edSession,()=>this.download("morphbench-workspace.json",JSON.stringify(this.bench.workspace_recipe(),null,2)))]));
     const ranges=this.section("physics","ranges",T.edRanges);
-    ranges.appendChild(el("p",{class:"warn",text:T.edNominal}));
     this.rangeNotes=el("div",{class:"muted"});ranges.appendChild(this.rangeNotes);
     this.rangeValues=el("pre");ranges.appendChild(this.rangeValues);
   }

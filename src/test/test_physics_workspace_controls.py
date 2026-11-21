@@ -81,6 +81,23 @@ console.log(JSON.stringify({configurationPaths,rangesPaths:panel.overlay.childre
             self.assertEqual(result, {"configurationPaths": 0, "rangesPaths": 1,
                                       "records": [{"id": "constraint", "group": "joint"}]})
 
+    def test_static_physics_scope_is_shared_by_configuration_and_ranges(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            result = run_browser(self, temporary, WebPage(bench).payload(), """
+eval(require('fs').readFileSync(input.panelScript,'utf8')+'\\n;input.EditorPanel=EditorPanel;');
+const element=()=>({children:[],appendChild(child){this.children.push(child);},addEventListener(){},
+  setAttribute(key,value){this[key]=value;}});
+document.createElement=element;
+const panel=Object.create(input.EditorPanel.prototype),sections=[];
+panel.root={insertBefore(node){sections.push(node);},querySelector(){return null;}};
+panel.makePhysics();
+const all=sections.flatMap(function flatten(node){return [node,...node.children.flatMap(flatten)];});
+const notices=all.filter(node=>node.textContent===T.edNominal);
+console.log(JSON.stringify(notices.map(node=>({mode:node['data-mode'],tab:node['data-tab']||null}))));
+""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+            self.assertEqual(result, [{"mode": "physics", "tab": None}])
+
     def test_actual_panel_respects_field_roles_and_rebuilds_after_source_replacement(self):
         with tempfile.TemporaryDirectory() as temporary:
             bench = make_bench(common.config(temporary))

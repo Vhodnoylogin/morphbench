@@ -75,7 +75,7 @@
   "page.edExport": "Download edited configuration",
   "page.edSession": "Download workspace",
   "page.edRanges": "Configured movement ranges",
-  "page.edNominal": "Configured limits only. No motion or contact simulation.",
+  "page.edNominal": "Configured limits at the rest pose. Measure movement and contacts in game.",
   "page.edNoConfig": "Open an FSMP XML or CBPC TXT to inspect and edit its numeric parameters.",
   "page.edRawOnly": "Raw parameters; spatial range is unavailable for this configuration.",
   "page.edServer": "Importing XML/TXT requires the local server. A saved workspace JSON can also be opened offline.",

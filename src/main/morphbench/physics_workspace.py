@@ -198,7 +198,8 @@ class PhysicsWorkspace:
     """Own one normalized document. Returned values are copied and JSON-safe.
 
     ``limits`` records use lower/upper vectors of field IDs, ``frame`` with body/origin/basis,
-    and ``range_supported``. Missing vector entries withhold that range. ``raw`` records have
+    and ``range_supported``. An optional ``linear_equilibrium_fields`` vector records authored
+    values only. Missing vector entries withhold the associated values. ``raw`` records have
     no geometric interpretation. ``contact`` records describe sphere/capsule endpoint vectors
     at actor weights 0 and 100 in a named node's local frame. Origins/bases can contain numeric
     literals for known defaults.
@@ -290,6 +291,17 @@ class PhysicsWorkspace:
                 requested = item.get("requested_linear_reference", item.get("linear_reference"))
                 if requested is not None and requested not in ("A", "B"):
                     raise ValueError(t("physicsw.document"))
+                equilibrium = item.get("linear_equilibrium_fields")
+                if equilibrium is not None:
+                    if not isinstance(equilibrium, list) or len(equilibrium) != 3:
+                        raise ValueError(t("physicsw.document"))
+                    for axis, ident in zip(_AXES, equilibrium):
+                        if ident is None:
+                            continue
+                        field = fields_by_id.get(ident) if isinstance(ident, str) else None
+                        if (field is None or field.get("label") != "linearEquilibrium." + axis
+                                or field.get("group") != item.get("group")):
+                            raise ValueError(t("physicsw.document"))
                 # Migrate old saved documents: the legacy alias never established an
                 # effective provider reference. No installed provider is identified here.
                 item.update(linear_reference=requested, requested_linear_reference=requested,
@@ -467,7 +479,11 @@ class PhysicsWorkspace:
                 result["lines"].extend(world_lines)
                 continue
             row["linear"], row["angular"] = None, None
-            if record.get("type") != "limits" or not record.get("range_supported", False):
+            if record.get("type") != "limits":
+                continue
+            if "linear_equilibrium_fields" in row:
+                row["declared_linear_equilibrium"] = vector(row.pop("linear_equilibrium_fields"), 3)
+            if not record.get("range_supported", False):
                 continue
             for kind in ("linear", "angular"):
                 bounds = record.get(kind) or {}

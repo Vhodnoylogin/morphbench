@@ -66,7 +66,7 @@ const element=()=>({value:'',dataset:{},children:[],appendChild(child){this.chil
   setAttribute(key,value){this[key]=value;},addEventListener(){}});
 document.createElement=element;document.createElementNS=element;
 let tab='configuration';
-const envelopes={records:[{id:'constraint',group:'joint'}],lines:[{record:'constraint',kind:'linear_axis',a:[0,0,0],b:[1,0,0]}]};
+const envelopes={records:[{id:'constraint',group:'joint',declared_linear_equilibrium:[0.1,0,0]}],lines:[{record:'constraint',kind:'linear_axis',a:[0,0,0],b:[1,0,0]}]};
 const panel={bench:{physics_state(){return {document:{kind:'fsmp'},fields:[],previewWeight:0,groups:[]};},
     workspace_state(){return {mode:'physics',tab};},physics_export(){return 'source';},physics_envelopes(){return envelopes;}},
   app:{invoke(){}},contactWeight:element(),physicsNote:element(),kind:element(),groups:element(),filter:element(),
@@ -76,10 +76,12 @@ panel.groups.value='bone';input.EditorPanel.prototype.drawOverlay.call(panel);
 const configurationPaths=panel.overlay.children.length;
 panel.overlay.children=[];tab='ranges';input.EditorPanel.prototype.refreshPhysics.call(panel);
 input.EditorPanel.prototype.drawOverlay.call(panel);
-console.log(JSON.stringify({configurationPaths,rangesPaths:panel.overlay.children.length,records:JSON.parse(panel.rangeValues.textContent)}));
+console.log(JSON.stringify({configurationPaths,rangesPaths:panel.overlay.children.length,records:JSON.parse(panel.rangeValues.textContent),equilibriumNote:panel.rangeNotes.textContent===T.edLinearEquilibrium}));
 """, panelScript=str(common.ROOT / "web/js/editor_panel.js"))
             self.assertEqual(result, {"configurationPaths": 0, "rangesPaths": 1,
-                                      "records": [{"id": "constraint", "group": "joint"}]})
+                                      "records": [{"id": "constraint", "group": "joint",
+                                                   "declared_linear_equilibrium": [0.1, 0, 0]}],
+                                      "equilibriumNote": True})
 
     def test_static_physics_scope_is_shared_by_configuration_and_ranges(self):
         with tempfile.TemporaryDirectory() as temporary:

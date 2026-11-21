@@ -76,6 +76,7 @@
   "page.edSession": "Download workspace",
   "page.edRanges": "Configured movement ranges",
   "page.edNominal": "Configured limits at the rest pose. Measure movement and contacts in game.",
+  "page.edLinearEquilibrium": "Declared linear equilibrium is the XML vector in provider units. Measure actual placement and motion in game.",
   "page.edNoConfig": "Open an FSMP XML or CBPC TXT to inspect and edit its numeric parameters.",
   "page.edRawOnly": "Raw parameters; spatial range is unavailable for this configuration.",
   "page.edServer": "Importing XML/TXT requires the local server. A saved workspace JSON can also be opened offline.",

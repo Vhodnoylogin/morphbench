@@ -253,10 +253,13 @@ class EditorPanel {
     for(const field of wanted) {const input=this.physicsInputs.get(field.id);if(input!==document.activeElement)input.value=String(field.value);}
     if(!this.rawDirty)this.source.value=this.bench.physics_export();
     const result=this.bench.physics_envelopes();
+    const records=result.records||[];
     const warnings=[...(state.warnings||[]),...(result.warnings||[])];
-    this.rangeNotes.textContent=warnings.map((warning)=>warning.message||warning.code||String(warning)).filter((value,index,array)=>array.indexOf(value)===index).join("\n");
+    const notes=new Set(warnings.map((warning)=>warning.message||warning.code||String(warning)));
+    if(records.some((record)=>record.declared_linear_equilibrium!==undefined))notes.add(T.edLinearEquilibrium);
+    this.rangeNotes.textContent=[...notes].join("\n");
     // Configuration's group selector is hidden on Ranges; it must not hide that tab's data.
-    this.rangeValues.textContent=JSON.stringify(result.records||[],null,2);
+    this.rangeValues.textContent=JSON.stringify(records,null,2);
   }
   refresh() {
     const state=this.bench.collider_edit_state(),selected=state.selected;

@@ -53,6 +53,15 @@ class PhysicsWorkspaceMirror {
       if(record.type==="limits") {
         const requested=record.requested_linear_reference===undefined?(record.linear_reference===undefined?null:record.linear_reference):record.requested_linear_reference;
         if(requested!==null&&!["A","B"].includes(requested))this._fail("physicsw.document");
+        const equilibrium=record.linear_equilibrium_fields;
+        if(equilibrium!==undefined&&equilibrium!==null) {
+          if(!Array.isArray(equilibrium)||equilibrium.length!==3)this._fail("physicsw.document");
+          for(const [index,id] of equilibrium.entries()) {
+            if(id===null)continue;
+            const field=fieldsById.get(id);
+            if(!field||field.label!=="linearEquilibrium."+"xyz"[index]||field.group!==record.group)this._fail("physicsw.document");
+          }
+        }
         Object.assign(record,{linear_reference:requested,requested_linear_reference:requested,
           effective_linear_reference:null,linear_reference_scope:"source_request_only"});
       }
@@ -193,7 +202,12 @@ class PhysicsWorkspaceMirror {
         Object.assign(row,{status:"resolved",world_endpoints:worldEnds});result.lines.push(...worldLines);continue;
       }
       row.linear=null;row.angular=null;
-      if(record.type!=="limits"||!record.range_supported)continue;
+      if(record.type!=="limits")continue;
+      if(Object.prototype.hasOwnProperty.call(row,"linear_equilibrium_fields")) {
+        row.declared_linear_equilibrium=vector(row.linear_equilibrium_fields,3);
+        delete row.linear_equilibrium_fields;
+      }
+      if(!record.range_supported)continue;
       for(const kind of ["linear","angular"]) {
         const bounds=record[kind]||{},lower=vector(bounds.lower,3),upper=vector(bounds.upper,3);
         if(!lower||!upper){warning("missing_limits","physicsw.missingLimits",record,{kind});continue;}

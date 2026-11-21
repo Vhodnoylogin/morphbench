@@ -221,6 +221,29 @@ class TestLosslessDocuments(unittest.TestCase):
 
 
 class TestConfiguredGeometry(unittest.TestCase):
+    def test_declared_linear_equilibrium_does_not_infer_missing_values_or_world_geometry(self):
+        entries = [
+            ('', None, False),
+            ('<linearEquilibrium x="0.1" y="0"/>', None, True),
+            ('<linearEquilibrium x="NaN" y="0" z="0"/>', None, True),
+            ('<linearEquilibrium x="0.1" y="0" z="0"/>'
+             '<linearEquilibrium x="0" y="0" z="0"/>', None, True),
+            ('<linearEquilibrium x="0.1" y="0" z="0"/>', [0.1, 0.0, 0.0], True),
+        ]
+        for declaration, expected, present in entries:
+            with self.subTest(declaration=declaration):
+                source = XML.replace('</generic-constraint>', declaration + '</generic-constraint>')
+                source = source.replace('bodyA="Tip"', 'bodyA="Tip" template="unresolved"')
+                document = parse_document("fsmp", source)
+                envelopes = PhysicsWorkspace(document).envelopes({"Anchor": FRAME})
+                row = envelopes["records"][0]
+                self.assertEqual("declared_linear_equilibrium" in row, present)
+                self.assertEqual(row.get("declared_linear_equilibrium"), expected)
+                self.assertNotIn("linear_equilibrium_fields", row)
+                self.assertNotIn("world_origin", row)
+                self.assertEqual(envelopes["lines"], [])
+                self.assertIsNone(row["effective_linear_reference"])
+
     def test_rest_joint_pivots_use_both_node_frames_and_do_not_infer_solver_reference(self):
         source = ('<system><generic-constraint bodyA="A" bodyB="B"><frameInA/>'
                   '<linearLowerLimit x="-.15" y="-.15" z="-.15"/>'
@@ -388,6 +411,8 @@ process.stdout.write(JSON.stringify({rejected}));
         source = XML.replace('bodyA="Tip"', 'bodyA="Anchor"').replace('bodyB="Anchor"', 'bodyB="Tip"')
         source = source.replace("frameInB", "frameInA")
         source = source.replace('<origin x="1" y="2" z="3"/>', '<origin x="0" y="0" z="0"/>')
+        source = source.replace('</generic-constraint>',
+                                '<linearEquilibrium x="0.1" y="0" z="0"/></generic-constraint>')
         document = parse_document("fsmp", source)
         record = document["records"][0]
         record.pop("requested_linear_reference")
@@ -398,13 +423,21 @@ process.stdout.write(JSON.stringify({rejected}));
             b[axis][3] += FRAME[axis][1]
         frames = {"Anchor": FRAME, "Tip": b}
         owner = PhysicsWorkspace(document)
-        self.assertEqual([owner.envelopes(frames)["records"][0]["rest_node_joint_frames"]["b"]["matrix"][axis][3]
-                          for axis in range(3)], [0, -1, 0])
+        before = owner.envelopes(frames)
+        row = before["records"][0]
+        self.assertEqual([row["rest_node_joint_frames"]["b"]["matrix"][axis][3] for axis in range(3)], [0, -1, 0])
+        self.assertEqual(row["declared_linear_equilibrium"], [0.1, 0.0, 0.0])
+        edited = record["linear_equilibrium_fields"][0]
+        owner.set(edited, 1.0)
+        self.assertEqual(owner.envelopes(frames)["records"][0]["declared_linear_equilibrium"], [1.0, 0.0, 0.0])
+        self.assertEqual(owner.envelopes(frames)["lines"], before["lines"])
         texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
         script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
         code = script + "\nconst data=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
+               "owner.set(data.edited,1.0);" \
                "process.stdout.write(JSON.stringify({state:owner.state(),envelopes:owner.envelopes(data.frames)}));"
-        completed = subprocess.run([node, "-e", code, json.dumps({"document": document, "frames": frames, "texts": texts})],
+        completed = subprocess.run([node, "-e", code, json.dumps({"document": document, "frames": frames,
+                                                                  "texts": texts, "edited": edited})],
                                    text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(json.loads(completed.stdout), {"state": owner.state(), "envelopes": owner.envelopes(frames)})

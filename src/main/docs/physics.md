@@ -252,6 +252,15 @@ shape.
 | `colliderSegments` | 14 | How many slices the circle of a capsule is drawn with. |
 | `colliderColour`, `colliderOpacity` | `[90, 200, 255]`, 0.45 | The look of the layer over the body. |
 
+## Finding a collision mesh declared in FSMP
+
+After opening the NIF and importing the FSMP document, `bench.physics_collision_meshes()`
+lists explicit top-level mesh declarations with their authored tags and sharing values.
+A unique exact name match reports vertex/triangle counts and the NIF file visibility.
+An absent, ambiguous or unnamed shape has a separate status. The report concerns the
+open file and source XML. Inherited settings, the live provider and actual contact
+need separate verification.
+
 ## Verifying generated files in the game
 
 Before a game test, retain the source files, generated output, settings, morph recipe and their

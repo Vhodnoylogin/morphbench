@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -53,6 +54,38 @@ def find(document, label):
 
 
 class TestLosslessDocuments(unittest.TestCase):
+    def test_explicit_mesh_declarations_resolve_against_current_file(self):
+        text = '''<system>
+<per-triangle-shape name="Patch"><tag>shape.contact</tag><shared>external</shared></per-triangle-shape>
+<per-vertex-shape name="patch"><can-collide-with-tag>peer</can-collide-with-tag></per-vertex-shape>
+<per-vertex-shape name="Doubled"/><per-vertex-shape/>
+<other><per-triangle-shape name="not-a-top-level-declaration"/></other>
+</system>'''
+        document = parse_document("fsmp", text)
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = common.MorphBench(common.config(temporary))
+            bench.physics_replace(document)
+            self.assertEqual([row["status"] for row in bench.physics_collision_meshes()],
+                             ["no-model", "no-model", "no-model", "unnamed"])
+            patch = common.grid("Patch", 3, 3)
+            patch.file_visibility["state"] = "hidden"
+            model = common.model(patch, common.grid("Doubled", 3, 3))
+            model.duplicate_shape_names.add("Doubled")
+            bench.attach(model)
+            bench.physics_replace(document)
+            rows = bench.physics_collision_meshes()
+            self.assertEqual([row["status"] for row in rows], ["file-match", "missing", "ambiguous", "unnamed"])
+            self.assertEqual((rows[0]["vertices"], rows[0]["triangles"], rows[0]["fileVisibility"]), (9, 8, "hidden"))
+            self.assertEqual(rows[0]["sourceSettings"]["tag"], ["shape.contact"])
+            self.assertEqual(rows[0]["sourceSettings"]["shared"], ["external"])
+            self.assertEqual(rows[1]["sourceSettings"]["can-collide-with-tag"], ["peer"])
+            self.assertEqual(bench.physics_export(), text)
+            bad = copy.deepcopy(document)
+            next(group for group in bad["groups"] if "fsmpMesh" in group)["fsmpMesh"]["shared"] = "external"
+            with self.assertRaises(ValueError):
+                bench.physics_replace(bad)
+            self.assertEqual(bench.physics_collision_meshes(), rows)
+
     def test_unchanged_xml_and_cbpc_preserve_all_characters(self):
         for kind, text in (("fsmp", XML), ("cbpc", CBPC)):
             with self.subTest(kind=kind):

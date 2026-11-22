@@ -272,6 +272,14 @@ class PhysicsWorkspace:
             if (not isinstance(item, dict) or not isinstance(item.get("id"), str)
                     or item["id"] in group_ids):
                 raise ValueError(t("physicsw.document"))
+            if "fsmpMesh" in item:
+                settings = item["fsmpMesh"]
+                if (candidate["kind"] != "fsmp" or item.get("tag") not in ("per-vertex-shape", "per-triangle-shape")
+                        or not isinstance(item.get("name"), str) or not isinstance(settings, dict)
+                        or set(settings) != {"tag", "shared", "can-collide-with-tag", "no-collide-with-tag"}
+                        or any(not isinstance(values, list) or any(not isinstance(v, str) for v in values)
+                               for values in settings.values())):
+                    raise ValueError(t("physicsw.document"))
             group_ids.add(item["id"])
         record_ids, contact_radii, contact_coordinates = set(), set(), set()
         fields_by_id = {field["id"]: field for field in fields}

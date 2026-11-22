@@ -303,6 +303,7 @@ class BodyModel:
     def __init__(self, path: Path, shapes: dict[str, Shape]):
         self.path = Path(path)
         self.shapes = shapes
+        self.duplicate_shape_names: set[str] = set()
 
     @classmethod
     def from_nif(cls, path, cfg: Config | None = None) -> "BodyModel":
@@ -313,6 +314,7 @@ class BodyModel:
             raise FileNotFoundError(t("model.noMeshFile", path=path))
         nif = open_nif(pynifly, path)
         shapes: dict[str, Shape] = {}
+        duplicate_shape_names: set[str] = set()
         with reading_nif(path):
             visibility = read_file_visibility(nif, pynifly, cfg["visibilityGraphLimit"])
             for s in nif.shapes:
@@ -333,8 +335,12 @@ class BodyModel:
                 shape.block = int(getattr(s, "id", -1))
                 shape.file_visibility = deepcopy(visibility.get(
                     shape.block, unknown_visibility(shape.block, "shape-unresolved")))
+                if s.name in shapes:
+                    duplicate_shape_names.add(s.name)
                 shapes[s.name] = shape
-        return cls(path, shapes)
+        model = cls(path, shapes)
+        model.duplicate_shape_names = duplicate_shape_names
+        return model
 
     @property
     def vertex_count(self) -> int:

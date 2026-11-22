@@ -20,7 +20,8 @@ _NUMBERS = re.compile(_DECIMAL, re.ASCII)
 _CBPC_FLOAT_MAX = float.fromhex("0x1.fffffep+127")
 _TOKEN = re.compile(r"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<[^>\"']*(?:\"[^\"]*\"[^>\"']*|'[^']*'[^>\"']*)*>|[^<]+")
 _ATTR = re.compile(r"([^\s=/>]+)\s*=\s*([\"'])(.*?)\2", re.DOTALL)
-_GROUP_TAGS = {"bone", "generic-constraint", "per-vertex-shape", "per-triangle-shape", "collision"}
+_MESH_TAGS = {"per-vertex-shape", "per-triangle-shape"}
+_GROUP_TAGS = {"bone", "generic-constraint", "collision"} | _MESH_TAGS
 _VECTOR_TAGS = ("linearLowerLimit", "linearUpperLimit", "angularLowerLimit", "angularUpperLimit")
 # These provider values are identities/flags even when their source happens to be decimal.
 # Keep their source spans visible for inspection without offering numeric rewriting.
@@ -111,7 +112,11 @@ def _xml(text, result, group, field):
                 label = element.get("name") or element.tag
                 if element.tag == "generic-constraint":
                     label = "%s → %s" % (element.get("bodyA", ""), element.get("bodyB", ""))
-                owner = group(label, tag=element.tag, name=element.get("name", ""))
+                extra = {}
+                if root.tag == "system" and parent is not None and parent["element"] is root and element.tag in _MESH_TAGS:
+                    extra["fsmpMesh"] = {tag: [(child.text or "").strip() for child in element.findall(tag)]
+                                         for tag in ("tag", "shared", "can-collide-with-tag", "no-collide-with-tag")}
+                owner = group(label, tag=element.tag, name=element.get("name", ""), **extra)
             node = {"element": element, "parent": parent, "group": owner, "attrs": {},
                     "text": [], "children": []}
             if parent is not None:

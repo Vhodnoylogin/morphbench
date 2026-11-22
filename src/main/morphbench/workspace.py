@@ -182,6 +182,32 @@ class WorkspaceMixin:
     def physics_state(self):
         return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0))
 
+    def physics_collision_meshes(self):
+        """Find static file matches for explicit FSMP declarations in the current model."""
+        state = self._physics_owner().state()
+        if state["kind"] != "fsmp":
+            return []
+        result = []
+        for group in state["groups"]:
+            if "fsmpMesh" not in group:
+                continue
+            name = group["name"]
+            row = {"group": group["id"], "type": group["tag"], "shape": name, "sourceSettings": group["fsmpMesh"]}
+            if not name:
+                row["status"] = "unnamed"
+            elif self.model is None:
+                row["status"] = "no-model"
+            elif name in self.model.duplicate_shape_names:
+                row["status"] = "ambiguous"
+            elif name not in self.model.shapes:
+                row["status"] = "missing"
+            else:
+                shape = self.model.shape(name)
+                row.update(status="file-match", vertices=shape.vertex_count, triangles=shape.triangle_count,
+                           fileVisibility=shape.file_visibility["state"])
+            result.append(row)
+        return result
+
     @workspace_edit
     def physics_weight(self, value):
         """Select a static contact-preview weight; never mutate a mesh or provider config."""

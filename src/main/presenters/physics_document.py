@@ -184,10 +184,11 @@ def _xml(text, result, group, field):
                 tag = kind + side.capitalize() + "Limit"
                 found = by_tag.get(tag, [])
                 record[kind][side] = [found[-1]["attrs"].get(axis) for axis in "xyz"] if found else [None] * 3
-        equilibrium = by_tag.get("linearEquilibrium", [])
-        if equilibrium:
-            record["linear_equilibrium_fields"] = (
-                [equilibrium[0]["attrs"].get(axis) for axis in "xyz"] if len(equilibrium) == 1 else None)
+            for parameter in ("stiffness", "damping", "equilibrium"):
+                found = by_tag.get(kind + parameter.capitalize(), [])
+                if found:
+                    record[f"{kind}_{parameter}_fields"] = (
+                        [found[0]["attrs"].get(axis) for axis in "xyz"] if len(found) == 1 else None)
         frame_nodes = [child for child in children if child["element"].tag in ("frameInA", "frameInB", "frameInLerp")]
         chosen = frame_nodes[-1] if frame_nodes else None
         frame_tag = chosen["element"].tag if chosen else "frameInB"

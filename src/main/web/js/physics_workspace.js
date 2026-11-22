@@ -2,6 +2,8 @@
 // Numeric owner for normalized source spans; raw provider formats are parsed by the server.
 // Static configured geometry only. Keep the generic math in sync with PhysicsWorkspace.
 const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration"];
+const FSMP_SPRING_VECTORS=["linear","angular"].flatMap((kind)=>["Stiffness","Damping","Equilibrium"].map(
+  (parameter)=>[`${kind}_${parameter.toLowerCase()}`,kind+parameter]));
 class PhysicsWorkspaceMirror {
   constructor(document=null,texts={},limits={}) {
     this._document=null;this._edits=Object.create(null);this._source=[];this._texts=texts;this._contactRadii=new Set();
@@ -53,13 +55,14 @@ class PhysicsWorkspaceMirror {
       if(record.type==="limits") {
         const requested=record.requested_linear_reference===undefined?(record.linear_reference===undefined?null:record.linear_reference):record.requested_linear_reference;
         if(requested!==null&&!["A","B"].includes(requested))this._fail("physicsw.document");
-        const equilibrium=record.linear_equilibrium_fields;
-        if(equilibrium!==undefined&&equilibrium!==null) {
-          if(!Array.isArray(equilibrium)||equilibrium.length!==3)this._fail("physicsw.document");
-          for(const [index,id] of equilibrium.entries()) {
+        for(const [name,tag] of FSMP_SPRING_VECTORS) {
+          const binding=record[name+"_fields"];
+          if(binding===undefined||binding===null)continue;
+          if(!Array.isArray(binding)||binding.length!==3)this._fail("physicsw.document");
+          for(const [index,id] of binding.entries()) {
             if(id===null)continue;
             const field=fieldsById.get(id);
-            if(!field||field.label!=="linearEquilibrium."+"xyz"[index]||field.group!==record.group)this._fail("physicsw.document");
+            if(!field||field.label!==`${tag}.${"xyz"[index]}`||field.group!==record.group)this._fail("physicsw.document");
           }
         }
         Object.assign(record,{linear_reference:requested,requested_linear_reference:requested,
@@ -203,9 +206,11 @@ class PhysicsWorkspaceMirror {
       }
       row.linear=null;row.angular=null;
       if(record.type!=="limits")continue;
-      if(Object.prototype.hasOwnProperty.call(row,"linear_equilibrium_fields")) {
-        row.declared_linear_equilibrium=vector(row.linear_equilibrium_fields,3);
-        delete row.linear_equilibrium_fields;
+      for(const [name] of FSMP_SPRING_VECTORS) {
+        const binding=name+"_fields";
+        if(!Object.prototype.hasOwnProperty.call(row,binding))continue;
+        row["declared_"+name]=vector(row[binding],3);
+        delete row[binding];
       }
       if(!record.range_supported)continue;
       for(const kind of ["linear","angular"]) {

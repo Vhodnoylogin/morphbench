@@ -17,6 +17,9 @@ from .i18n import t
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z", re.ASCII)
 _AXES = ("x", "y", "z")
+_SPRING_VECTORS = tuple((f"{kind}_{parameter}", kind + parameter.capitalize())
+                        for kind in ("linear", "angular")
+                        for parameter in ("stiffness", "damping", "equilibrium"))
 _CONTACT_CONTEXT_HOLDS = ("actor_specific_config", "nondefault_scale_weight", "ambiguous_role",
                           "undeclared_node", "late_role_declaration")
 
@@ -299,15 +302,17 @@ class PhysicsWorkspace:
                 requested = item.get("requested_linear_reference", item.get("linear_reference"))
                 if requested is not None and requested not in ("A", "B"):
                     raise ValueError(t("physicsw.document"))
-                equilibrium = item.get("linear_equilibrium_fields")
-                if equilibrium is not None:
-                    if not isinstance(equilibrium, list) or len(equilibrium) != 3:
+                for name, tag in _SPRING_VECTORS:
+                    binding = item.get(name + "_fields")
+                    if binding is None:
+                        continue
+                    if not isinstance(binding, list) or len(binding) != 3:
                         raise ValueError(t("physicsw.document"))
-                    for axis, ident in zip(_AXES, equilibrium):
+                    for axis, ident in zip(_AXES, binding, strict=True):
                         if ident is None:
                             continue
                         field = fields_by_id.get(ident) if isinstance(ident, str) else None
-                        if (field is None or field.get("label") != "linearEquilibrium." + axis
+                        if (field is None or field.get("label") != f"{tag}.{axis}"
                                 or field.get("group") != item.get("group")):
                             raise ValueError(t("physicsw.document"))
                 # Migrate old saved documents: the legacy alias never established an
@@ -489,8 +494,10 @@ class PhysicsWorkspace:
             row["linear"], row["angular"] = None, None
             if record.get("type") != "limits":
                 continue
-            if "linear_equilibrium_fields" in row:
-                row["declared_linear_equilibrium"] = vector(row.pop("linear_equilibrium_fields"), 3)
+            for name, _ in _SPRING_VECTORS:
+                binding = name + "_fields"
+                if binding in row:
+                    row["declared_" + name] = vector(row.pop(binding), 3)
             if not record.get("range_supported", False):
                 continue
             for kind in ("linear", "angular"):

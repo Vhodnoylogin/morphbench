@@ -126,10 +126,11 @@ limit means an unconstrained axis; equal limits mean a locked axis. Missing limi
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
 affected preview. A suitable skeleton node frame is required for world geometry.
 
-`declared_linear_equilibrium` shows the authored `linearEquilibrium` XYZ vector in provider
-units and follows numeric edits. A missing declaration has no entry. An incomplete or repeated
-declaration is shown as `null`. Reimport the XML to populate this field in an older workspace.
-The vector describes a source setting. Measure actual placement and motion in game.
+`declared_linear_stiffness`, `declared_linear_damping` and `declared_linear_equilibrium`
+show the authored XYZ vectors. The matching `declared_angular_*` fields show the angular
+vectors. All follow numeric edits. Missing declarations have no entry. An incomplete or
+repeated declaration is shown as `null`. Reimport XML to populate these fields in an older
+workspace. Measure effective solver values, placement and motion in game.
 
 `requested_linear_reference` describes the source `useLinearReferenceFrameA` request;
 legacy `linear_reference` is a deprecated alias for that request. Neither identifies the

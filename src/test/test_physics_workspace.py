@@ -445,7 +445,12 @@ process.stdout.write(JSON.stringify({rejected}));
         source = source.replace("frameInB", "frameInA")
         source = source.replace('<origin x="1" y="2" z="3"/>', '<origin x="0" y="0" z="0"/>')
         source = source.replace('</generic-constraint>',
-                                '<linearEquilibrium x="0.1" y="0" z="0"/></generic-constraint>')
+                                '<linearEquilibrium x="0.1" y="0" z="0"/>'
+                                '<linearDamping x="0.4" y="0.4" z="0.4"/>'
+                                '<angularDamping x="0.4" y="0.4" z="0.4"/>'
+                                '<linearStiffness x="1" y="1" z="1"/>'
+                                '<angularStiffness x="0.5" y="0.5" z="0.5"/>'
+                                '<angularEquilibrium x="0" y="0" z="-0.01"/></generic-constraint>')
         document = parse_document("fsmp", source)
         record = document["records"][0]
         record.pop("requested_linear_reference")
@@ -460,20 +465,32 @@ process.stdout.write(JSON.stringify({rejected}));
         row = before["records"][0]
         self.assertEqual([row["rest_node_joint_frames"]["b"]["matrix"][axis][3] for axis in range(3)], [0, -1, 0])
         self.assertEqual(row["declared_linear_equilibrium"], [0.1, 0.0, 0.0])
-        edited = record["linear_equilibrium_fields"][0]
-        owner.set(edited, 1.0)
-        self.assertEqual(owner.envelopes(frames)["records"][0]["declared_linear_equilibrium"], [1.0, 0.0, 0.0])
+        self.assertEqual(row["declared_angular_equilibrium"], [0.0, 0.0, -0.01])
+        self.assertEqual(row["declared_linear_stiffness"] + row["declared_angular_stiffness"], [1.0] * 3 + [0.5] * 3)
+        edits = [(record["linear_equilibrium_fields"][0], 1.0), (record["linear_damping_fields"][0], 0.0)]
+        for field, value in edits:
+            owner.set(field, value)
+        changed = owner.envelopes(frames)["records"][0]
+        self.assertEqual(changed["declared_linear_equilibrium"], [1.0, 0.0, 0.0])
+        self.assertEqual(changed["declared_linear_damping"] + changed["declared_angular_damping"], [0.0] + [0.4] * 5)
         self.assertEqual(owner.envelopes(frames)["lines"], before["lines"])
+        invalid = copy.deepcopy(document)
+        invalid["records"][0]["linear_damping_fields"][0] = record["angular_damping_fields"][0]
+        with self.assertRaises(ValueError):
+            owner.replace(invalid)
         texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
         script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
-        code = script + "\nconst data=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
-               "owner.set(data.edited,1.0);" \
-               "process.stdout.write(JSON.stringify({state:owner.state(),envelopes:owner.envelopes(data.frames)}));"
-        completed = subprocess.run([node, "-e", code, json.dumps({"document": document, "frames": frames,
-                                                                  "texts": texts, "edited": edited})],
+        code = script + "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'))," \
+               "owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
+               "for(const [id,value] of data.edits)owner.set(id,value);let refused=false;" \
+               "try{owner.replace(data.invalid);}catch(error){refused=true;}" \
+               "process.stdout.write(JSON.stringify({state:owner.state(),envelopes:owner.envelopes(data.frames),refused}));"
+        payload = {"document": document, "frames": frames, "texts": texts, "edits": edits, "invalid": invalid}
+        completed = subprocess.run([node, "-e", code], input=json.dumps(payload),
                                    text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), {"state": owner.state(), "envelopes": owner.envelopes(frames)})
+        self.assertEqual(json.loads(completed.stdout), {"state": owner.state(), "envelopes": owner.envelopes(frames),
+                                                      "refused": True})
 
     def test_reordered_spans_keep_unicode_source_and_match_python(self):
         node = shutil.which("node")

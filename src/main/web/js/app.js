@@ -3,11 +3,36 @@
 // ---- the page as a whole ---------------------------------------------------------------------
 const POSITION_METHODS = new Set(["set_slider", "set_sliders", "reset_sliders", "addon_set_morphs", "addon_reset_morphs"]);
 const COLOUR_METHODS = new Set(["colour_by"]);
+const PHYSICS_NAVIGATION_KEY = "morphbench.fsmp-next-model.v1";
+
+function restorePhysicsForModel(bench) {
+  if (!bench.server) return false;
+  let storage, raw;
+  try {
+    storage=window.sessionStorage;
+    raw=storage.getItem(PHYSICS_NAVIGATION_KEY);
+  } catch (_) {
+    return false;
+  }
+  if (!raw) return false;
+  try {
+    storage.removeItem(PHYSICS_NAVIGATION_KEY);
+    const {target,document,edits}=JSON.parse(raw);
+    const url=new URL(window.location.href);
+    if(target!==url.pathname+url.search||document?.kind!=="fsmp")return false;
+    bench.workspace_replay([{method:"physics_replace",args:[document]},
+      ...Object.entries(edits).map(([id,value])=>({method:"physics_set",args:[id,value]}))]);
+    return false;
+  } catch (_) {
+    return true;
+  }
+}
 
 class App {
   constructor(data) {
     this.data = data;
     this.bench = new BenchMirror(data);
+    const failedPhysicsRestore = restorePhysicsForModel(this.bench);
     // Old links and saved experimental pages must not activate withheld tabs.
     if (!this.bench.workspace_modes().includes(this.bench.workspace_state().mode)) this.bench.workspace_mode("morphs");
     this.lastCall = "";
@@ -31,9 +56,24 @@ class App {
     this.panel.refresh();
     this.editorPanel.refresh();
     this.workspace.refresh();
+    if (failedPhysicsRestore) this.panel.error.textContent = T.edFsmpRestoreError;
     this.draw();
     this.updateWorkspaceUrl();
     this.addons = new AddonHost(this);
+  }
+  preservePhysicsForModel(target) {
+    const {document,edits}=this.bench.physics_state();
+    if (document?.kind !== "fsmp") return true;
+    try {
+      const url=new URL(target,window.location.href);
+      if(!Object.hasOwn(document,"sourceMesh"))document.sourceMesh=null;
+      window.sessionStorage.setItem(PHYSICS_NAVIGATION_KEY,JSON.stringify({
+        target:url.pathname+url.search,document,edits}));
+      return true;
+    } catch (_) {
+      this.panel.error.textContent=T.edFsmpStoreError;
+      return false;
+    }
   }
   // The one door to every action: the name of a facade method and its arguments.
   invoke(method, ...args) {

@@ -106,6 +106,9 @@ The Physics tabs show explicit FSMP XML links attached to the loaded NIF scene.
 They remain visible before an XML is imported. Open a preview document explicitly.
 The viewer compares the imported filename with the names in the links. Windows
 or MO2 path resolution and runtime binding require separate verification.
+When switching models in the same browser tab, the open FSMP XML and applied
+edits follow the session. If the new NIF differs, the panel identifies the
+model that was open at import. The ranges still preview the open document.
 
 Choose a body/constraint group or filter the parameter list, then edit finite numeric values.
 Numeric edits replace only the original number spans. UTF-8 input, including a BOM, CRLF line

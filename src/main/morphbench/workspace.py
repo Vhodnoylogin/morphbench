@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 import struct
 from functools import wraps
+from hashlib import sha256
 
+from .environment import _canonical
 from .i18n import t
 
 
@@ -169,10 +171,19 @@ class WorkspaceMixin:
             self._physics_workspace = PhysicsWorkspace(max_chars=int(self.cfg["physicsMaxChars"]), max_fields=int(self.cfg["physicsMaxFields"]))
         return self._physics_workspace
 
+    def _physics_nif_identity(self):
+        """Identify the selected NIF by its lexical path without opening it."""
+        if self.model is None:
+            return None
+        path = self.model.path
+        return {"id": sha256(_canonical(path).encode("utf-8")).hexdigest(), "name": path.name}
+
     @workspace_edit
     def physics_replace(self, document):
         if not isinstance(document, dict) or document.get("kind") not in ("fsmp", "cbpc"):
             raise ValueError(t("physicsw.document"))
+        if document["kind"] == "fsmp" and "sourceMesh" not in document and self.model is not None:
+            document = dict(document, sourceMesh=self._physics_nif_identity())
         return self._physics_owner().replace(document)
 
     @workspace_edit
@@ -182,7 +193,8 @@ class WorkspaceMixin:
     def physics_state(self):
         bindings = None if self.model is None else self.model.fsmp_bindings
         return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0),
-                    nifFsmpBindings=None if bindings is None else list(bindings))
+                    nifFsmpBindings=None if bindings is None else list(bindings),
+                    nifIdentity=self._physics_nif_identity())
 
     def physics_collision_meshes(self):
         """Find static file matches for explicit FSMP declarations in the current model."""

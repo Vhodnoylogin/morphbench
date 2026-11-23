@@ -113,7 +113,7 @@ console.log(JSON.stringify({rejected,preserved:before===snapshot(),physics:secon
 """, physics=physics, ppb=ppb)
         self.assertTrue(result["rejected"])
         self.assertTrue(result["preserved"])
-        self.assertEqual(result["physics"], physics)
+        self.assertEqual(result["physics"], dict(physics, sourceMesh=self.secondary.physics_state()["nifIdentity"]))
         self.assertEqual(result["ppb"], ppb)
         self.assertEqual(len(result["errors"]), 2)
         self.assertTrue(all(message.startswith("SECONDARY: ") for message in result["errors"]))

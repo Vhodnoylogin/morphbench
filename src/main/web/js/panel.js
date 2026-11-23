@@ -404,7 +404,9 @@ class Panel {
     const q = [];
     for (const k in params) if (params[k] !== undefined && params[k] !== null && params[k] !== "") q.push(k + "=" + encodeURIComponent(params[k]));
     if (this.allBox && this.allBox.checked) q.push("all=1");
-    window.location.href = "/?" + q.join("&");
+    const target = "/?" + q.join("&");
+    if (this.app.preservePhysicsForModel?.(target) === false) return;
+    window.location.href = target;
   }
   onModel() {
     const name = this.modelSelect.value;

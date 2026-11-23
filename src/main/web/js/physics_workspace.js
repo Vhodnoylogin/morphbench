@@ -4,6 +4,12 @@
 const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration"];
 const FSMP_SPRING_VECTORS=["linear","angular"].flatMap((kind)=>["Stiffness","Damping","Equilibrium"].map(
   (parameter)=>[`${kind}_${parameter.toLowerCase()}`,kind+parameter]));
+
+function validPhysicsSourceName(name) {
+  return typeof name === "string" && !!name.trim() && name !== "." && name !== ".." &&
+    Array.from(name).length <= 255 && !/[<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]/u.test(name);
+}
+
 class PhysicsWorkspaceMirror {
   constructor(document=null,texts={},limits={}) {
     this._document=null;this._edits=Object.create(null);this._source=[];this._texts=texts;this._contactRadii=new Set();
@@ -28,10 +34,12 @@ class PhysicsWorkspaceMirror {
       !Array.isArray(document.fields)||!["records","groups","warnings"].every((key)=>document[key]===undefined||Array.isArray(document[key])))this._fail("physicsw.document");
     const candidate=this._clone(document),source=Array.from(candidate.text),ids=new Set(),spans=[];
     if(source.length>this._maxChars||candidate.fields.length>this._maxFields)this._fail("physicsw.size");
-    if ("sourceName" in candidate) {
-      const name = candidate.sourceName;
-      if (typeof name !== "string" || !name.trim() || name === "." || name === ".." ||
-          Array.from(name).length > 255 || /[<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]/u.test(name)) this._fail("physicsw.document");
+    if ("sourceName" in candidate && !validPhysicsSourceName(candidate.sourceName)) this._fail("physicsw.document");
+    if ("sourceMesh" in candidate && candidate.sourceMesh !== null) {
+      const mesh = candidate.sourceMesh;
+      if (!mesh || typeof mesh !== "object" || Array.isArray(mesh) || Object.keys(mesh).length !== 2 ||
+          typeof mesh.id !== "string" || mesh.id.length !== 64 || /[^a-f0-9]/.test(mesh.id) ||
+          !validPhysicsSourceName(mesh.name)) this._fail("physicsw.document");
     }
     for(const field of candidate.fields) {
       if(!field||typeof field!=="object"||typeof field.id!=="string"||!field.id||ids.has(field.id)||

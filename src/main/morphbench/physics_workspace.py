@@ -241,6 +241,12 @@ class PhysicsWorkspace:
             raise ValueError(t("physicsw.size"))
         if "sourceName" in candidate:
             validate_source_name(candidate["sourceName"])
+        source_mesh = candidate.get("sourceMesh")
+        if source_mesh is not None:
+            if (not isinstance(source_mesh, dict) or set(source_mesh) != {"id", "name"}
+                    or type(source_mesh["id"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", source_mesh["id"])):
+                raise ValueError(t("physicsw.document"))
+            validate_source_name(source_mesh["name"])
         ids, spans = set(), []
         source = candidate["text"]
         for field in fields:

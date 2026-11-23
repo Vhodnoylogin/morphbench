@@ -1,18 +1,23 @@
 "use strict";
 // Controls only: all edits enter App.invoke and the numeric facade.
-function fsmpBindingNote(bindings, preview) {
-  if (bindings === null) return T.edFsmpUnknown;
-  if (bindings.length === 0) return T.edFsmpAbsent;
-  let status = T.edFsmpPreviewMissing;
+function fsmpBindingNote(bindings, preview, currentMesh) {
+  const lines=[];
+  if (bindings === null) lines.push(T.edFsmpUnknown);
+  else if (!bindings.length) lines.push(T.edFsmpAbsent);
+  else lines.push(T.edFsmpDeclared, ...bindings.map(path=>path.trim() ? path : T.edFsmpEmptyLink));
   if (preview?.kind === "fsmp") {
     const name = preview.sourceName;
-    if (!name) status = T.edFsmpPreviewUnnamed;
-    else {
+    if (!name) lines.push(T.edFsmpPreviewUnnamed);
+    else if (bindings?.length) {
       const match = bindings.some(path => path.split(/[\\/]/).pop().toLowerCase() === name.toLowerCase());
-      status = say(match ? T.edFsmpPreviewSameName : T.edFsmpPreviewOtherName, {name});
-    }
+      lines.push(say(match ? T.edFsmpPreviewSameName : T.edFsmpPreviewOtherName, {name}));
+    } else lines.push(say(T.edFsmpPreviewOpened, {name}));
+    if (currentMesh && preview.sourceMesh && currentMesh.id !== preview.sourceMesh.id)
+      lines.push(say(T.edFsmpPreviousModel, {model:preview.sourceMesh.name}));
+  } else if (bindings?.length) {
+    lines.push(T.edFsmpPreviewMissing);
   }
-  return [T.edFsmpDeclared, ...bindings.map(path=>path.trim() ? path : T.edFsmpEmptyLink), status].join("\n");
+  return lines.join("\n");
 }
 
 class EditorPanel {
@@ -239,12 +244,13 @@ class EditorPanel {
       const text=this.rawDirty?this.source.value:this.bench.physics_export();
       const prior=this.bench.physics_state().document,kind=this.kind.value;
       const document=await this._importDocument(kind,text,prior?.kind===kind?prior.sourceName:undefined);
+      if(kind==="fsmp"&&prior?.kind===kind)document.sourceMesh=prior.sourceMesh??null;
       this.rawDirty=false;this.app.invoke("physics_replace",document);
     }catch(error){this.fail(error);}
   }
   refreshPhysics() {
     const state=this.bench.physics_state(),config=state.document,fields=state.fields||[];
-    const note=this.bench.summary?.nif ? fsmpBindingNote(state.nifFsmpBindings,config) : "";
+    const note=this.bench.summary?.nif ? fsmpBindingNote(state.nifFsmpBindings,config,state.nifIdentity) : "";
     if(this.fsmpBindingNote.textContent!==note)this.fsmpBindingNote.textContent=note;
     if(this.contactWeight!==document.activeElement)this.contactWeight.value=String(state.previewWeight);
     if(!config) {this.physicsNote.textContent=T.edNoConfig;this.fields.textContent="";return;}

@@ -90,6 +90,9 @@ A physics import may include `sourceName` with the plain filename of the preview
 document. It is retained as display metadata and is never used to open a path.
 `physics.nifFsmpBindings` separately lists the strings declared in the loaded NIF
 scene. An empty list means no declaration was found. `null` means unavailable.
+An FSMP document opened with a selected model records that model as
+`sourceMesh` with its basename and a lexical NIF path hash. Compare it with
+`physics.nifIdentity` to recognize a document carried from another mesh.
 
 `physics_weight(value)` selects the contact-preview weight in 0–100; it changes neither the
 body nor the exported provider configuration. `physics.previewWeight` records it in state.

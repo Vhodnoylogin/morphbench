@@ -176,6 +176,8 @@ Object.assign(BenchMirror.prototype,{
   physics_replace(document) {
     if(!document||!["fsmp","cbpc"].includes(document.kind))editorError("document");
     const owner=editorOwner(this),candidate=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},{max_chars:this.settings.physicsMaxChars,max_fields:this.settings.physicsMaxFields});
+    const identity=this._payload.physics?.nifIdentity;
+    if(document.kind==="fsmp"&&identity&&!Object.hasOwn(document,"sourceMesh"))document={...document,sourceMesh:identity};
     const state=candidate.replace(document);owner.checkRecipeSize({physics:state});owner.physics=candidate;return state;
   },
   physics_set(id,value) {
@@ -186,7 +188,8 @@ Object.assign(BenchMirror.prototype,{
   physics_state() {
     const owner=editorOwner(this);
     return {...owner.physics.state(),previewWeight:owner.physicsWeight,
-      nifFsmpBindings:this._payload.physics?.nifFsmpBindings?.slice() ?? null};
+      nifFsmpBindings:this._payload.physics?.nifFsmpBindings?.slice() ?? null,
+      nifIdentity:editorClone(this._payload.physics?.nifIdentity ?? null)};
   },
   physics_weight(value) {
     if(typeof value!=="number"||!Number.isFinite(value)||value<0||value>100)editorError("weight");

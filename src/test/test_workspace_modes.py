@@ -365,6 +365,57 @@ console.log(JSON.stringify({calls,requests,outcomes}));
         self.assertEqual(result["outcomes"], [{"raw": True, "ppbRaw": True, "signature": "pending",
                                              "ppbSignature": "pending", "open": False, "error": True}] * 6)
 
+    def test_fsmp_preview_and_edit_survive_switching_to_an_unlinked_nif(self):
+        source = "<system>\r\n<bone name='A'><mass>1</mass></bone>\r\n</system>\r\n"
+        preview = parse_document("fsmp", source, source_name="Motion.xml")
+        result = self.run_js(r'''
+eval(require("fs").readFileSync(input.appScript,"utf8")+'\n;input.App=App;input.restore=restorePhysicsForModel;');
+const current={id:"a".repeat(64),name:"BodyWorld.nif"}, next={id:"b".repeat(64),name:"BodyFirst.nif"};
+const origin="http://localhost:9000", memory=new Map();
+global.window={location:{href:origin+"/?name=BodyWorld.nif"},sessionStorage:{
+ setItem(k,v){memory.set(k,v);},getItem(k){return memory.get(k)||null;},removeItem(k){memory.delete(k);}
+}};
+const modelPayload=(mesh,bindings)=>({...DATA,server:{},names:{...DATA.names,nif:mesh.name},
+  summary:{nif:mesh.name},physics:{...DATA.physics,nifIdentity:mesh,nifFsmpBindings:bindings}});
+const world=new BenchMirror(modelPayload(current,["SKSE/Plugins/Motion.xml"]));
+world.workspace_mode("physics");world.physics_replace(input.preview);
+world.physics_set(input.field,2);
+const makePanel=bench=>{
+ const panel=Object.create(Panel.prototype);
+ panel.bench=bench;panel.app={bench,panel:{error:{textContent:""}},
+   preservePhysicsForModel:input.App.prototype.preservePhysicsForModel};
+ return panel;
+};
+const panel=makePanel(world);
+panel.go({name:"Body'First.nif",root:"D:/Data"});
+const target=window.location.href;
+window.location.href=new URL(target,origin).href;
+const first=new BenchMirror(modelPayload(next,[]));
+const failed=input.restore(first), carried=first.physics_state();
+const note=fsmpBindingNote(carried.nifFsmpBindings,carried.document,carried.nifIdentity);
+const firstPanel=makePanel(first);firstPanel.go({name:"BodyWorld.nif",root:"D:/Data"});
+window.location.href=new URL(window.location.href,origin).href;
+const returned=new BenchMirror(modelPayload(current,["SKSE/Plugins/Motion.xml"]));
+const failedReturn=input.restore(returned), back=returned.physics_state();
+const backNote=fsmpBindingNote(back.nifFsmpBindings,back.document,back.nifIdentity);
+const prior=window.location.href;
+window.sessionStorage.setItem=()=>{throw Error("Quota");};
+const returnPanel=makePanel(returned);returnPanel.go({name:"Third.nif",root:"D:/Data"});
+console.log(JSON.stringify({failed,failedReturn,carriedOrigin:carried.document?.sourceMesh,
+ current:carried.nifIdentity,note,backNote,text:returned.physics_export(),consumed:memory.size===0,
+ storageError:returnPanel.app.panel.error.textContent===T.edFsmpStoreError, stayed:prior===window.location.href}));
+''', preview=preview, field=preview["fields"][0]["id"],
+                             appScript=str(common.ROOT / "web/js/app.js"))
+        self.assertFalse(result["failed"])
+        self.assertFalse(result["failedReturn"])
+        self.assertEqual(result["carriedOrigin"], {"id": "a" * 64, "name": "BodyWorld.nif"})
+        self.assertEqual(result["current"], {"id": "b" * 64, "name": "BodyFirst.nif"})
+        self.assertIn("no explicit FSMP", result["note"])
+        self.assertIn("different model (BodyWorld.nif)", result["note"])
+        self.assertNotIn("different model", result["backNote"])
+        self.assertEqual(result["text"], source.replace(">1<", ">2<"))
+        self.assertTrue(result["consumed"] and result["storageError"] and result["stayed"])
+
     def test_workspace_navigation_renders_normalized_facade_tabs(self):
         result = self.run_js(r'''
 DATA.workspace={mode:"colliders",tab:"ppb",tabs:["edit","ppb","display"]};

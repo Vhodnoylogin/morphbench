@@ -209,17 +209,22 @@ def fitted(rows: list[dict]) -> str:
         return t("text.nothingToFit")
     lines = []
     for row in rows:
+        count = row["count"]
+        requested = row["requestedCount"]
+        tail = ""
+        if requested > 1 or count != requested:
+            tail = "   " + t("text.fitCount", actual=count, requested=requested)
         if not row.get("fitted"):
             lines.append(t("text.fitMissed", bone=_bone_label(row["bone"]),
-                           points=row["points"]))
+                           points=row["points"]) + tail)
             continue
         was, now = row["was"], row["now"]
-        count = int(row.get("count", 1))
-        tail = ""
         if count > 1:
-            caps = row.get("capsules") or []
-            tail = "   " + t("text.fitBundle", count=count,
-                             radii=" ".join("%.1f" % c["radius"] for c in caps))
+            tail += "   " + t("text.fitRadii",
+                              radii=" ".join("%.1f" % c["radius"] for c in row["capsules"]))
+        clearance = row["clearance"]
+        tail += "   " + t("text.fitClearance", outside="%.2f" % (100 * clearance["outside"]),
+                          worst="%.3f" % clearance["worst"])
         lines.append(t("text.fitRow", bone=_bone_label(row["bone"]), points=row["points"],
                        wasLength="%5.1f" % was["length"], nowLength="%5.1f" % now["length"],
                        wasRadius="%5.1f" % was["radius"], nowRadius="%5.1f" % now["radius"],

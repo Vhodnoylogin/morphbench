@@ -71,6 +71,8 @@
 
   "text.nothingToFit": "нечего сажать: ни одна кость не дала точек кожи",
   "text.fitMissed": "%(bone)-18s точек %(points)-6s не села",
-  "text.fitBundle": "связка из %(count)s: радиусы %(radii)s",
+  "text.fitCount": "капсул %(actual)s/%(requested)s",
+  "text.fitRadii": "радиусы %(radii)s",
+  "text.fitClearance": "снаружи %(outside)s%%, максимальное расстояние со знаком %(worst)s GU",
   "text.fitRow": "%(bone)-18s точек %(points)-6s  длина %(wasLength)s -> %(nowLength)s   радиус %(wasRadius)s -> %(nowRadius)s%(tail)s"
 }

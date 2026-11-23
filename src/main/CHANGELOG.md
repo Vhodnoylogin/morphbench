@@ -14,6 +14,8 @@
 - Keep all Ranges records and overlays visible after filtering a body in Configuration.
 - Distinguish source reference requests from unresolved provider projection, including old
   saved documents, and expose derived rest-node joint pivots for both bodies.
+- Report requested versus fitted capsule counts and coverage of all selected vertices in
+  the `fit` CLI, including partial bundles.
 
 All notable changes to morphbench. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbering follows

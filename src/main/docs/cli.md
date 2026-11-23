@@ -384,7 +384,7 @@ python mb.py fit body.nif --skeleton skeleton.nif --slider CLAWTorsoBreastSize=1
 |---|---|---|
 | `--find` | a substring | only bones whose name contains it |
 | `--percentile` | a number | the share of points that must fall inside the radius; `colliderFitPercentile` (90) by default |
-| `--bundle` | a number | seat a bundle of N capsules instead of one: the cloud of skin is cut into pieces |
+| `--bundle` | a number | request N capsules by splitting the selected skin points into groups |
 | `--split` | `axis` or `kmeans` | how to cut it — slices along the bone's axis, or clusters by proximity; `bundleSplit` by default |
 | `--out` | a path | write a **new** skeleton file with the capsules as they now stand (`--save` still accepted) |
 | `--ppb` | — | also print the settings lines for Precision Physic Bodies |
@@ -407,10 +407,18 @@ the reviewed PPB child limits is exported; arbitrary wrapped or nested original 
 refused. Full-precision float values are used. With `--out --ppb`, PPB validation finishes
 before writing the new skeleton. See [PPB source scope](ppb.md#generated-fitting-snippets).
 
-`--json` returns `{fitted: [...], ragdoll: {...}}` with `saved` and `ppb` beside them when
-those keys were given. A fitted row is `{bone, points, fitted, was, wasCount, now, count,
-capsules}`; a bone that gave no skin points comes back as `{bone, points, fitted: false}`. The
-capsules are in their body's own frame, as the file keeps them. `ragdoll` says which frame
+The fit drops groups with fewer than `bundleMinPoints` points (12 by default, minimum 4).
+The text output shows the actual/requested count for bundles. A partial bundle keeps only
+capsules from the accepted groups. Its coverage is measured across **all** selected points,
+including those in discarded groups. The points include the chosen morphs in the file pose.
+
+`--json` returns `{fitted: [...], ragdoll: {...}}` with `saved` and `ppb` when requested.
+Every row includes `bone`, `points`, `fitted`, `requestedCount`, `count` and `clearance`.
+If any capsules were fitted, the row also includes `was`, `wasCount`, `now` and `capsules`.
+`clearance` reports signed distances in game units and the fraction of input vertices
+outside the proposed bundle (0–1), as in `colliders --clearance`. A fit with no capsules
+reports `count: 0` and `clearance: null`.
+The capsules are in their body's own frame, as the file keeps them. `ragdoll` says which frame
 that was: `{state, file, reason, bones, unmatched}` — `state` is `read` (the ragdoll of `file`,
 `bones` of it), `absent` (no `.hkx` where `file` says it was looked for) or `unreadable`
 (`reason` says why), and `unmatched` lists bodies the ragdoll has no bone for, which stayed on

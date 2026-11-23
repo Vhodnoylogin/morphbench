@@ -891,17 +891,20 @@ class ColliderSet:
         return self._join([c.transformed(m) for c in self.bumper.capsules], segments)
 
     # ---- fitting ----------------------------------------------------------------------
-    def clearance(self, bone: str, points) -> dict:
+    def clearance(self, bone: str, points, *, capsules: list[Capsule] | None = None) -> dict:
         """How far the capsules of a bone are from the skin: least, most, and the share outside.
 
         A negative distance is a point inside the capsules. `outside` is the fraction of
         selected vertices outside (0..1), not surface area. A large positive `worst` is a
-        file-space coverage gap, not a prediction of live hand contact.
+        file-space coverage gap, not a prediction of live hand contact. Supply a nonempty
+        proposed body-local bundle to measure it without replacing the body's shape.
         """
         pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
         if pts.shape[0] == 0:
             return {"bone": bone, "points": 0}
-        caps = [c.transformed(self.body_matrix(bone)) for c in self.body(bone).capsules]
+        frame = self.body_matrix(bone)
+        local = self.body(bone).capsules if capsules is None else capsules
+        caps = [c.transformed(frame) for c in local]
         d = np.min(np.vstack([c.distance_to(pts) for c in caps]), axis=0)
         return {
             "bone": bone, "points": int(pts.shape[0]),

@@ -879,16 +879,15 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                 fitted = [] if one is None else [one]
             else:
                 fitted = rig.fit_bundle(bone, pts, count, method, pct, min_points)
-            if not fitted:
-                out.append({"bone": bone, "points": int(pts.shape[0]), "fitted": False})
-                continue
-            before = rig.body(bone).capsules
-            row = {"bone": bone, "points": int(pts.shape[0]), "fitted": True,
-                   "was": before[0].as_dict(), "wasCount": len(before),
-                   "now": fitted[0].as_dict(), "count": len(fitted),
-                   "capsules": [c.as_dict() for c in fitted]}
-            if apply:
-                rig.apply_fit(bone, fitted)
+            row = {"bone": bone, "points": int(pts.shape[0]), "fitted": bool(fitted),
+                   "requestedCount": count, "count": len(fitted), "clearance": None}
+            if fitted:
+                before = rig.body(bone).capsules
+                row.update(was=before[0].as_dict(), wasCount=len(before),
+                           now=fitted[0].as_dict(), capsules=[c.as_dict() for c in fitted],
+                           clearance=rig.clearance(bone, pts, capsules=fitted))
+                if apply:
+                    rig.apply_fit(bone, fitted)
             out.append(row)
         if apply:
             candidate = copy.copy(self)

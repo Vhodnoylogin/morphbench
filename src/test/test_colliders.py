@@ -602,6 +602,29 @@ class TestFacade(unittest.TestCase):
         self.bench.collider_fit()
         self.assertNotAlmostEqual(self.bench.rig.body("B").capsules[0].radius, 1.0, places=3)
 
+    def test_partial_bundle_reports_counts_and_measures_the_entire_input_cloud(self):
+        from presenters import text
+
+        skin = grid("body", 6, 4, bones={"B": bone("B", range(23))})
+        b = bench(self.tmp.name, model(skin))
+        b.rig = rig(body("B", cap(radius=1.0)))
+        # Two slices of 12 and 11 points. Only the first reaches the minimum of 12.
+        partial, = b.collider_fit("B", 100, apply=False, bundle=2, split="axis")
+        self.assertEqual((partial["points"], partial["requestedCount"], partial["count"]), (23, 2, 1))
+        self.assertGreater(partial["clearance"]["outside"], 0)
+        self.assertGreater(partial["clearance"]["worst"], 0)
+        self.assertEqual(b.rig.body("B").capsules[0].radius, 1)
+        self.assertIn("capsules 1/2", text.fitted([partial]))
+        # The report describes the proposed bundle, including when previewing it.
+        b.collider_fit("B", 100, bundle=2, split="axis")
+        self.assertEqual(partial["clearance"], b.collider_clearance("B")[0])
+
+        missed, = b.collider_fit("B", apply=False, bundle=4, split="axis")
+        self.assertEqual((missed["requestedCount"], missed["count"]), (4, 0))
+        self.assertFalse(missed["fitted"])
+        self.assertIsNone(missed["clearance"])
+        self.assertIn("capsules 0/4", text.fitted([missed]))
+
     def test_collider_set_edits_one_capsule(self):
         got = self.bench.collider_set("B", 0, radius=9.0)
         self.assertAlmostEqual(got["radius"], 9.0, places=4)

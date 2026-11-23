@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from ctypes import c_int, c_void_p
 from operator import index
+from typing import NamedTuple
 
 
 def unknown_visibility(block: int = -1, issue: str = "not-read") -> dict:
@@ -58,7 +59,31 @@ def _issue(issues: list[str], code: str) -> None:
         issues.append(code)
 
 
-def _native_graph(nif, pynifly, shapes: list, limit: int):
+class NifSceneGraph(NamedTuple):
+    nodes: dict[int, dict]
+    parents: dict[int, set[int]]
+    root: int | None
+    issues: list[str]
+
+    def reachable_blocks(self) -> list[int] | None:
+        """Block IDs reached through the native root's child links, if complete."""
+        if self.root is None or self.issues:
+            return None
+        children: dict[int, list[int]] = {}
+        for child, parents in self.parents.items():
+            for parent in parents:
+                children.setdefault(parent, []).append(child)
+        pending = [self.root]
+        visited = {self.root}
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in visited:
+                    visited.add(child)
+                    pending.append(child)
+        return sorted(visited)
+
+
+def read_nif_scene_graph(nif, pynifly, shapes: list, limit: int) -> NifSceneGraph:
     """Read the full native node/child lists, keeping block IDs instead of node names.
 
     NiNode.parent returns one parent only; a reverse index of every child list is needed
@@ -66,6 +91,9 @@ def _native_graph(nif, pynifly, shapes: list, limit: int):
     """
     nodes, parents, issues = {}, {}, []
     root = None
+    limit = _number(limit, 0x7FFFFFFF)
+    if not limit:
+        return NifSceneGraph(nodes, parents, root, ["graph-limit"])
 
     def add_node(block, node):
         if block is None or node is None:
@@ -81,7 +109,7 @@ def _native_graph(nif, pynifly, shapes: list, limit: int):
     for shape in shapes:
         add_node(_node_block(shape), shape)
     if "graph-limit" in issues:
-        return nodes, parents, root, issues
+        return NifSceneGraph(nodes, parents, root, issues)
 
     try:
         dll, handle = pynifly.nifly, nif._handle
@@ -93,11 +121,11 @@ def _native_graph(nif, pynifly, shapes: list, limit: int):
         count = _number(dll.getNodeCount(handle), 0x7FFFFFFF)
         if count is None:
             _issue(issues, "node-count-invalid")
-            return nodes, parents, root, issues
+            return NifSceneGraph(nodes, parents, root, issues)
         # Check before allocating, including the shapes already reported by PyNifly.
         if count > limit - len(nodes):
             _issue(issues, "graph-limit")
-            return nodes, parents, root, issues
+            return NifSceneGraph(nodes, parents, root, issues)
         handles = (c_void_p * count)()
         dll.getNodes(handle, handles)
         enumerated = set()
@@ -155,7 +183,7 @@ def _native_graph(nif, pynifly, shapes: list, limit: int):
             _issue(issues, "root-has-parent")
     except Exception:
         _issue(issues, "graph-read-error")
-    return nodes, parents, root, issues
+    return NifSceneGraph(nodes, parents, root, issues)
 
 
 def _ancestry(block, nodes, parents, root, graph_issues, budget):
@@ -202,7 +230,8 @@ def _ancestry(block, nodes, parents, root, graph_issues, budget):
     return ancestors, not issues, issues
 
 
-def read_file_visibility(nif, pynifly, limit: int) -> dict[int, dict]:
+def read_file_visibility(nif, pynifly, limit: int, *,
+                         graph: NifSceneGraph | None = None) -> dict[int, dict]:
     """Metadata per shape block, using only PyNifly and its declared native functions.
 
     A failed optional visibility read must not prevent the geometry from loading. Bounds
@@ -224,7 +253,9 @@ def read_file_visibility(nif, pynifly, limit: int) -> dict[int, dict]:
         for entry in metadata.values():
             entry["issues"] = ["graph-limit"]
         return metadata
-    nodes, parents, root, graph_issues = _native_graph(nif, pynifly, shapes, bounded)
+    if graph is None:
+        graph = read_nif_scene_graph(nif, pynifly, shapes, bounded)
+    nodes, parents, root, graph_issues = graph
     budget = [bounded]
     for block, entry in metadata.items():
         ancestors, ancestry_complete, issues = _ancestry(

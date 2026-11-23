@@ -608,12 +608,14 @@ def cmd_workspace(args) -> int:
     bench = _bench(args) if args.nif or args.skeleton or getattr(args, "entry", None) is not None else MorphBench()
     actions = []
     if args.physics_config:
-        raw = Path(args.physics_config).read_bytes()
+        path = Path(args.physics_config)
+        raw = path.read_bytes()
         if len(raw) > int(bench.cfg["physicsMaxChars"]) * 4:
             raise ValueError(t("workspace.large"))
         document = parse_document(args.kind, raw.decode("utf-8"),
                                   max_chars=int(bench.cfg["physicsMaxChars"]),
-                                  max_fields=int(bench.cfg["physicsMaxFields"]))
+                                  max_fields=int(bench.cfg["physicsMaxFields"]),
+                                  source_name=path.name)
         actions.append({"method": "physics_replace", "args": [document]})
     if args.ppb_config:
         raw = Path(args.ppb_config).read_bytes()

@@ -356,11 +356,12 @@ class WebServer:
 
     def api_physics_import(self, body):
         from .physics_document import parse_document
-        if not isinstance(body, dict) or set(body) != {"kind", "text"}:
+        if not isinstance(body, dict) or set(body) not in ({"kind", "text"}, {"kind", "text", "sourceName"}):
             raise ValueError(t("workspace.invalid", field="document"))
         document = parse_document(body["kind"], body["text"],
                                   max_chars=int(self.cfg["physicsMaxChars"]),
-                                  max_fields=int(self.cfg["physicsMaxFields"]))
+                                  max_fields=int(self.cfg["physicsMaxFields"]),
+                                  source_name=body.get("sourceName"))
         return {"document": document}
 
     def api_addons(self, body=None, *, rescan=False):

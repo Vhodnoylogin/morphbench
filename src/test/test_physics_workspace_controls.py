@@ -16,8 +16,9 @@ class TestPhysicsWeight(unittest.TestCase):
 eval(require('fs').readFileSync(input.panelScript,'utf8')+'\\n;input.EditorPanel=EditorPanel;');
 const original='\\ufeff<system>\\r\\n<!-- keep -->\\r<bone/>\\n</system>\\r\\n';
 const applied=[],panel={rawDirty:false,kind:{value:'fsmp'},source:{value:original.replace(/\\r\\n?/g,'\\n')},
-  bench:{physics_export(){return original;}},async _importDocument(kind,text){return {kind,text};},
-  app:{invoke(method,doc){applied.push(doc.text);}},fail(error){throw error;}};
+  bench:{physics_export(){return original;},physics_state(){return {document:{kind:'fsmp',sourceName:'Motion.xml'}};}},
+  async _importDocument(kind,text,sourceName){return {kind,text,sourceName};},
+  app:{invoke(method,doc){applied.push([doc.text,doc.sourceName]);}},fail(error){throw error;}};
 (async()=>{
   await input.EditorPanel.prototype.applySource.call(panel);
   panel.rawDirty=true;panel.source.value='<system><bone name="changed"/></system>';
@@ -25,8 +26,50 @@ const applied=[],panel={rawDirty:false,kind:{value:'fsmp'},source:{value:origina
   console.log(JSON.stringify({applied,rawDirty:panel.rawDirty}));
 })();
 """, panelScript=str(common.ROOT / "web/js/editor_panel.js"))
-            self.assertEqual(result, {"applied": ['\ufeff<system>\r\n<!-- keep -->\r<bone/>\n</system>\r\n',
-                                                  '<system><bone name="changed"/></system>'], "rawDirty": False})
+            self.assertEqual(result, {"applied": [['\ufeff<system>\r\n<!-- keep -->\r<bone/>\n</system>\r\n', "Motion.xml"],
+                                                  ['<system><bone name="changed"/></system>', "Motion.xml"]], "rawDirty": False})
+
+    def test_nif_link_and_preview_identity_are_independent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            path = r"SKSE\Plugins\hdtSkinnedMeshConfigs\CLAW\Motion.xml"
+            bench.model.fsmp_bindings = (path,)
+            source = "<system>\r\n<bone name='A'/>\r\n</system>\r\n"
+            documents = [parse_document("fsmp", source, source_name=name)
+                         for name in ("Other.xml", "motion.XML", None)]
+            data = WebPage(bench).payload()
+            self.assertEqual(data["physics"]["nifFsmpBindings"], [path])
+            self.assertIsNone(data["physics"]["document"])
+            result = run_browser(self, temporary, data, r"""
+eval(require('fs').readFileSync(input.panelScript,'utf8')+'\n;input.bindingNote=fsmpBindingNote;');
+const bench=new BenchMirror(DATA);
+const note=()=>{const state=bench.physics_state();return input.bindingNote(state.nifFsmpBindings,state.document);};
+const notes=[note()];
+for(const config of input.documents){bench.physics_replace(config);notes.push(note());}
+const known=bench.physics_state().document;
+let rejected=false;
+try{bench.physics_replace({...known,sourceName:'../Motion.xml'});}catch(_){rejected=true;}
+console.log(JSON.stringify({notes,exported:bench.physics_export(),rejected,
+  absent:input.bindingNote([],known),unknown:input.bindingNote(null,known)}));
+""", panelScript=str(common.ROOT / "web/js/editor_panel.js"), documents=documents)
+            self.assertTrue(result["rejected"])
+            self.assertIn(path, result["notes"][0])
+            self.assertIn("Open an FSMP XML", result["notes"][0])
+            self.assertIn("different name", result["notes"][1])
+            self.assertIn("matches a declared filename", result["notes"][2])
+            self.assertIn("unverified", result["notes"][2])
+            self.assertIn("without a source filename", result["notes"][3])
+            self.assertIn("no explicit", result["absent"])
+            self.assertIn("could not be checked", result["unknown"])
+            self.assertEqual(result["exported"], source)
+            with self.assertRaises(ValueError):
+                parse_document("fsmp", source, source_name="../Motion.xml")
+            bench.physics_replace(documents[1])
+            before = bench.physics_state()
+            with self.assertRaises(ValueError):
+                bench.physics_replace(dict(documents[1], sourceName="D:/Motion.xml"))
+            self.assertEqual(before, bench.physics_state())
+            self.assertEqual(bench.physics_export(), source)
 
     def test_public_cbpc_geometry_is_withheld_while_source_edits_and_colliders_remain(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -69,7 +112,7 @@ let tab='configuration';
 const envelopes={records:[{id:'constraint',group:'joint',declared_linear_equilibrium:[0.1,0,0]}],lines:[{record:'constraint',kind:'linear_axis',a:[0,0,0],b:[1,0,0]}]};
 const panel={bench:{physics_state(){return {document:{kind:'fsmp'},fields:[],previewWeight:0,groups:[]};},
     workspace_state(){return {mode:'physics',tab};},physics_export(){return 'source';},physics_envelopes(){return envelopes;}},
-  app:{invoke(){}},contactWeight:element(),physicsNote:element(),kind:element(),groups:element(),filter:element(),
+  app:{invoke(){}},contactWeight:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
   fields:element(),source:element(),rangeNotes:element(),rangeValues:element(),overlay:element(),
   projection(){return {};},project(point){return point;}};
 panel.groups.value='bone';input.EditorPanel.prototype.drawOverlay.call(panel);
@@ -112,7 +155,7 @@ let fields=[{id:'f0',group:'g0',label:'tag',value:12,editable:false},
   {id:'f1',group:'g0',label:'radius',value:3,minimum:0}];
 const panel={bench:{physics_state(){return {document:{kind:'fsmp'},fields,previewWeight:0,groups:[{id:'g0',label:'TailBone'}]};},
     physics_export(){return 'source';},physics_envelopes(){return {records:[],warnings:[]};}},
-  app:{invoke(){}},contactWeight:element(),physicsNote:element(),kind:element(),groups:element(),filter:element(),
+  app:{invoke(){}},contactWeight:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
   fields:element(),source:element(),rangeNotes:element(),rangeValues:element()};
 panel.filter.value='tailbone';
 const refresh=()=>input.EditorPanel.prototype.refreshPhysics.call(panel);

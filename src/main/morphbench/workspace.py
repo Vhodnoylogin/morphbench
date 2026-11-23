@@ -180,7 +180,9 @@ class WorkspaceMixin:
         return self._physics_owner().set(field_id, value)
 
     def physics_state(self):
-        return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0))
+        bindings = None if self.model is None else self.model.fsmp_bindings
+        return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0),
+                    nifFsmpBindings=None if bindings is None else list(bindings))
 
     def physics_collision_meshes(self):
         """Find static file matches for explicit FSMP declarations in the current model."""

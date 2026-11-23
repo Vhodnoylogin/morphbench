@@ -183,7 +183,11 @@ Object.assign(BenchMirror.prototype,{
     if(state.document){candidate.replace(state.document);for(const [ident,edit] of Object.entries(state.edits||{}))candidate.set(ident,edit);}
     const result=candidate.set(id,value);owner.checkRecipeSize({physics:result});owner.physics=candidate;return result;
   },
-  physics_state() {const owner=editorOwner(this);return {...owner.physics.state(),previewWeight:owner.physicsWeight};},
+  physics_state() {
+    const owner=editorOwner(this);
+    return {...owner.physics.state(),previewWeight:owner.physicsWeight,
+      nifFsmpBindings:this._payload.physics?.nifFsmpBindings?.slice() ?? null};
+  },
   physics_weight(value) {
     if(typeof value!=="number"||!Number.isFinite(value)||value<0||value>100)editorError("weight");
     const owner=editorOwner(this),before=owner.physicsWeight;owner.physicsWeight=value;

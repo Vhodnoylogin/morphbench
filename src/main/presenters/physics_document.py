@@ -31,11 +31,12 @@ _SYMBOLIC_ATTRIBUTES = {"name", "bodyA", "bodyB", "extends", "template", "file",
                         "a", "b", "bone", "frameRef"}
 
 
-def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000):
+def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source_name=None):
     """Normalize existing source without altering a character; reject oversized/unsafe input.
 
     Limits are parser resource ceilings, configurable by the caller. IDs are source-order IDs,
     stable for the lifetime of this imported document, not names (which need not be unique).
+    An optional source basename is display metadata, separate from the original text.
     """
     if isinstance(kind, str) and kind.lower() == "ppb":
         from .ppb_document import parse_document as parse_ppb
@@ -48,6 +49,9 @@ def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000):
         raise ValueError(t("physicsw.size"))
     result = {"kind": aliases[kind.lower()], "text": text, "fields": [], "groups": [],
               "records": [], "warnings": []}
+    if source_name is not None:
+        from morphbench.physics_workspace import validate_source_name
+        result["sourceName"] = validate_source_name(source_name)
     newlines = [-1] + [match.start() for match in re.finditer("\n", text)]
 
     def group(label, **extra):

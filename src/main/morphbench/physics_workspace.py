@@ -197,6 +197,14 @@ def _contact_wire(endpoints, segments):
     return lines
 
 
+def validate_source_name(name: str) -> str:
+    """Accept only a display basename, never a filesystem or virtual path."""
+    if (type(name) is not str or name in (".", "..") or not name.strip()
+            or not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]{1,255}', name)):
+        raise ValueError(t("physicsw.document"))
+    return name
+
+
 class PhysicsWorkspace:
     """Own one normalized document. Returned values are copied and JSON-safe.
 
@@ -231,6 +239,8 @@ class PhysicsWorkspace:
             raise ValueError(t("physicsw.document"))
         if len(candidate["text"]) > self._max_chars or len(fields) > self._max_fields:
             raise ValueError(t("physicsw.size"))
+        if "sourceName" in candidate:
+            validate_source_name(candidate["sourceName"])
         ids, spans = set(), []
         source = candidate["text"]
         for field in fields:

@@ -28,6 +28,11 @@ class PhysicsWorkspaceMirror {
       !Array.isArray(document.fields)||!["records","groups","warnings"].every((key)=>document[key]===undefined||Array.isArray(document[key])))this._fail("physicsw.document");
     const candidate=this._clone(document),source=Array.from(candidate.text),ids=new Set(),spans=[];
     if(source.length>this._maxChars||candidate.fields.length>this._maxFields)this._fail("physicsw.size");
+    if ("sourceName" in candidate) {
+      const name = candidate.sourceName;
+      if (typeof name !== "string" || !name.trim() || name === "." || name === ".." ||
+          Array.from(name).length > 255 || /[<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]/u.test(name)) this._fail("physicsw.document");
+    }
     for(const field of candidate.fields) {
       if(!field||typeof field!=="object"||typeof field.id!=="string"||!field.id||ids.has(field.id)||
         !Number.isInteger(field.start)||!Number.isInteger(field.end)||field.start<0||field.start>=field.end||field.end>source.length||

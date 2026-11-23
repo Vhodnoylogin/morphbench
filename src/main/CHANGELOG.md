@@ -16,6 +16,7 @@
   saved documents, and expose derived rest-node joint pivots for both bodies.
 - Report requested versus fitted capsule counts and coverage of all selected vertices in
   the `fit` CLI, including partial bundles.
+- Show the FSMP XML links in the loaded NIF separately from the open preview document.
 
 All notable changes to morphbench. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbering follows

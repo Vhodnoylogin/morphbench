@@ -167,6 +167,8 @@ pre { background: #111b21; border: 1px solid #2e404a; border-radius: 5px; paddin
 .physics-field { display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: center;
   gap: 10px; padding: 8px 0; border-bottom: 1px solid #2c3b45; font-size: 12px; }
 .physics-field > span { overflow-wrap: anywhere; }
+.fsmp-binding-note { white-space: pre-line; overflow-wrap: anywhere; }
+.fsmp-binding-note:empty { display: none; }
 .physics-field > input { width: 100%; min-width: 0; text-align: right; }
 .physics-field:last-child { border-bottom: 0; }
 .editor-section details { margin: 12px 0; color: var(--muted); font-size: 11px; }

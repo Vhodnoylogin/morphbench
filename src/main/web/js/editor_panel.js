@@ -1,5 +1,20 @@
 "use strict";
 // Controls only: all edits enter App.invoke and the numeric facade.
+function fsmpBindingNote(bindings, preview) {
+  if (bindings === null) return T.edFsmpUnknown;
+  if (bindings.length === 0) return T.edFsmpAbsent;
+  let status = T.edFsmpPreviewMissing;
+  if (preview?.kind === "fsmp") {
+    const name = preview.sourceName;
+    if (!name) status = T.edFsmpPreviewUnnamed;
+    else {
+      const match = bindings.some(path => path.split(/[\\/]/).pop().toLowerCase() === name.toLowerCase());
+      status = say(match ? T.edFsmpPreviewSameName : T.edFsmpPreviewOtherName, {name});
+    }
+  }
+  return [T.edFsmpDeclared, ...bindings.map(path=>path.trim() ? path : T.edFsmpEmptyLink), status].join("\n");
+}
+
 class EditorPanel {
   constructor(app,root) {
     this.app=app;this.bench=app.bench;this.root=root;this.fieldSignature="";
@@ -122,9 +137,9 @@ class EditorPanel {
       this.ppbSettings.open=true;
     }catch(error){this.fail(error);}
   }
-  async _importDocument(kind,text) {
+  async _importDocument(kind,text,sourceName) {
     if(!this.bench.server)throw Error(T.edServer);
-    const response=await fetch("/api/physics/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,text})});
+    const response=await fetch("/api/physics/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,text,sourceName})});
     const parsed=await response.json();if(!response.ok)throw Error(parsed.error);
     return parsed.document;
   }
@@ -170,6 +185,8 @@ class EditorPanel {
   makePhysics() {
     this.root.insertBefore(el("p",{"data-mode":"physics",class:"warn",text:T.edNominal}),
       this.root.querySelector(".session-section"));
+    this.fsmpBindingNote=el("p",{"data-mode":"physics",class:"muted fsmp-binding-note","aria-live":"polite"});
+    this.root.insertBefore(this.fsmpBindingNote,this.root.querySelector(".session-section"));
     const section=this.section("physics","configuration",T.edPhysics);
     this.kind=el("select",{"aria-label":T.edImport},[el("option",{value:"fsmp",text:"FSMP · XML"}),el("option",{value:"cbpc",text:"CBPC · TXT"})]);
     this.configUpload=el("input",{type:"file",accept:".xml,.txt,.json","aria-label":T.edLoad,on:{change:()=>this.importPhysics()}});
@@ -210,7 +227,7 @@ class EditorPanel {
         this.app.invoke("workspace_replay",recipe.actions);return;
       }
       const kind=file.name.toLowerCase().endsWith(".xml")?"fsmp":this.kind.value;
-      const document=await this._importDocument(kind,text);
+      const document=await this._importDocument(kind,text,file.name);
       this.app.invoke("physics_replace",document);this.app.invoke("workspace_mode","physics");
       this.rawDirty=false;this.fieldSignature="";this.refresh();
     }catch(error){this.fail(error);}
@@ -220,12 +237,15 @@ class EditorPanel {
       // A textarea normalizes CRLF/CR to LF even before the user types. Retain the
       // authoritative export until an actual source edit establishes a new baseline.
       const text=this.rawDirty?this.source.value:this.bench.physics_export();
-      const document=await this._importDocument(this.kind.value,text);
+      const prior=this.bench.physics_state().document,kind=this.kind.value;
+      const document=await this._importDocument(kind,text,prior?.kind===kind?prior.sourceName:undefined);
       this.rawDirty=false;this.app.invoke("physics_replace",document);
     }catch(error){this.fail(error);}
   }
   refreshPhysics() {
     const state=this.bench.physics_state(),config=state.document,fields=state.fields||[];
+    const note=this.bench.summary?.nif ? fsmpBindingNote(state.nifFsmpBindings,config) : "";
+    if(this.fsmpBindingNote.textContent!==note)this.fsmpBindingNote.textContent=note;
     if(this.contactWeight!==document.activeElement)this.contactWeight.value=String(state.previewWeight);
     if(!config) {this.physicsNote.textContent=T.edNoConfig;this.fields.textContent="";return;}
     this.kind.value=config.kind;

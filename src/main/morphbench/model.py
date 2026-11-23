@@ -18,7 +18,8 @@ import numpy as np
 from .bounds import Sphere
 from .config import Config
 from .environment import file_exists
-from .file_visibility import read_file_visibility, unknown_visibility
+from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
+                              unknown_visibility)
 from .i18n import t
 
 
@@ -119,6 +120,40 @@ def texture_coordinates(shape):
     except Exception:                       # noqa: BLE001 - nifly walks off a null pointer
         return None
     return np.asarray(uvs, dtype=np.float32).reshape(-1, 2) if uvs else None
+
+
+def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
+                        limit: int) -> tuple[str, ...] | None:
+    """Read the exact FSMP string records attached to the reachable scene objects."""
+    blocks = graph.reachable_blocks()
+    if blocks is None:
+        return None
+    bindings: list[str] = []
+    try:
+        get_extra = pynifly.nifly.getExtraData
+        string_type = pynifly.NiStringExtraData
+        for block in blocks:
+            entry = 0
+            while True:
+                # Use PyNifly's declared lookup directly. Its convenience iterator
+                # skips unread records and has no bound on the number of lookups.
+                extra = get_extra(nif._handle, block, b"NiStringExtraData",
+                                  b"HDT Skinned Mesh Physics Object", entry)
+                if extra == 0xFFFFFFFF:     # Native absence sentinel (uint32).
+                    break
+                if len(bindings) >= limit or not 0 <= extra <= 0x7FFFFFFF:
+                    return None
+                record = nif.read_node(id=extra)
+                if not isinstance(record, string_type) or record.id != extra:
+                    return None
+                value = record.string_data
+                if not isinstance(value, str):
+                    return None
+                bindings.append(value)
+                entry += 1
+    except Exception:                       # The optional PyNifly read can fail independently.
+        return None
+    return tuple(bindings)
 
 
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
@@ -304,6 +339,8 @@ class BodyModel:
         self.path = Path(path)
         self.shapes = shapes
         self.duplicate_shape_names: set[str] = set()
+        # None means unread; an empty tuple means that no declaration was found.
+        self.fsmp_bindings: tuple[str, ...] | None = None
 
     @classmethod
     def from_nif(cls, path, cfg: Config | None = None) -> "BodyModel":
@@ -316,7 +353,10 @@ class BodyModel:
         shapes: dict[str, Shape] = {}
         duplicate_shape_names: set[str] = set()
         with reading_nif(path):
-            visibility = read_file_visibility(nif, pynifly, cfg["visibilityGraphLimit"])
+            graph_limit = cfg["visibilityGraphLimit"]
+            graph = read_nif_scene_graph(nif, pynifly, nif.shapes, graph_limit)
+            visibility = read_file_visibility(nif, pynifly, graph_limit, graph=graph)
+            fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
             for s in nif.shapes:
                 verts = np.asarray(s.verts, dtype=np.float32).reshape(-1, 3)
                 tris = np.asarray(s.tris, dtype=np.int32).reshape(-1, 3)
@@ -340,6 +380,7 @@ class BodyModel:
                 shapes[s.name] = shape
         model = cls(path, shapes)
         model.duplicate_shape_names = duplicate_shape_names
+        model.fsmp_bindings = fsmp_bindings
         return model
 
     @property

@@ -86,6 +86,11 @@ Parsing does not install the document: replay `physics_replace` with the returne
 then `physics_set` with an imported field ID and a finite number. Saved physics state retains
 the original normalized `document` and an `edits` map for replay.
 
+A physics import may include `sourceName` with the plain filename of the preview
+document. It is retained as display metadata and is never used to open a path.
+`physics.nifFsmpBindings` separately lists the strings declared in the loaded NIF
+scene. An empty list means no declaration was found. `null` means unavailable.
+
 `physics_weight(value)` selects the contact-preview weight in 0–100; it changes neither the
 body nor the exported provider configuration. `physics.previewWeight` records it in state.
 Saved browser recipes explicitly retain zero so importing them resets a previous weight.

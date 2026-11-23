@@ -102,6 +102,11 @@ import and **Validate and apply text** need the local server. Import parses the 
 it does not read an installed provider or write a game file. A saved workspace JSON contains
 the normalized document and edits and can reopen in a standalone HTML viewer without a server.
 
+The Physics tabs show explicit FSMP XML links attached to the loaded NIF scene.
+They remain visible before an XML is imported. Open a preview document explicitly.
+The viewer compares the imported filename with the names in the links. Windows
+or MO2 path resolution and runtime binding require separate verification.
+
 Choose a body/constraint group or filter the parameter list, then edit finite numeric values.
 Numeric edits replace only the original number spans. UTF-8 input, including a BOM, CRLF line
 endings, comments, ordering and unknown blocks, is retained. Names and conditions stay opaque;

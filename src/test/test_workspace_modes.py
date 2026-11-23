@@ -307,7 +307,9 @@ bench.server={};Object.assign(panel,{bench,kind:{value:"cbpc"},source:{value:inp
   refresh(){refreshes.push({raw:this.rawDirty,signature:this.fieldSignature});}});
 global.fetch=async(path,options)=>{
   const body=JSON.parse(options.body);requests.push({path,method:options.method,type:options.headers["Content-Type"],...body});
-  return {ok:true,json:async()=>({document:input.documents[body.kind]})};
+  const document={...input.documents[body.kind]};
+  if(body.sourceName!==undefined)document.sourceName=body.sourceName;
+  return {ok:true,json:async()=>({document})};
 };
 const file=(name,text)=>{const bytes=new TextEncoder().encode(text);return {name,size:bytes.length,arrayBuffer:async()=>bytes.buffer};};
 panel.ppbUpload={files:[file("PPB.txt",input.texts.ppb)]};await panel.importPPB();
@@ -318,16 +320,24 @@ panel.configUpload.files=[{name:"settings.txt",size:input.texts.cbpc.length,text
 panel.rawDirty=true;await panel.applySource();
 console.log(JSON.stringify({requests,calls,refreshes,ppb,physics:bench.physics_export(),error:panel.app.panel.error.textContent}));
 ''', texts=texts, documents=documents)
-        self.assertEqual(result["requests"], [
-            {"path": "/api/physics/import", "method": "POST", "type": "application/json", "kind": kind, "text": texts[kind]}
-            for kind in ("ppb", "fsmp", "cbpc", "cbpc")])
+        expected_requests = []
+        for kind, name in (("ppb", None), ("fsmp", "settings.XML"),
+                           ("cbpc", "settings.txt"), ("cbpc", "settings.txt")):
+            request = {"path": "/api/physics/import", "method": "POST", "type": "application/json",
+                       "kind": kind, "text": texts[kind]}
+            if name is not None:
+                request["sourceName"] = name
+            expected_requests.append(request)
+        self.assertEqual(result["requests"], expected_requests)
+        fsmp = dict(documents["fsmp"], sourceName="settings.XML")
+        cbpc = dict(documents["cbpc"], sourceName="settings.txt")
         self.assertEqual(result["calls"], [
             {"method": "ppb_replace", "args": [documents["ppb"]], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [documents["fsmp"]], "raw": True, "ppbRaw": False},
+            {"method": "physics_replace", "args": [fsmp], "raw": True, "ppbRaw": False},
             {"method": "workspace_mode", "args": ["physics"], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [documents["cbpc"]], "raw": True, "ppbRaw": False},
+            {"method": "physics_replace", "args": [cbpc], "raw": True, "ppbRaw": False},
             {"method": "workspace_mode", "args": ["physics"], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [documents["cbpc"]], "raw": False, "ppbRaw": False}])
+            {"method": "physics_replace", "args": [cbpc], "raw": False, "ppbRaw": False}])
         self.assertEqual(result["refreshes"], [{"raw": False, "signature": ""}] * 2)
         self.assertEqual(result["ppb"], {"raw": False, "signature": "", "open": True, "text": texts["ppb"]})
         self.assertEqual(result["physics"], texts["cbpc"])
@@ -336,7 +346,8 @@ console.log(JSON.stringify({requests,calls,refreshes,ppb,physics:bench.physics_e
     def test_document_import_rejections_keep_pending_source_and_skip_edits(self):
         result = self.run_js(r'''
 const panel=Object.create(EditorPanel.prototype),calls=[],outcomes=[];let requests=0;
-Object.assign(panel,{bench:{server:{},settings:{physicsMaxChars:100}},kind:{value:"cbpc"},source:{value:"raw"},
+Object.assign(panel,{bench:{server:{},settings:{physicsMaxChars:100},physics_state(){return {document:null};}},
+  kind:{value:"cbpc"},source:{value:"raw"},
   app:{panel:{error:{textContent:""}},invoke(...args){calls.push(args);}},refresh(){calls.push("refresh");}});
 global.fetch=async()=>{requests++;return {ok:false,json:async()=>({error:"Import rejected"})};};
 const file={name:"source.txt",size:3,arrayBuffer:async()=>new TextEncoder().encode("raw").buffer};

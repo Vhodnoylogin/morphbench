@@ -26,6 +26,7 @@
 - Keep nested capsule indices distinct and preserve Havok list and child materials on export.
 - Keep surrounding FSMP XML whitespace during edits and reject new FSMP/CBPC values outside the provider float range.
 - Retain the active plugin across overlapping rescans, and keep the mesh filter in sync with its checkbox.
+- Close abandoned HTTP responses without attempting another reply on the disconnected socket.
 - Accept Application ZIPs with explicit entries for the Root Builder parent folders.
 
 All notable changes to morphbench. The format follows

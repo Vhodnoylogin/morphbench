@@ -225,6 +225,24 @@ class TestWebServer(unittest.TestCase):
 
 
 @unittest.skipIf(WebServer is None, "no presenters/serve.py")
+class TestResponseWrite(unittest.TestCase):
+    def test_client_disconnect_closes_response_for_headers_and_body(self):
+        for header_failure in (False, True):
+            with self.subTest(header_failure=header_failure):
+                handler = serve._Handler.__new__(serve._Handler)
+                handler.close_connection = False
+                handler.send_response = mock.Mock()
+                handler.send_header = mock.Mock()
+                handler.end_headers = mock.Mock()
+                handler.wfile = mock.Mock()
+                failed = handler.end_headers if header_failure else handler.wfile.write
+                failed.side_effect = ConnectionAbortedError("peer disconnected")
+                handler._send(b"reply", "text/plain")
+                self.assertTrue(handler.close_connection)
+                handler.send_response.assert_called_once_with(200)
+                failed.assert_called_once()
+
+
 class TestDeadJournal(unittest.TestCase):
     """The pipe to whoever started the server has closed - serving goes on.
 

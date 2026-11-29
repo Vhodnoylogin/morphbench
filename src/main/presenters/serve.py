@@ -594,8 +594,12 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         for key, value in (headers or {}).items():
             self.send_header(key, value)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            # The client abandoned this response. There is no socket left to report an error to.
+            self.close_connection = True
 
     def _send_json(self, data, status: int = 200) -> None:
         body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")

@@ -11,7 +11,9 @@ from __future__ import annotations
 import sys
 from copy import deepcopy
 from contextlib import contextmanager
+from hashlib import file_digest
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -187,11 +189,15 @@ def sphere_of(points: np.ndarray) -> tuple[np.ndarray, float]:
 class Bone:
     """A bone of the skeleton as the mesh knows it: a name, and the vertices hanging on it."""
 
-    __slots__ = ("name", "weights")
+    __slots__ = ("name", "weights", "block", "node_name", "wrapper_labels")
 
-    def __init__(self, name: str, weights: dict[int, float]):
+    def __init__(self, name: str, weights: dict[int, float], *, block: int | None = None,
+                 node_name: str | None = None, wrapper_labels: tuple[str, ...] = ()):
         self.name = name
         self.weights = weights
+        self.block = block
+        self.node_name = node_name
+        self.wrapper_labels = wrapper_labels
 
     @property
     def vertex_count(self) -> int:
@@ -212,6 +218,101 @@ class Bone:
         return "Bone(%r, vertices=%d)" % (self.name, self.vertex_count)
 
 
+def _skin_bones(shape, graph: NifSceneGraph) -> dict[int, Bone]:
+    """Keep palette identity even when PyNifly's combined list of labels loses characters."""
+    blocks = getattr(shape, "bone_ids", ())
+    get_weights = getattr(shape, "_bone_weights", None)
+    if (not blocks or get_weights is None
+            or any(not 0 <= block <= 0x7FFFFFFF for block in blocks)):
+        return {}
+    try:
+        labels = shape.bone_names
+    except (AttributeError, UnicodeDecodeError):
+        labels = ()
+    # The wrapper filters empty labels. A shorter list cannot establish the label at any slot.
+    aligned_labels = len(labels) == len(blocks)
+    bones: dict[int, Bone] = {}
+    for slot, block in enumerate(blocks):
+        label = labels[slot] if aligned_labels else ""
+        if block not in bones:
+            node_name = graph.nodes.get(block, {}).get("name") or None
+            bones[block] = Bone(node_name or label, {}, block=block, node_name=node_name)
+        bone = bones[block]
+        if label and label not in bone.wrapper_labels:
+            bone.wrapper_labels += (label,)
+        # PyNifly reads weights by palette position. One node can appear in multiple partitions.
+        for vertex, weight in get_weights(slot):
+            bone.weights[vertex] = bone.weights.get(vertex, 0.0) + weight
+    return bones
+
+
+def _skin_bones_by_name(skin_bones: dict[int, Bone]) -> dict[str, Bone]:
+    """Preserve the complete name view even when distinct block IDs share one name."""
+    result: dict[str, Bone] = {}
+    for bone in skin_bones.values():
+        if not bone.name:
+            continue
+        prior = result.get(bone.name)
+        if prior is None:
+            result[bone.name] = bone
+            continue
+        if prior.block is not None:
+            prior = result[bone.name] = Bone(bone.name, prior.weights.copy())
+        for vertex, weight in bone.weights.items():
+            prior.weights[vertex] = prior.weights.get(vertex, 0.0) + weight
+    return result
+
+
+class MeshRestNode(NamedTuple):
+    name: str
+    parents: tuple[int, ...]
+    local: np.ndarray | None
+    world: np.ndarray | None
+
+
+def _mesh_rest_nodes(nif, pynifly, graph: NifSceneGraph) -> dict[int, MeshRestNode]:
+    """Read authored transforms by block, composing WORLD only along a unique root path."""
+    nodes: dict[int, MeshRestNode] = {}
+    for block, entry in graph.nodes.items():
+        try:
+            node = nif.read_node(id=block)
+            if not isinstance(node, pynifly.NiNode) or node.id != block:
+                continue
+        except Exception:                   # optional PyNifly metadata
+            continue
+        local = None
+        try:
+            buf = node.transform
+            matrix = np.eye(4, dtype=np.float64)
+            matrix[:3, :3] = np.asarray(buf.rotation, dtype=np.float64) * float(buf.scale)
+            matrix[:3, 3] = np.asarray(buf.translation, dtype=np.float64)
+            if np.isfinite(matrix).all():
+                local = matrix
+        except Exception:                   # a missing transform does not erase the node
+            pass
+        nodes[block] = MeshRestNode(entry["name"], tuple(sorted(graph.parents.get(block, ()))),
+                                    local, None)
+    root = graph.root
+    if graph.issues or root not in nodes or nodes[root].local is None or nodes[root].parents:
+        return nodes
+    children: dict[int, list[int]] = {}
+    for block, node in nodes.items():
+        if len(node.parents) == 1 and node.local is not None:
+            children.setdefault(node.parents[0], []).append(block)
+    nodes[root] = nodes[root]._replace(world=nodes[root].local)
+    pending = [root]
+    with np.errstate(over="ignore", invalid="ignore"):
+        while pending:
+            block = pending.pop()
+            world = nodes[block].world
+            for child in children.get(block, ()):
+                composed = world @ nodes[child].local
+                if np.isfinite(composed).all():
+                    nodes[child] = nodes[child]._replace(world=composed)
+                    pending.append(child)
+    return nodes
+
+
 class Shape:
     """One shape of the mesh: the skin, a fur shell, a seam patch, the claws, the eyes."""
 
@@ -224,6 +325,7 @@ class Shape:
         self.normals = normals
         self.uvs = uvs
         self.bones = bones
+        self.skin_bones: dict[int, Bone] = {}
         self.textures = textures or []
         # How the shape is written in the file: the bounding sphere and the block number -
         # for checking it and for patching it.
@@ -337,7 +439,11 @@ class BodyModel:
 
     def __init__(self, path: Path, shapes: dict[str, Shape]):
         self.path = Path(path)
+        self.source_sha256: str | None = None
         self.shapes = shapes
+        self.rest_nodes: dict[int, MeshRestNode] = {}
+        self.scene_root: int | None = None
+        self.scene_graph_issues: tuple[str, ...] = ()
         self.duplicate_shape_names: set[str] = set()
         # None means unread; an empty tuple means that no declaration was found.
         self.fsmp_bindings: tuple[str, ...] | None = None
@@ -349,6 +455,8 @@ class BodyModel:
         path = Path(path)
         if not file_exists(path):
             raise FileNotFoundError(t("model.noMeshFile", path=path))
+        with open(path, "rb") as stream:
+            loaded_digest = file_digest(stream, "sha256").hexdigest()
         nif = open_nif(pynifly, path)
         shapes: dict[str, Shape] = {}
         duplicate_shape_names: set[str] = set()
@@ -363,11 +471,16 @@ class BodyModel:
                 normals = (np.asarray(s.normals, dtype=np.float32).reshape(-1, 3)
                            if s.normals else None)
                 uvs = texture_coordinates(s)
-                raw = s.bone_weights or {}
-                bones = {name: Bone(name, dict(pairs)) for name, pairs in raw.items()}
+                skin_bones = _skin_bones(s, graph)
+                if skin_bones:
+                    bones = _skin_bones_by_name(skin_bones)
+                else:
+                    bones = {name: Bone(name, dict(pairs))
+                             for name, pairs in (s.bone_weights or {}).items()}
                 textures = [tex for tex in (s.textures.values()
                                             if hasattr(s, "textures") else []) if tex]
                 shape = Shape(s.name, verts, tris, normals, uvs, bones, textures)
+                shape.skin_bones = skin_bones
                 pr = getattr(s, "properties", None)
                 if pr is not None and hasattr(pr, "boundingSphereRadius"):
                     shape.bound = Sphere(list(pr.boundingSphereCenter),
@@ -378,9 +491,17 @@ class BodyModel:
                 if s.name in shapes:
                     duplicate_shape_names.add(s.name)
                 shapes[s.name] = shape
+            rest_nodes = _mesh_rest_nodes(nif, pynifly, graph)
+            with open(path, "rb") as stream:
+                if file_digest(stream, "sha256").hexdigest() != loaded_digest:
+                    raise ValueError(t("workspace.stale"))
         model = cls(path, shapes)
+        model.source_sha256 = loaded_digest
         model.duplicate_shape_names = duplicate_shape_names
         model.fsmp_bindings = fsmp_bindings
+        model.rest_nodes = rest_nodes
+        model.scene_root = graph.root
+        model.scene_graph_issues = tuple(graph.issues)
         return model
 
     @property

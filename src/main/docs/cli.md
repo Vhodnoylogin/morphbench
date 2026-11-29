@@ -633,6 +633,29 @@ the [HTTP workspace](http.md). Transfers require explicitly chosen records and a
 source-only edits need neither mesh nor game. Existing input/output guards apply.
 See [PPB scope](ppb.md) and the [workspace guide](workspace.md).
 
+Write a physics evidence report to a new JSON file. Specify the same NIF, TRI and skeleton
+as the test scene. Repeat `--slider` to apply several TRI values; a replay should supply those
+values again alongside its workspace recipe.
+
+```text
+python mb.py workspace body_1.nif --tri body.tri --skeleton skeleton.nif --physics-config motion.xml --slider Breast=0.5 --parity-out evidence.json
+```
+
+The report records loaded source hashes, NIF shape and skin bone blocks, weights, morph
+records per shape and authored skeleton transforms in world and parent-relative coordinates.
+The mesh node graph keeps its own block IDs and parent chain separately from the external skeleton.
+It includes the exact UTF-8 physics text and the text of any edits, with separate hashes.
+Block IDs identify records within the reported NIF hash. A difference between `wrapperLabels`
+and `nodeName` exposes a name discrepancy in the reader. Morph deltas are fingerprinted
+as little-endian int32 indices followed by little-endian float32 XYZ offsets.
+
+Use `--runtime-evidence trace.json --runtime-stage mixed --runtime-animation paused` to
+reference an external observation. Stages are `provider-read`, `provider-write`,
+`scene-observer` and `mixed`. Animation states are `running`, `paused` and `mixed`.
+An omitted value means unknown. The trace is linked by SHA-256. Its measurements and
+the supplied labels require independent verification. CBPC registration and hand contact
+remain unverified. The CBPC spatial preview stays withheld. Paths are local to the machine.
+
 ## `slots`: offline anchor placement authoring
 
 `python mb.py slots --project author.json --recipe session.json --out edited.json --package edited.bslots --json` replays the same named `slots_*` facade actions used by the Slots UI. `--action` accepts one `{method,args}` JSON object and may be repeated. `--provider` starts a new empty project when no author JSON is supplied. An optional mesh and `--skeleton` enable numerical reference-pose preview; authoring/export needs neither. JSON output contains `{project,effective,preview,saved}`. Author JSON and packages contain author defaults; recipe overrides affect only the effective offline preview. Outputs must be new files and cannot overwrite inputs. See [slots.md](slots.md) for actions and limits.

@@ -18,6 +18,8 @@
   the `fit` CLI, including partial bundles.
 - Show the FSMP XML links in the loaded NIF separately from the open preview document.
 - Keep the open FSMP XML and applied edits when changing models in the browser, with its original model identified.
+- Resolve skin weights by the original NIF bone blocks when PyNifly returns shortened names.
+- Export a physics evidence report with source hashes, mesh weights, applied morphs, rest frames and an optional reference to a game trace.
 
 All notable changes to morphbench. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbering follows

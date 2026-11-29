@@ -22,6 +22,7 @@ a different mesh, and falling over in the middle of a report is worse than a sho
 from __future__ import annotations
 
 import importlib.util
+from hashlib import file_digest
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +108,7 @@ class MorphSet:
         self.path = Path(path)
         self.kind = kind
         self.by_shape = by_shape
+        self.source_sha256: str | None = None
 
     @classmethod
     def from_file(cls, path, cfg: Config | None = None) -> "MorphSet":
@@ -117,6 +119,8 @@ class MorphSet:
         tri_dir = cfg.pynifly_root() / "tri"
         with open(path, "rb") as f:
             head = f.read(8)
+            f.seek(0)
+            digest = file_digest(f, "sha256").hexdigest()
 
         by_shape: dict[str, dict[str, Morph]] = {}
         if head[:4] in (b"PIRT", b"\0IRT"):
@@ -160,7 +164,12 @@ class MorphSet:
                 slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])
         else:
             raise ValueError(t("model.notTriFile", path=path, head=head))
-        return cls(path, kind, by_shape)
+        with open(path, "rb") as f:
+            if file_digest(f, "sha256").hexdigest() != digest:
+                raise ValueError(t("workspace.stale"))
+        result = cls(path, kind, by_shape)
+        result.source_sha256 = digest
+        return result
 
     def names(self) -> list[str]:
         seen: set[str] = set()

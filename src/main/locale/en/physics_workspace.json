@@ -2,6 +2,8 @@
   "physicsw.finite": "Enter a finite number.",
   "physicsw.document": "Invalid normalized physics document.",
   "physicsw.empty": "Import a physics document first.",
+  "physicsw.evidenceOutput": "Use --parity-out to record morph values or attach a runtime observation.",
+  "physicsw.evidenceObservation": "Specify a trace file and use an available value for its stage or animation state.",
   "physicsw.field": "Unknown numeric field: %(field)s.",
   "physicsw.readonly": "This field is read-only: %(field)s.",
   "physicsw.geometry": "Invalid angular glyph settings.",

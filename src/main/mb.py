@@ -605,6 +605,9 @@ def cmd_workspace(args) -> int:
     """Replay the same bounded document/capsule actions as the workspace UI."""
     from presenters import body_slots
     from presenters.physics_document import parse_document
+    if not args.parity_out and (args.slider or any(value is not None for value in
+                                (args.runtime_evidence, args.runtime_stage, args.runtime_animation))):
+        raise ValueError(t("physicsw.evidenceOutput"))
     bench = _bench(args) if args.nif or args.skeleton or getattr(args, "entry", None) is not None else MorphBench()
     actions = []
     if args.physics_config:
@@ -634,6 +637,7 @@ def cmd_workspace(args) -> int:
     if args.respect_file_visibility or args.show_file_hidden:
         actions.append({"method": "respect_file_visibility", "args": [True, args.show_file_hidden]})
     bench.workspace_replay(actions)
+    _sliders(bench, args.slider)
     # A saved session is a complete preview, unlike an incremental action patch.
     # Explicitly retain the observed final weight, including the neutral zero.
     saved_actions = [row for row in actions if row["method"] != "physics_weight"]
@@ -651,14 +655,20 @@ def cmd_workspace(args) -> int:
         documents.append((args.ppb_out, bench.ppb_export().encode("utf-8")))
     if args.session_out:
         documents.append((args.session_out, (json.dumps(recipe, ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
-    outputs = [value for value in (args.config_out, args.ppb_out, args.skeleton_out, args.session_out) if value]
-    inputs = [value for value in (args.nif, args.tri, args.skeleton, args.hkx, args.recipe, args.physics_config, args.ppb_config) if value]
+    outputs = [value for value in (args.config_out, args.ppb_out, args.skeleton_out, args.session_out, args.parity_out) if value]
+    inputs = [value for value in (args.nif, args.tri, args.skeleton, args.hkx, args.recipe,
+                                  args.physics_config, args.ppb_config, args.runtime_evidence) if value]
     canonical = lambda value: os.path.normcase(os.path.abspath(os.path.normpath(value)))
     if len({canonical(value) for value in outputs}) != len(outputs):
         raise ValueError(t("workspace.invalid", field="outputs"))
     for output in outputs:
         if Path(output).exists() or any(canonical(output) == canonical(value) for value in inputs):
             raise ValueError(t("slots.exists", path=output))
+    if args.parity_out:
+        evidence = bench.physics_evidence(runtime_evidence=args.runtime_evidence, runtime_stage=args.runtime_stage,
+                                          runtime_animation=args.runtime_animation)
+        data = (json.dumps(evidence, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n").encode("utf-8")
+        documents.append((args.parity_out, data))
     saved = []
     if args.skeleton_out:
         saved.append(bench.collider_save(args.skeleton_out))
@@ -1030,6 +1040,11 @@ COMMANDS = (
         Arg("--config-out", default=None, help_key="cli.opt.workspace.configout"),
         Arg("--skeleton-out", default=None, help_key="cli.opt.workspace.skeletonout"),
         Arg("--session-out", default=None, help_key="cli.opt.workspace.sessionout"),
+        Arg("--parity-out", default=None, help_key="cli.opt.workspace.parityout"),
+        Arg("--slider", action="append", default=[], help_key="cli.opt.workspace.slider"),
+        Arg("--runtime-evidence", default=None, help_key="cli.opt.workspace.runtimeevidence"),
+        Arg("--runtime-stage", default=None, help_key="cli.opt.workspace.runtimestage"),
+        Arg("--runtime-animation", default=None, help_key="cli.opt.workspace.runtimeanimation"),
     )),
     Command("slots", "cli.cmd.slots", cmd_slots, mesh=MESH_OPTIONAL, args=(
         Arg("--project", default=None, help_key="cli.opt.slots.project"),

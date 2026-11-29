@@ -241,6 +241,16 @@ class WorkspaceMixin:
         return self._physics_owner().envelopes(self.slots_anchors(), weight=getattr(self, "_physics_weight", 0.0),
                                                contact_geometry=False)
 
+    def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):
+        """Export authoring inputs and optionally cite a separately captured runtime trace."""
+        from .physics_evidence import report
+        state = self.physics_state()
+        return report(self.model, self.morph_set, self.rig, self.sliders(),
+                      set(self.visible_shapes()) if self.model is not None else set(), state,
+                      self.physics_export() if state["document"] is not None else None,
+                      self.physics_envelopes(), runtime_evidence=runtime_evidence,
+                      runtime_stage=runtime_stage, runtime_animation=runtime_animation)
+
     def _ppb_owner(self):
         """Separate source document; it is never applied to a skeleton implicitly."""
         if not hasattr(self, "_ppb_workspace"):

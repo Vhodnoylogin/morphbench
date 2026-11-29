@@ -9,10 +9,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
+from morphbench.colliders import ColliderSet  # noqa: E402
 from morphbench.physics_workspace import PhysicsWorkspace  # noqa: E402
 from presenters.physics_document import parse_document  # noqa: E402
 
@@ -51,6 +53,79 @@ FRAME = [[0, -2, 0, 10], [2, 0, 0, 20], [0, 0, 2, 30], [0, 0, 0, 1]]
 
 def find(document, label):
     return next(field for field in document["fields"] if field["label"] == label)
+
+
+class TestPhysicsEvidence(unittest.TestCase):
+    def test_records_exact_xml_and_rest_frames_independently_of_a_paused_trace(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            trace = Path(temporary) / "trace.json"
+            trace.write_bytes(b"{}")
+            bench = common.MorphBench(common.config(temporary))
+            body = common.grid("body", 3, 3)
+            fur = common.grid("fur", 3, 3)
+            fur.block = 116
+            belly = common.Bone("Belly", {0: 0.25}, block=9, node_name="Belly", wrapper_labels=("Bell",))
+            fur.bones["Belly"] = belly
+            fur.skin_bones[9] = belly
+            parent = common.np.array(FRAME, dtype=float)
+            local = common.np.eye(4)
+            local[1, 3] = 4
+            rig = ColliderSet(Path(temporary) / "skeleton.nif", {},
+                              {"Anchor": parent, "Tip": parent @ local}, parents={"Tip": "Anchor"})
+            morph = common.Morph("Shape", "body", common.np.array([0]), common.np.array([[0, 2, 0]]))
+            morphs = common.MorphSet(Path(temporary) / "body.tri", "TRIP", {"body": {"Shape": morph}})
+            bench.attach(common.model(body, fur), morphs, rig)
+            bench.set_slider("Shape", 0.5)
+            document = parse_document("fsmp", XML, source_name="test.xml")
+            bench.physics_replace(document)
+            field = next(field for field in document["fields"] if field["value"] == 1.25)
+            bench.physics_set(field["id"], 2)
+            result = bench.physics_evidence(runtime_evidence=trace, runtime_stage="provider-write",
+                                            runtime_animation="paused")
+            json.dumps(result, allow_nan=False)
+            self.assertEqual(result["runtimeChecks"], {"animationWriteback": "unverified"})
+            self.assertEqual(result["runtimeObservation"]["animation"], "paused")
+            self.assertEqual(result["runtimeObservation"]["source"]["sha256"], sha256(b"{}").hexdigest())
+            self.assertEqual(result["skeleton"]["nodes"]["Tip"]["restParentRelative"], local.tolist())
+            self.assertEqual(result["skeleton"]["nodes"]["Tip"]["restWorld"], (parent @ local).tolist())
+            physics = result["physics"]["document"]
+            self.assertEqual(physics["source"]["text"], XML)
+            self.assertEqual(physics["export"]["text"], XML.replace("1.250e+0", "2"))
+            figures = {row["name"]: row for row in result["preview"]["shapes"]}
+            self.assertEqual(result["preview"]["morphValues"], [("Shape", 0.5)])
+            self.assertEqual(figures["body"]["morphs"]["Shape"]["maxOffsetAtValue"], 1.0)
+            self.assertEqual(figures["fur"]["morphs"]["Shape"]["status"], "missing")
+            self.assertEqual(figures["fur"]["bones"],
+                             [{"name": "Belly", "nodeName": "Belly", "block": 9, "wrapperLabels": ["Bell"],
+                               "nameDiscrepancy": True, "weights": [(0, 0.25)]}])
+
+    def test_workspace_cli_exports_once_and_preserves_cbpc_preview_hold(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config, report = root / "source.txt", root / "evidence.json"
+            config.write_bytes(CBPC.encode("utf-8"))
+            command = [sys.executable, str(common.REPOSITORY / "mb.py"), "workspace",
+                       "--kind", "cbpc", "--physics-config", str(config)]
+            incorrect = subprocess.run(command + ["--parity-out", str(report), "--runtime-stage", "provider-read"],
+                                       capture_output=True)
+            self.assertNotEqual(incorrect.returncode, 0)
+            self.assertFalse(report.exists())
+            command += ["--parity-out", str(report)]
+            passed = subprocess.run(command, capture_output=True)
+            self.assertEqual(passed.returncode, 0, passed.stderr.decode("utf-8"))
+            result = json.loads(report.read_bytes())
+            self.assertEqual(result["physics"]["document"]["export"]["sha256"], sha256(config.read_bytes()).hexdigest())
+            self.assertIsNone(result["runtimeObservation"])
+            self.assertEqual(result["runtimeChecks"]["handContact"], "unverified")
+            self.assertEqual(result["offlineChecks"]["cbpcSpatialFit"], "withheld_unqualified_provider")
+            contacts = [row for row in result["physics"]["records"] if row["type"] == "contact"]
+            self.assertEqual(len(contacts), 2)
+            for row in contacts:
+                self.assertEqual(row["status"], "withheld_unqualified_provider")
+                self.assertIsNone(row["world_endpoints"])
+            replacement = subprocess.run(command, capture_output=True)
+            self.assertNotEqual(replacement.returncode, 0)
+            self.assertEqual(json.loads(report.read_bytes()), result)
 
 
 class TestLosslessDocuments(unittest.TestCase):

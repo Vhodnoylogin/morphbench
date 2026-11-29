@@ -12,7 +12,10 @@ import os
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
@@ -65,9 +68,13 @@ class TestFromNif(unittest.TestCase):
         with no skin comes with no bones."""
         body = self.model.shape("body")
         self.assertEqual(sorted(body.bones), sorted(BODY["bones"]))
+        self.assertEqual(self.model.source_sha256, sha256(self.path.read_bytes()).hexdigest())
         for name, pairs in BODY["bones"].items():
-            self.assertEqual(body.bones[name].name, name)
-            self.assertEqual({v: round(w, 5) for v, w in body.bones[name].weights.items()},
+            bone = body.bones[name]
+            self.assertEqual(bone.name, name)
+            self.assertEqual(bone.node_name, name)
+            self.assertIs(body.skin_bones[bone.block], bone)
+            self.assertEqual({v: round(w, 5) for v, w in bone.weights.items()},
                              {v: w for v, w in pairs})
         self.assertEqual(self.model.bone_names(), sorted(BODY["bones"]))
         self.assertEqual(self.model.shape("fur").bones, {})
@@ -75,6 +82,19 @@ class TestFromNif(unittest.TestCase):
         order = body.bone_order()
         left, right = order.index("NPC L Hand [LHnd]"), order.index("NPC R Hand [RHnd]")
         self.assertEqual(body.dominant_bone().tolist(), [left, min(left, right), right, right])
+
+    def test_mesh_changed_during_native_read(self):
+        from morphbench import model as module
+        native = module.open_nif(self.pynifly, self.path)
+        original = self.path.read_bytes()
+
+        def replaces_source(*_):
+            self.path.write_bytes(original + b"changed after open")
+            return native
+
+        with patch.object(module, "open_nif", side_effect=replaces_source):
+            with self.assertRaisesRegex(ValueError, module.t("workspace.stale")):
+                BodyModel.from_nif(self.path, self.cfg)
 
     def test_textures_empty(self):
         """Empty texture slots do not turn into empty strings in the list."""
@@ -110,6 +130,62 @@ class TestFromNif(unittest.TestCase):
         self.assertIsNone(summary["tri"])
         self.assertEqual(summary["morphs"], 0)
         self.assertIsNone(bench.analyzer)
+
+
+class TestSkinPalette(unittest.TestCase):
+    def test_keeps_weights_by_block_when_wrapper_labels_collide(self):
+        from morphbench.model import NifSceneGraph, _skin_bones, _skin_bones_by_name
+
+        weights = [[(1, 0.25)], [(2, 1.0)], [(1, 0.25), (3, 0.5)]]
+        shape = SimpleNamespace(bone_ids=[9, 20, 9], bone_names=["Bell", "Bell", "Belly"],
+                                _bone_weights=weights.__getitem__)
+        graph = NifSceneGraph({9: {"name": "Belly"}, 20: {"name": "Bell"}}, {}, None, [])
+        bones = _skin_bones(shape, graph)
+
+        self.assertEqual(bones[9].block, 9)
+        self.assertEqual(bones[9].name, "Belly")
+        self.assertEqual(bones[9].wrapper_labels, ("Bell", "Belly"))
+        self.assertEqual(bones[9].weights, {1: 0.5, 3: 0.5})
+        self.assertEqual(bones[20].weights, {2: 1.0})
+
+        shape.bone_names = ["Bell"]
+        bones = _skin_bones(shape, graph)
+        self.assertEqual((bones[9].name, bones[20].name), ("Belly", "Bell"))
+        self.assertEqual(bones[9].wrapper_labels, ())
+        self.assertEqual(bones[9].weights, {1: 0.5, 3: 0.5})
+        self.assertEqual(bones[20].weights, {2: 1.0})
+
+        graph.nodes[20]["name"] = "Belly"
+        bones = _skin_bones(shape, graph)
+        merged = _skin_bones_by_name(bones)["Belly"]
+        self.assertIsNone(merged.block)
+        self.assertEqual(merged.weights, {1: 0.5, 2: 1.0, 3: 0.5})
+        self.assertEqual(bones[9].weights, {1: 0.5, 3: 0.5})
+
+    def test_rest_nodes_compose_scale_and_preserve_ambiguous_local_transform(self):
+        from morphbench.model import NifSceneGraph, _mesh_rest_nodes
+
+        def node(block, translation, scale):
+            return SimpleNamespace(id=block, transform=SimpleNamespace(
+                rotation=np.eye(3), translation=translation, scale=scale))
+
+        native = {
+            0: node(0, [10, 0, 0], 2),
+            4: node(4, [0, 3, 0], 0.5),
+            9: node(9, [0, 0, 4], 1),
+            20: node(20, [0, 0, 4], 1),
+        }
+        graph = NifSceneGraph({block: {"name": "Duplicate"} for block in native},
+                              {4: {0}, 9: {4}, 20: {0, 4}}, 0, [])
+        rest = _mesh_rest_nodes(SimpleNamespace(read_node=lambda id: native[id]),
+                                SimpleNamespace(NiNode=SimpleNamespace), graph)
+
+        self.assertEqual(rest[9].parents, (4,))
+        self.assertEqual(rest[9].local[:3, 3].tolist(), [0, 0, 4])
+        self.assertEqual(rest[9].world[:3, 3].tolist(), [10, 6, 4])
+        self.assertEqual(rest[20].parents, (0, 4))
+        self.assertEqual(rest[20].local[:3, 3].tolist(), [0, 0, 4])
+        self.assertIsNone(rest[20].world)
 
 
 class TestReadingSurvivesTheLibrary(unittest.TestCase):

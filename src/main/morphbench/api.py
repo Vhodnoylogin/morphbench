@@ -34,6 +34,7 @@ mod of their own.
 from __future__ import annotations
 
 import copy
+import math
 import os
 from pathlib import Path
 
@@ -42,11 +43,11 @@ import numpy as np
 from .analysis import Analyzer
 from .bounds import Reach, Sphere
 from .chains import find_chains
-from .catalog import Catalog
+from .catalog import Catalog, find_tri
 from .colliders import ColliderSet
 from .config import Config
 from .i18n import t
-from .environment import Environment, file_exists
+from .environment import Environment
 from .model import BodyModel, sphere_of, vertex_normals
 from .morphs import MorphSet
 from .ragdoll import RagdollMap
@@ -206,8 +207,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
     def open(self, nif, tri=None, skeleton=None) -> dict:
         """Open a mesh and, if there are any, the morph file and the skeleton beside it.
 
-        With no path given, the morphs are looked for next door: the same name without the
-        weight suffix, ending in .tri. The skeleton is the file named by `skeletonFile` in the
+        With no path given, the morphs are looked for next door: the same name, then the
+        same name without a weight suffix, ending in .tri. The skeleton is named by `skeletonFile` in the
         settings, taken from that same folder: for character bodies it lies right there, so the
         collision capsules open together with the body. An empty string instead of a path means
         do not look.
@@ -218,14 +219,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         path = Path(nif)
         standalone = not model.vertex_count
         if tri is None and not standalone:
-            stem = path.stem
-            for suffix in ("_0", "_1"):
-                if stem.endswith(suffix):
-                    stem = stem[: -len(suffix)]
-                    break
-            guess = path.with_name(stem + ".tri")
-            tri = guess if file_exists(guess) else None
-        morph_set = MorphSet.from_file(tri, self.cfg) if tri else None
+            tri = find_tri(path)
+        morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
         if skeleton is None:
             # A node/collision-only NIF is itself the selected skeleton. Guessing its
             # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
@@ -461,18 +456,29 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
 
     # ---- sliders ----------------------------------------------------------------------
     def set_slider(self, name: str, value: float) -> dict:
-        self._require_morphs()
-        if name not in self.morph_set.names():
-            raise KeyError(t("core.noSlider", name=name))
-        if value == 0.0:
-            self._sliders.pop(name, None)
-        else:
-            self._sliders[name] = float(value)
-        return dict(self._sliders)
+        return self.set_sliders({name: value})
 
     def set_sliders(self, values: dict) -> dict:
-        for k, v in values.items():
-            self.set_slider(k, v)
+        if not values:
+            return self.sliders()
+        self._require_morphs()
+        names = set(self.morph_set.names())
+        amounts = {}
+        for name, value in values.items():
+            if name not in names:
+                raise KeyError(t("core.noSlider", name=name))
+            try:
+                amount = float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(t("core.invalidSliderValue", name=name)) from None
+            if not math.isfinite(amount):
+                raise ValueError(t("core.invalidSliderValue", name=name))
+            amounts[name] = amount
+        for name, amount in amounts.items():
+            if amount == 0:
+                self._sliders.pop(name, None)
+            else:
+                self._sliders[name] = amount
         return dict(self._sliders)
 
     def sliders(self) -> dict:

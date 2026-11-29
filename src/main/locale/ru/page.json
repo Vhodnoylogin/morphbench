@@ -19,6 +19,7 @@
   "page.errNoPreset": "нет ракурса %(name)s",
   "page.errNoShape": "в меше нет части %(name)s",
   "page.errNoSlider": "нет ползунка %(name)s",
+  "page.errSliderValue": "ползунку %(name)s требуется конечное число",
   "page.errNoTarget": "нет цели наведения %(kind)s:%(name)s",
   "page.errNoWebGL": "нет WebGL2",
   "page.errProgram": "программа: %(log)s",

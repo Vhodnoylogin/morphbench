@@ -175,6 +175,18 @@ class TestSliders(unittest.TestCase):
         self.bench.set_slider("Empty", 1.0)
         self.assertTrue(np.array_equal(self.bench.deformed("body"), self.body))
 
+    def test_invalid_slider_batch_preserves_the_previous_shape(self):
+        self.bench.set_slider("Up", 0.5)
+        before = self.bench.deformed("body").copy()
+        for values, error in (({"Up": 0, "Wide": float("inf")}, ValueError),
+                              ({"Up": 0, "Wide": float("nan")}, ValueError),
+                              ({"Up": 0, "Ghost": 1}, KeyError)):
+            with self.subTest(values=values), self.assertRaises(error):
+                self.bench.set_sliders(values)
+            self.assertEqual(self.bench.sliders(), {"Up": 0.5})
+            np.testing.assert_array_equal(self.bench.deformed("body"), before)
+        self.assertEqual(self.bench.set_slider("Up", "0"), {})
+
     def test_without_morphs(self):
         """A mesh with no morph file: the geometry is still given out, and questions about
         morphs are refused in plain words rather than falling over."""

@@ -24,6 +24,7 @@ from __future__ import annotations
 import importlib.util
 from hashlib import file_digest
 from pathlib import Path
+from struct import error as StructError
 
 import numpy as np
 
@@ -40,6 +41,59 @@ def _module(name: str, path: Path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+class _TriStream:
+    """Give the SDK exact reads and bound header-supplied sizes to available bytes."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.name = stream.name
+        self.length = stream.seek(0, 2)
+        stream.seek(0)
+
+    def read(self, count):
+        if count < 0 or count > self.length - self.stream.tell():
+            raise EOFError
+        data = self.stream.read(count)
+        if len(data) != count:
+            raise EOFError
+        return data
+
+    def seek(self, offset, whence=0):
+        return self.stream.seek(offset, whence)
+
+
+def _read_tri(reader, stream, path):
+    try:
+        tri = reader.from_file(_TriStream(stream))
+    except (EOFError, IndexError, StructError, ValueError) as error:
+        raise ValueError(t("model.unreadableTri", path=path)) from error
+    if tri is None:
+        raise ValueError(t("model.unreadableTri", path=path))
+    return tri
+
+
+def _triangle_key(triangles):
+    """Indexed topology independent of face ordering and winding."""
+    ordered = np.sort(np.asarray(triangles, dtype=np.int64).reshape(-1, 3), axis=1)
+    return ordered[np.lexsort(ordered.T[::-1])]
+
+
+def _face_shape_name(stem, model, vertex_count, faces):
+    """FRTRI has one anonymous stream. Pair it by name or unique indexed topology."""
+    if model is None:
+        return stem
+    candidates = [shape for name, shape in model.shapes.items()
+                  if shape.vertex_count == vertex_count and name not in model.duplicate_shape_names]
+    if faces is None or len(faces) == 0:
+        return stem if any(shape.name == stem for shape in candidates) else None
+    topology = _triangle_key(faces)
+    matches = [shape.name for shape in candidates if shape.triangle_count == len(topology)
+               and np.array_equal(_triangle_key(shape.tris), topology)]
+    if stem in matches:
+        return stem
+    return matches[0] if len(matches) == 1 else None
 
 
 class Morph:
@@ -111,7 +165,7 @@ class MorphSet:
         self.source_sha256: str | None = None
 
     @classmethod
-    def from_file(cls, path, cfg: Config | None = None) -> "MorphSet":
+    def from_file(cls, path, cfg: Config | None = None, *, model=None) -> "MorphSet":
         cfg = cfg or Config()
         path = Path(path)
         if not file_exists(path):
@@ -121,13 +175,19 @@ class MorphSet:
             head = f.read(8)
             f.seek(0)
             digest = file_digest(f, "sha256").hexdigest()
+            if head[:4] in (b"PIRT", b"\0IRT"):
+                kind = "TRIP"
+                reader = _module("_mb_tripfile", tri_dir / "tripfile.py").TripFile
+            elif head == b"FRTRI003":
+                kind = "FRTRI"
+                reader = _module("_mb_trifile", tri_dir / "trifile.py").TriFile
+            else:
+                raise ValueError(t("model.notTriFile", path=path, head=head))
+            tri = _read_tri(reader, f, path)
 
         by_shape: dict[str, dict[str, Morph]] = {}
-        if head[:4] in (b"PIRT", b"\0IRT"):
-            kind = "TRIP"
-            trip = _module("_mb_tripfile", tri_dir / "tripfile.py").TripFile
-            raw = trip.from_filepath(str(path)).shapes
-            for shape_name, morphs in raw.items():
+        if kind == "TRIP":
+            for shape_name, morphs in tri.shapes.items():
                 slot = by_shape.setdefault(shape_name, {})
                 for morph_name, pairs in morphs.items():
                     if pairs:
@@ -137,33 +197,31 @@ class MorphSet:
                         idx = np.zeros(0, dtype=np.int32)
                         off = np.zeros((0, 3), dtype=np.float32)
                     slot[morph_name] = Morph(morph_name, shape_name, idx, off)
-        elif head[:5] == b"FRTRI":
-            kind = "FRTRI"
-            trifile = _module("_mb_trifile", tri_dir / "trifile.py").TriFile
-            tri = trifile.from_filepath(str(path))
-            shape_name = path.stem
-            slot = by_shape.setdefault(shape_name, {})
+        else:
             # TriFile hands the morphs back as ABSOLUTE vertex positions and keeps the base
             # under the name Basis. The offset is the difference against that base; Basis
             # is not a slider.
             base = np.asarray(tri.morphs.get("Basis", tri.vertices),
                               dtype=np.float32).reshape(-1, 3)
-            morphs = dict(tri.morphs)
-            for name, verts in (getattr(tri, "modmorphs", None) or {}).items():
-                # A partial morph with the name of a full one goes beside it, not over it.
-                morphs[name if name not in morphs else name + " (mod)"] = verts
-            epsilon = float(cfg["frtriEpsilon"])
-            for morph_name, verts in morphs.items():
-                if morph_name == "Basis":
-                    continue
-                arr = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
-                n = min(arr.shape[0], base.shape[0])
-                delta = arr[:n] - base[:n]
-                keep = np.linalg.norm(delta, axis=1) > epsilon
-                idx = np.nonzero(keep)[0].astype(np.int32)
-                slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])
-        else:
-            raise ValueError(t("model.notTriFile", path=path, head=head))
+            shape_name = _face_shape_name(path.stem, model, len(base), getattr(tri, "faces", None))
+            if shape_name is not None:
+                slot = by_shape.setdefault(shape_name, {})
+                morphs = dict(tri.morphs)
+                for name, verts in (getattr(tri, "modmorphs", None) or {}).items():
+                    # A partial morph with the name of a full one goes beside it, not over it.
+                    while name in morphs:
+                        name += " (mod)"
+                    morphs[name] = verts
+                epsilon = float(cfg["frtriEpsilon"])
+                for morph_name, verts in morphs.items():
+                    if morph_name == "Basis":
+                        continue
+                    arr = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
+                    n = min(arr.shape[0], base.shape[0])
+                    delta = arr[:n] - base[:n]
+                    keep = np.linalg.norm(delta, axis=1) > epsilon
+                    idx = np.nonzero(keep)[0].astype(np.int32)
+                    slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])
         with open(path, "rb") as f:
             if file_digest(f, "sha256").hexdigest() != digest:
                 raise ValueError(t("workspace.stale"))

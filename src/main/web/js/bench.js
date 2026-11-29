@@ -126,13 +126,19 @@ class BenchMirror {
   }
 
   // sliders
-  set_slider(name, value) {
-    if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
-    value = Number(value);
-    if (value === 0.0) this._sliders.delete(name); else this._sliders.set(name, value);
+  set_slider(name, value) { return this.set_sliders({ [name]: value }); }
+  set_sliders(values) {
+    const amounts = Object.entries(values).map(([name, value]) => {
+      if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) throw new Error(say(T.errSliderValue, { name }));
+      return [name, amount];
+    });
+    for (const [name, amount] of amounts) {
+      if (amount === 0) this._sliders.delete(name); else this._sliders.set(name, amount);
+    }
     return this.sliders();
   }
-  set_sliders(values) { for (const k in values) this.set_slider(k, values[k]); return this.sliders(); }
   sliders() { return Object.fromEntries(this._sliders); }
   reset_sliders() { this._sliders.clear(); return {}; }
 

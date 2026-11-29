@@ -224,6 +224,33 @@ host.close();
         self.assertIn("addon=example", result["url"])
         self.assertEqual(result["frame"], "/addon-assets/example/g1/index.html")
 
+    def test_late_rescan_cannot_restore_an_old_plugin_snapshot(self):
+        result = self.run_ui(r"""
+host.select('example');await host.frameReady;
+const original=host.frame,pending=[];let resets=0;
+host.previewHost={reset(){resets++;}};
+host.json=()=>new Promise(resolve=>pending.push(resolve));
+const earlier=host.refresh(),later=host.refresh();
+const enabled=entries[0],fresh={id:'fresh',name:'Fresh',version:'1',generation:'g2',enabled:true,compatible:true,entry:'index.html'};
+pending[1]({addons:[enabled,fresh]});await later;
+pending[0]({addons:[{...enabled,enabled:false}]});await earlier;
+console.log(JSON.stringify({tabs:[...host.tabs.keys()],active:host.active,frameKept:host.frame===original,
+  resets,enabled:host.entries[0].enabled}));
+""")
+        self.assertEqual(result, {"tabs": ["example", "fresh"], "active": "example",
+                                  "frameKept": True, "resets": 0, "enabled": True})
+
+    def test_failed_rescan_does_not_discard_a_usable_pending_snapshot(self):
+        result = self.run_ui(r"""
+const pending=[];
+host.json=()=>new Promise((resolve,reject)=>pending.push({resolve,reject}));
+const older=host.refresh(),newer=host.refresh().catch(error=>error.message);
+pending[1].reject(Error('Rescan failed'));
+pending[0].resolve({addons:[]});await older;
+console.log(JSON.stringify({error:await newer,tabs:[...host.tabs.keys()]}));
+""")
+        self.assertEqual(result, {"error": "Rescan failed", "tabs": []})
+
     def test_navigation_restores_enabled_plugin_and_reports_unavailable_plugin(self):
         restored = self.run_ui("await host.frameReady;console.log(JSON.stringify({active:host.active,src:host.frame?.attrs.src}));", wanted="example")
         self.assertEqual(restored, {"active": "example", "src": "/addon-assets/example/g1/index.html"})

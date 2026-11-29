@@ -2,6 +2,7 @@
 // Numeric owner for normalized source spans; raw provider formats are parsed by the server.
 // Static configured geometry only. Keep the generic math in sync with PhysicsWorkspace.
 const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration"];
+const PHYSICS_PROVIDER_FLOAT_MAX=3.4028234663852886e38;
 const FSMP_SPRING_VECTORS=["linear","angular"].flatMap((kind)=>["Stiffness","Damping","Equilibrium"].map(
   (parameter)=>[`${kind}_${parameter.toLowerCase()}`,kind+parameter]));
 
@@ -106,7 +107,11 @@ class PhysicsWorkspaceMirror {
     if(!field)this._fail("physicsw.field",{field:fieldId});
     if(field.editable===false)this._fail("physicsw.readonly",{field:fieldId});
     if((this._contactRadii.has(fieldId)&&value<0)||(field.minimum!==undefined&&value<field.minimum))this._fail("physicsw.contactRadius");
-    if(value===field.value)delete this._edits[fieldId];else this._edits[fieldId]=value;
+    if(value===field.value)delete this._edits[fieldId];
+    else {
+      if(this._document.kind!=="ppb"&&Math.abs(value)>PHYSICS_PROVIDER_FLOAT_MAX)this._fail("physicsw.providerFloat");
+      this._edits[fieldId]=value;
+    }
     return this.state();
   }
   state() {

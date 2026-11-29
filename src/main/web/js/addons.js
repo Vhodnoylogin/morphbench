@@ -12,7 +12,7 @@ function pluginTone(identifier) {
 class AddonHost {
   constructor(app) {
     this.app=app;this.active=null;this.generation=null;this.frame=null;this.entries=[];this.opened=false;
-    this.modelSelection=null;
+    this.modelSelection=null;this.refreshSequence=0;this.appliedRefresh=0;
     this.panel=el("aside",{id:"addon-panel",class:"inspector",role:"tabpanel",hidden:"hidden"});
     document.querySelector(".workspace").appendChild(this.panel);
     this.nav=document.getElementById("mode-nav");this.tabs=new Map();
@@ -56,7 +56,11 @@ class AddonHost {
     return data;
   }
   async refresh() {
-    const data=await this.json("/api/addons?rescan=1");this.entries=data.addons;
+    const sequence=++this.refreshSequence;
+    const data=await this.json("/api/addons?rescan=1");
+    // A delayed rescan must not replace an applied snapshot and tear down its active frame.
+    if(sequence<this.appliedRefresh)return;
+    this.appliedRefresh=sequence;this.entries=data.addons;
     this.directory=data.directory||"";this.discoveryErrors=data.discoveryErrors||[];
     for(const node of this.tabs.values())node.remove();
     this.tabs=new Map();

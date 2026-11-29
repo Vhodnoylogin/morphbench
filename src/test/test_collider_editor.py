@@ -238,6 +238,73 @@ class TestColliderEditorSave(unittest.TestCase):
         self.assertEqual(other.read_bytes(), b"unchanged")
         self.assertEqual(self.path.read_bytes(), source)
 
+    def test_round_trip_keeps_list_material_and_detects_child_material_edits(self):
+        from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps
+        nif = self.pynifly.NifFile(str(self.path))
+        props = bhkListShapeProps()
+        props.bhkMaterial = 1591009235
+        bundle = nif.nodes["A"].collision_object.body.add_shape(props)
+        child_materials = [3741512247, 398949039]
+        for material in child_materials:
+            cap = bhkCapsuleShapeProps()
+            cap.bhkMaterial = material
+            cap.point1, cap.point2 = (0, 0, 0), (0, 0, 0.1)
+            cap.bhkRadius = cap.radius1 = cap.radius2 = 0.02
+            bundle.add_shape(cap)
+        root = Path(self.tmp.name)
+        source = root / "material-list.nif"
+        nif.filepath = str(source)
+        nif.save()
+        original = source.read_bytes()
+        self.bench.open_skeleton(source)
+
+        def materials(path):
+            reopened = self.pynifly.NifFile(str(path))
+            shape = reopened.nodes["A"].collision_object.body.shape
+            return shape.properties.bhkMaterial, [child.properties.bhkMaterial for child in shape.children]
+
+        self.assertEqual(materials(source), (1591009235, child_materials))
+        self.bench.collider_set("A", 0, {"radius": 5})
+        output = self.bench.collider_save(root / "edited-radius.nif")
+        self.assertEqual(materials(output), (1591009235, child_materials))
+
+        self.bench.collider_reset()
+        previous = self.bench.rig.body("A").capsules[0]
+        self.bench.collider_remove("A", 0)
+        self.bench.collider_add("A", previous.p1, previous.p2, previous.radius)
+        self.assertEqual(self.bench.collider_edit_state()["changed"], ["A"])
+        output = self.bench.collider_save(root / "edited-child-material.nif")
+        self.assertEqual(materials(output), (1591009235, [child_materials[1]] * 2))
+        self.assertEqual(source.read_bytes(), original)
+
+    def test_nested_list_children_have_distinct_edit_indices(self):
+        from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps
+        nif = self.pynifly.NifFile(str(self.path))
+        bundle = nif.nodes["A"].collision_object.body.add_shape(bhkListShapeProps())
+
+        def add_capsule(parent, height):
+            props = bhkCapsuleShapeProps()
+            props.point1, props.point2 = (0, 0, height), (0, 0, height + 0.1)
+            props.bhkRadius = props.radius1 = props.radius2 = 0.02
+            parent.add_shape(props)
+
+        add_capsule(bundle, 1)
+        nested = bundle.add_shape(bhkListShapeProps())
+        add_capsule(nested, 2)
+        add_capsule(nested, 3)
+        add_capsule(bundle, 4)
+        source = Path(self.tmp.name) / "nested-list.nif"
+        nif.filepath = str(source)
+        nif.save()
+        self.bench.open_skeleton(source)
+
+        before = [row for row in self.bench.collider_edit_state()["capsules"] if row["bone"] == "A"]
+        self.assertEqual([row["index"] for row in before], list(range(4)))
+        self.bench.collider_set("A", before[1]["index"], {"radius": 5})
+        after = [row for row in self.bench.collider_edit_state()["capsules"] if row["bone"] == "A"]
+        self.assertEqual([row["radius"] for row in after],
+                         [before[0]["radius"], 5, before[2]["radius"], before[3]["radius"]])
+
     def test_unsupported_list_is_detected_and_kept_read_only(self):
         from pyn.nifdefs import bhkBoxShapeProps, bhkCapsuleShapeProps, bhkListShapeProps
         nif = self.pynifly.NifFile(str(self.path))

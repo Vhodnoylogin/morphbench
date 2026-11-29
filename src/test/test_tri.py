@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-from morphbench import MorphSet  # noqa: E402
+from morphbench import MorphBench, MorphSet  # noqa: E402
 from morphbench.analysis import Analyzer  # noqa: E402
 
 # Skin: six vertices, cover: four. The offsets are given by vertex number so that the expected
@@ -148,6 +148,11 @@ class TestTripRoundTrip(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             MorphSet.from_file(Path(self.tmp.name) / "no-such.tri", self.cfg)
 
+    def test_missing_final_whole_record_is_not_accepted_as_an_empty_morph(self):
+        self.path.write_bytes(self.path.read_bytes()[:-8])
+        with self.assertRaisesRegex(ValueError, "morph file is incomplete or invalid"):
+            MorphSet.from_file(self.path, self.cfg)
+
 
 class TestFrtriRoundTrip(unittest.TestCase):
     """A face FRTRI written by PyNifly's TriFile is read as offsets against the base.
@@ -209,15 +214,43 @@ class TestFrtriRoundTrip(unittest.TestCase):
         moved = list(self.verts)
         moved[1] = tuple(self.verts[1][k] + self.shift[k] for k in range(3))
         # The library has already expanded partial morphs to absolute vertex clouds.
-        raw = SimpleNamespace(vertices=self.verts, morphs={"Smile": self.verts},
+        raw = SimpleNamespace(vertices=self.verts, morphs={"Smile": self.verts,
+                                                          "Smile (mod)": self.verts},
                               modmorphs={"Smile": moved, "Blink": moved})
-        reader = SimpleNamespace(TriFile=SimpleNamespace(from_filepath=lambda _: raw))
+        reader = SimpleNamespace(TriFile=SimpleNamespace(from_file=lambda _: raw))
         with mock.patch("morphbench.morphs._module", return_value=reader):
             result = MorphSet.from_file(self.path, self.cfg)
-        self.assertEqual(result.names(), ["Blink", "Smile", "Smile (mod)"])
+        self.assertEqual(result.names(), ["Blink", "Smile", "Smile (mod)", "Smile (mod) (mod)"])
         self.assertTrue(result.get("face", "Smile").is_empty)
-        self.assertEqual(result.get("face", "Smile (mod)").indices.tolist(), [1])
+        self.assertTrue(result.get("face", "Smile (mod)").is_empty)
+        self.assertEqual(result.get("face", "Smile (mod) (mod)").indices.tolist(), [1])
         self.assertTrue(np.allclose(result.get("face", "Blink").offsets, [self.shift]))
+
+    def test_topology_binds_a_renamed_face_but_ambiguous_shapes_remain_unbound(self):
+        pynifly = common.load_pynifly(self.cfg)
+        shape = {"verts": self.verts, "tris": [(2, 3, 1), (2, 1, 0)],
+                 "normals": [(0, 0, 1)] * 4,
+                 "uvs": [(0, 0), (1, 0), (0, 1), (1, 1)]}
+        bench = MorphBench(self.cfg)
+        path = common.write_nif(pynifly, self.path.with_suffix(".nif"), {"Head Mesh": shape})
+        self.assertEqual(bench.open(path)["morphs"], 1)
+        self.assertEqual(bench.morph_deltas("Head Mesh", "Smile")["indices"].tolist(), [1, 3])
+
+        ambiguous = common.write_nif(pynifly, self.path.with_name("twins.nif"),
+                                     {"Head Mesh": shape, "Other Mesh": shape})
+        self.assertEqual(bench.open(ambiguous, self.path)["morphs"], 0)
+        self.assertIsNone(bench.morph_deltas("Head Mesh", "Smile"))
+
+        named = common.write_nif(pynifly, self.path.with_name("named.nif"),
+                                 {"face": shape, "Other Mesh": shape})
+        self.assertEqual(bench.open(named, self.path)["morphs"], 1)
+        self.assertEqual(bench.morph_deltas("face", "Smile")["indices"].tolist(), [1, 3])
+        self.assertIsNone(bench.morph_deltas("Other Mesh", "Smile"))
+
+    def test_truncated_frtri_has_a_file_error(self):
+        self.path.write_bytes(self.path.read_bytes()[:8])
+        with self.assertRaisesRegex(ValueError, "morph file is incomplete or invalid"):
+            MorphSet.from_file(self.path, self.cfg)
 
 
 if __name__ == "__main__":

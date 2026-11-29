@@ -480,6 +480,18 @@ class TestConfiguredGeometry(unittest.TestCase):
         self.assertEqual(owner.export_text(), source)
         self.assertIsNone(owner.envelopes({"Anchor": FRAME})["records"][0]["linear"])
 
+    def test_padded_fsmp_limit_keeps_source_whitespace_during_numeric_edit(self):
+        source = XML.replace('linearUpperLimit x="2"', 'linearUpperLimit x="  \t2\r\n  "')
+        document = parse_document("fsmp", source)
+        field = find(document, "linearUpperLimit.x")
+        self.assertEqual(source[field["start"]:field["end"]], "2")
+        owner = PhysicsWorkspace(document)
+        result = owner.envelopes({"Anchor": FRAME})
+        self.assertEqual(result["records"][0]["linear"][0]["upper"], 2)
+        self.assertEqual(owner.export_text(), source)
+        owner.set(field["id"], 2.5)
+        self.assertEqual(owner.export_text(), source.replace('x="  \t2\r\n  "', 'x="  \t2.5\r\n  "'))
+
     def test_unsupported_constraint_is_visible_and_preserved(self):
         source = '<system><cone-twist-constraint bodyA="A" bodyB="B"><limit x="1"/></cone-twist-constraint></system>'
         owner = PhysicsWorkspace(parse_document("fsmp", source))
@@ -491,6 +503,55 @@ class TestConfiguredGeometry(unittest.TestCase):
 
 
 class TestBrowserMirror(unittest.TestCase):
+    def test_provider_float_edits_and_legacy_source_restoration_match_python(self):
+        limit = float.fromhex("0x1.fffffep+127")
+        overflow = math.nextafter(limit, math.inf)
+        documents = [parse_document("fsmp", '<system><bone name="Tail"><mass>1e100</mass></bone></system>'),
+                     parse_document("cbpc", "Tail.maxoffset 1e100\r\n")]
+        edits = [(limit, True), (overflow, False), (-overflow, False),
+                 (-limit, True), (1e200, False), (1e100, True)]
+        expected = []
+        for document in documents:
+            owner = PhysicsWorkspace(document)
+            self.assertEqual(owner.export_text(), document["text"])
+            snapshots = []
+            for value, accepted in edits:
+                if accepted:
+                    owner.set("f0", value)
+                else:
+                    before = owner.state()
+                    with self.assertRaisesRegex(ValueError, "Float32"):
+                        owner.set("f0", value)
+                    self.assertEqual(owner.state(), before)
+                snapshots.append(owner.export_text())
+            self.assertFalse(owner.state()["dirty"])
+            self.assertEqual(owner.export_text(), document["text"])
+            expected.append(snapshots)
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node is unavailable for browser parity")
+        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        code = script + """
+const data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+process.stdout.write(JSON.stringify(data.documents.map(document=>{
+  const owner=new PhysicsWorkspaceMirror(document);
+  if(owner.export_text()!==document.text)throw new Error('source changed on import');
+  return data.edits.map(([value,accepted])=>{
+    const before=JSON.stringify(owner.state());
+    let error=null;
+    try {owner.set('f0',value);} catch(failure) {error=failure;}
+    if(accepted ? error!==null : error?.message!=="physicsw.providerFloat" || JSON.stringify(owner.state())!==before)
+      throw new Error('invalid edit handling');
+    return owner.export_text();
+  });
+})));
+"""
+        completed = subprocess.run([node, "-e", code], input=json.dumps({"documents": documents, "edits": edits}),
+                                   text=True, encoding="utf-8", capture_output=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout), expected)
+
     def test_invalid_node_identities_reject_replace_atomically_like_python(self):
         node = shutil.which("node")
         if node is None:

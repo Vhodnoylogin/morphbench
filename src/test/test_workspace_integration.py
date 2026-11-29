@@ -99,6 +99,21 @@ class TestWorkspaceCli(unittest.TestCase):
             code = mb.main(["workspace", *map(str, args)])
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def test_browser_rejects_invalid_slider_batch_without_losing_previous_values(self):
+        bench = common.bench(self.root, common.sample_model(), common.sample_morphs())
+        payload = WebPage(bench).payload()
+        result = run_browser(self, self.root, payload, """
+const bench=new BenchMirror(DATA);bench.set_slider("Up",0.5);
+const attempts=[{Up:0,Wide:Infinity},{Up:0,Wide:NaN},{Up:0,Ghost:1}].map((values)=>{
+  let rejected=false;
+  try { bench.set_sliders(values); } catch (_) { rejected=true; }
+  return {rejected,sliders:bench.sliders()};
+});
+console.log(JSON.stringify({attempts,cleared:bench.set_slider("Up","0")}));
+""")
+        self.assertEqual(result["attempts"], [{"rejected": True, "sliders": {"Up": 0.5}}] * 3)
+        self.assertEqual(result["cleared"], {})
+
     def test_cli_saved_neutral_weight_resets_an_existing_browser_session(self):
         source, session = self.root / "contacts.txt", self.root / "contacts-session.json"
         source.write_text("[A]\n0,0,0,1 | 1,0,0,2\n", encoding="utf-8")

@@ -16,6 +16,7 @@ import re
 from .i18n import t
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z", re.ASCII)
+_PROVIDER_FLOAT_MAX = float.fromhex("0x1.fffffep+127")
 _AXES = ("x", "y", "z")
 _SPRING_VECTORS = tuple((f"{kind}_{parameter}", kind + parameter.capitalize())
                         for kind in ("linear", "angular")
@@ -388,6 +389,10 @@ class PhysicsWorkspace:
         if value == field["value"]:
             self._edits.pop(field_id, None)
         else:
+            # Preserve an original token from an older source, even if it falls outside
+            # the provider's finite float range. Never introduce a new out-of-range edit.
+            if self._document["kind"] in ("fsmp", "cbpc") and abs(value) > _PROVIDER_FLOAT_MAX:
+                raise ValueError(t("physicsw.providerFloat"))
             self._edits[field_id] = value
         return self.state()
 

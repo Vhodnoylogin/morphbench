@@ -19,6 +19,7 @@
   "page.errNoPreset": "no such view: %(name)s",
   "page.errNoShape": "the mesh has no shape %(name)s",
   "page.errNoSlider": "no slider %(name)s",
+  "page.errSliderValue": "slider %(name)s requires a finite number",
   "page.errNoTarget": "no aim target %(kind)s:%(name)s",
   "page.errNoWebGL": "no WebGL2",
   "page.errProgram": "program: %(log)s",

@@ -6,6 +6,7 @@
   "core.boundsNeedMorphs": "no morphs open: without them the needed sphere is the rest sphere, nothing to write",
   "core.capsuleIndex": "bone %(bone)r has %(count)d capsules, and %(index)d was asked for",
   "core.emptySet": "the set is empty: name at least one slider",
+  "core.invalidSliderValue": "slider %(name)r requires a finite number",
   "core.morphMovesNothing": "morph %(morph)r moves not a single vertex of the mesh",
   "core.noBoneMatches": "no bone matches %(needle)r",
   "core.noMeshOpen": "open a mesh first: open(<path to .nif>)",

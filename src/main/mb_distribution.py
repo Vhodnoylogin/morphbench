@@ -465,9 +465,7 @@ def read_application(archive: Path) -> tuple[dict, dict[str, bytes]]:
                 raw = entry.filename[:-1] if entry.is_dir() else entry.filename
                 relative(raw)
                 if entry.is_dir():
-                    if prefix and raw == prefix[:-1]:
-                        continue
-                    if not entry.filename.startswith(prefix):
+                    if not (entry.filename.startswith(prefix) or prefix.startswith(entry.filename)):
                         raise PackageError("archive")
                     continue
                 name = entry.filename[len(prefix):] if entry.filename.startswith(prefix) else ""

@@ -297,7 +297,7 @@ class CollisionBody:
         self._original_capsules = [cap.copy() for cap in capsules]
 
     def _snapshot(self) -> list[tuple]:
-        return [(c.p1.copy(), c.p2.copy(), float(c.radius)) for c in self.capsules]
+        return [(c.p1.copy(), c.p2.copy(), c.radius, c.material) for c in self.capsules]
 
     @property
     def changed(self) -> bool:
@@ -559,7 +559,7 @@ class ColliderSet:
         if kind == "bhkListShape":
             out: list[Capsule] = []
             for child in shape.children:
-                out.extend(cls._capsules_of(bone, child, len(out)))
+                out.extend(cls._capsules_of(bone, child, index + len(out)))
             return out
         if kind == "bhkConvexTransformShape":
             # A shape moved inside its body. PyNifly calls what it wraps `child`; the transform
@@ -1025,8 +1025,12 @@ class ColliderSet:
             if len(caps) == 1 and body.shape_kind != "bhkListShape":
                 target.add_shape(self._capsule_props(bhkCapsuleShapeProps, caps[0]))
             else:
-                lst = target.add_shape(bhkListShapeProps())
-                lst.properties.bhkMaterial = body.material
+                props = bhkListShapeProps()
+                # A native block takes its properties when created. Its cached Python
+                # buffer cannot set the material afterward, and a list has its own.
+                props.bhkMaterial = (target.shape.properties.bhkMaterial
+                                     if body.shape_kind == "bhkListShape" else body.material)
+                lst = target.add_shape(props)
                 for cap in caps:
                     lst.add_shape(self._capsule_props(bhkCapsuleShapeProps, cap))
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -20,6 +20,13 @@
 - Keep the open FSMP XML and applied edits when changing models in the browser, with its original model identified.
 - Resolve skin weights by the original NIF bone blocks when PyNifly returns shortened names.
 - Export a physics evidence report with source hashes, mesh weights, applied morphs, rest frames and an optional reference to a game trace.
+- Use the same TRI selection for direct opens and the catalogue. Match face morphs to compatible
+  mesh shapes, and refuse truncated TRI files.
+- Reject invalid morph values without partly applying a batch of sliders.
+- Keep nested capsule indices distinct and preserve Havok list and child materials on export.
+- Keep surrounding FSMP XML whitespace during edits and reject new FSMP/CBPC values outside the provider float range.
+- Retain the active plugin across overlapping rescans, and keep the mesh filter in sync with its checkbox.
+- Accept Application ZIPs with explicit entries for the Root Builder parent folders.
 
 All notable changes to morphbench. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbering follows

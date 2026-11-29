@@ -131,6 +131,23 @@ class TestFromNif(unittest.TestCase):
         self.assertEqual(summary["morphs"], 0)
         self.assertIsNone(bench.analyzer)
 
+    def test_exact_tri_precedes_neutral_weight_pair_in_both_open_paths(self):
+        TripFile = common.trip_file_class(self.cfg)
+        neutral = self.path.with_name("tiny.tri")
+        specific = self.path.with_name("TINY_0.TRI")
+        for path, name in ((neutral, "Neutral"), (specific, "Specific")):
+            trip = TripFile()
+            trip.shapes["body"] = {name: [(1, (0.0, 0.0, 1.0))]}
+            trip.write(str(path))
+
+        bench = MorphBench(self.cfg)
+        self.assertEqual(bench.open(self.path)["tri"], str(specific))
+        self.assertEqual(bench.morphs(), ["Specific"])
+        self.assertEqual(bench.open_entry("tiny_0.nif", self.path.parent)["tri"], str(specific))
+        specific.unlink()
+        self.assertEqual(bench.open(self.path)["tri"], str(neutral))
+        self.assertEqual(bench.open(self.path, tri="")["morphs"], 0)
+
 
 class TestSkinPalette(unittest.TestCase):
     def test_keeps_weights_by_block_when_wrapper_labels_collide(self):

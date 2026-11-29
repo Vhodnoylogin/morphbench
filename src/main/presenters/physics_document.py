@@ -129,8 +129,11 @@ def _xml(text, result, group, field):
             for attr in _ATTR.finditer(token):
                 if attr.group(1) in _SYMBOLIC_ATTRIBUTES:
                     continue
-                start, end = match.start() + attr.start(3), match.start() + attr.end(3)
-                ident = field(start, end, owner, "%s.%s" % (element.tag, attr.group(1)))
+                raw_value = attr.group(3)
+                left_trimmed = raw_value.lstrip(" \t\r\n")
+                literal = left_trimmed.rstrip(" \t\r\n")
+                start = match.start() + attr.start(3) + len(raw_value) - len(left_trimmed)
+                ident = field(start, start + len(literal), owner, "%s.%s" % (element.tag, attr.group(1)))
                 if ident is not None:
                     node["attrs"][attr.group(1)] = ident
             if not token.rstrip().endswith("/>"):

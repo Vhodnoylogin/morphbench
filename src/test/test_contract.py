@@ -192,6 +192,14 @@ class Contract(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(len(err.strip().splitlines()), 1, "a refusal is one line: %r" % err)
 
+    def test_render_refuses_nonfinite_morph_value_before_creating_output(self):
+        frame = self.out / "nonfinite.png"
+        code, out, err = self.run_cli(["render", "--json", str(self.nif), "--slider",
+                                      "Wide=nan", "--out", str(frame)])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("requires a finite number", err)
+        self.assertFalse(frame.exists())
+
     def test_a_withheld_command_is_not_offered(self):
         """`chains` and `physics` are built and held back (`mb.WITHHELD`), so the parser
         turns them down like any word it does not know. This is what the check for code 3

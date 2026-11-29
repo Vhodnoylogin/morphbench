@@ -401,9 +401,9 @@ class Panel {
     if (this.modelSearch && this.modelSearch.value) params.meshSearch = this.modelSearch.value;
     if(this.app.addons&&this.app.addons.active&&params.addon===undefined)params.addon=this.app.addons.active;
     if(params.skeleton===undefined&&this.bench.summary&&this.bench.summary.skeleton)params.skeleton=this.bench.summary.skeleton;
+    if (this.allBox && params.all === undefined) params.all = this.allBox.checked ? "1" : "0";
     const q = [];
     for (const k in params) if (params[k] !== undefined && params[k] !== null && params[k] !== "") q.push(k + "=" + encodeURIComponent(params[k]));
-    if (this.allBox && this.allBox.checked) q.push("all=1");
     const target = "/?" + q.join("&");
     if (this.app.preservePhysicsForModel?.(target) === false) return;
     window.location.href = target;

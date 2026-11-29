@@ -141,6 +141,7 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(cat.get("MESHES/A/HEAD.NIF").name, "meshes/a/head.nif")
         self.assertEqual(cat.get("/meshes/a/head.nif").name, "meshes/a/head.nif")
         self.assertEqual(cat.get("head").name, "meshes/a/head.nif")
+        self.assertEqual(cat.get("a\\head").name, "meshes/a/head.nif")
         self.assertEqual(cat.get("WEIRD").name, "meshes/b/Weird.NIF")
         self.assertEqual(cat.get("body_1").name, "meshes/a/body_1.nif")
         with self.assertRaises(KeyError):

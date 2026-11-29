@@ -12,8 +12,29 @@ import numbers
 import os
 from pathlib import Path
 
-from .environment import dir_exists
+from .environment import dir_exists, file_exists
 from .i18n import t
+
+
+def _tri_stems(nif_stem: str) -> tuple[str, ...]:
+    if nif_stem.endswith(("_0", "_1")):
+        return nif_stem, nif_stem[:-2]
+    return (nif_stem,)
+
+
+def find_tri(nif: Path) -> Path | None:
+    """The same sibling match for direct open and the catalogue, including VFS casing."""
+    try:
+        names = sorted(os.listdir(nif.parent), reverse=True)
+    except OSError:
+        names = []
+    tris = {name.lower(): name for name in names if name.lower().endswith(".tri")}
+    for stem in _tri_stems(nif.stem):
+        expected = stem + ".tri"
+        candidate = nif.with_name(tris.get(expected.lower(), expected))
+        if file_exists(candidate):
+            return candidate
+    return None
 
 
 class CatalogEntry:
@@ -94,7 +115,7 @@ class Catalog:
                 seen.add(real)
                 tris = {}
                 nifs = []
-                for f in files:
+                for f in sorted(files, reverse=True):
                     low = f.lower()
                     if low.endswith(".tri"):
                         tris[low[:-4]] = f
@@ -104,10 +125,8 @@ class Catalog:
                     continue
                 folder = Path(dirpath)
                 for f in sorted(nifs, key=str.lower):
-                    stem = f[:-4].lower()
-                    tri_name = tris.get(stem)
-                    if tri_name is None and (stem.endswith("_0") or stem.endswith("_1")):
-                        tri_name = tris.get(stem[:-2])
+                    stems = _tri_stems(f[:-4].lower())
+                    tri_name = next((tris[stem] for stem in stems if stem in tris), None)
                     tri = folder / tri_name if tri_name else None
                     if self.with_morphs and tri is None:
                         continue
@@ -141,7 +160,7 @@ class Catalog:
         for e in entries:
             if e.name.lower() == want:
                 return e
-        hits = self.find(str(key))
+        hits = self.find(want)
         if len(hits) == 1:
             return hits[0]
         raise KeyError(t("catalog.noEntryName", name=key,

@@ -234,6 +234,17 @@ class TestStructuredDistribution(unittest.TestCase):
             out.writestr("root/Morphbench/plugins/evil.js", b"/* not app-owned */")
         self.helper.assert_code("applicationFile", lambda: dist.read_application(archive))
 
+    def test_rootbuilder_update_accepts_explicit_parent_directory_entries(self):
+        archive, manifest = self.package("0.8.1")
+        with zipfile.ZipFile(archive, "a") as out:
+            for directory in ("root/", "root/Morphbench/", "root/Morphbench/app/"):
+                out.writestr(directory, b"")
+        self.assertTrue(dist.update(self.root, archive)["ok"])
+        self.assertEqual(dist.read_json(self.root / dist.APP_MANIFEST), manifest)
+        with zipfile.ZipFile(archive, "a") as out:
+            out.writestr("root/Other/", b"")
+        self.helper.assert_code("archive", lambda: dist.read_application(archive))
+
     def test_damaged_parent_manifest_never_downgrades_to_source_mode(self):
         app = self.root / "app"
         app.mkdir()

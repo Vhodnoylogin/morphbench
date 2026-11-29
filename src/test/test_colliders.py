@@ -178,8 +178,9 @@ class TestColliderSet(unittest.TestCase):
         """A fitted capsule (or a bundle) becomes the shape of the body: numbers in order, the
         material of the previous shape, no block - writing gives that; and the body
         remembers that it changed."""
-        cs = rig(body("B", cap(block=5), cap(index=1, block=6)))
-        cs.bodies["B"].capsules[0].material = 77
+        first = cap(block=5)
+        first.material = 77
+        cs = rig(body("B", first, cap(index=1, block=6)))
         self.assertFalse(cs.bodies["B"].changed)
         got = cs.apply_fit("B", cap(radius=9.0))
         self.assertEqual([(c.index, c.block, c.material) for c in got], [(0, -1, 77)])

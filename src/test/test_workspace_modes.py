@@ -254,6 +254,22 @@ console.log(JSON.stringify({requests,outcomes,refreshes}));
                 self.assertEqual(outcome["value"], "")
                 self.assertEqual(outcome["error"], "ZIP rejected" if outcome["phase"] == "uploadFailure" else "Refresh rejected")
 
+    def test_catalog_filter_navigation_preserves_both_checkbox_states(self):
+        result = self.run_js(r'''
+const panel=Object.create(Panel.prototype);
+global.window={location:{href:""}};
+panel.app={};panel.allBox={checked:false};
+panel.bench={workspace_state(){return {mode:"morphs",tab:"sliders"};}};
+const flags=[];
+for (const [checked,params] of [[false,{}],[true,{}],[false,{all:"1"}]]) {
+  panel.allBox.checked=checked;
+  panel.go({root:"C:/Data",...params});
+  flags.push(new URL(window.location.href,"http://localhost").searchParams.getAll("all"));
+}
+console.log(JSON.stringify(flags));
+''')
+        self.assertEqual(result, [["0"], ["1"], ["1"]])
+
     def test_mesh_search_filters_without_navigation_and_opens_only_a_unique_result(self):
         result = self.run_js(r'''
 const entries=[

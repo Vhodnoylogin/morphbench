@@ -1,5 +1,6 @@
 {
   "physicsw.finite": "Enter a finite number.",
+  "physicsw.providerFloat": "Enter a value within the provider's finite Float32 range.",
   "physicsw.document": "Invalid normalized physics document.",
   "physicsw.empty": "Import a physics document first.",
   "physicsw.evidenceOutput": "Use --parity-out to record morph values or attach a runtime observation.",

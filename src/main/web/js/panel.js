@@ -295,8 +295,15 @@ class Panel {
     for (const name of bench.morphs()) {
       const rng = el("input", { type: "range", min: range[0], max: range[1], step: step, "aria-label": name });
       const num = el("input", { type: "number", step: step, "aria-label": name });
-      rng.addEventListener("input", () => { num.value = rng.value; app.invoke("set_slider", name, Number(rng.value)); });
-      num.addEventListener("change", () => { app.invoke("set_slider", name, Number(num.value) || 0); });
+      const set = (value) => {
+        if (app.invoke("set_slider", name, value) === undefined) {
+          const previous = bench.sliders()[name] ?? 0;
+          rng.value = previous;
+          num.value = fmt(previous);
+        }
+      };
+      rng.addEventListener("input", () => { num.value = rng.value; set(Number(rng.value)); });
+      num.addEventListener("change", () => set(num.validity.badInput ? NaN : Number(num.value)));
       const row = el("div", { class: "slider" }, [el("span", { class: "name", text: name, title: name }), rng, num]);
       this.sliderRows.set(name, { row, rng, num });
       sliders.appendChild(row);

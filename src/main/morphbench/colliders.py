@@ -38,6 +38,7 @@ from .config import Config
 from .environment import file_exists, same_file
 from .model import load_nifly, open_nif, reading_nif
 from .i18n import t
+from .nifpatch import NifPatch
 from .ragdoll import RagdollMap
 
 #: Havok measures lengths in its own units; the game in its own. This is a property of the
@@ -280,7 +281,8 @@ class CollisionBody:
 
     def __init__(self, bone: str, capsules: list[Capsule], physics: dict,
                  kind: str = "bhkRigidBody", shape_kind: str = "bhkCapsuleShape",
-                 editable: bool = True, shape_children: list[str] | None = None):
+                 editable: bool = True, shape_children: list[str] | None = None, *,
+                 fixed_topology: bool = False):
         self.bone = bone
         self.capsules = capsules
         self.physics = physics
@@ -291,6 +293,7 @@ class CollisionBody:
         # runtime addresses. None means the original list layout is not known.
         self.shape_children = tuple(shape_children) if shape_children is not None else None
         self.editable = bool(editable)
+        self.fixed_topology = fixed_topology
         # How the body was read out of the file: this snapshot is what tells whether it has
         # changed, and writing replaces the shape of changed bodies only.
         self.original = self._snapshot()
@@ -308,11 +311,13 @@ class CollisionBody:
                         and a[2:] == b[2:])
                    for a, b in zip(now, self.original))
 
-    def require_editable(self) -> None:
+    def require_editable(self, *, topology: bool = False) -> None:
         """A partly understood shape cannot safely be replaced by its known capsules."""
         if not self.editable:
             raise ValueError(t("colliderEditor.unsupported", bone=self.bone,
                                kind=self.shape_kind))
+        if topology and self.fixed_topology:
+            raise ValueError(t("colliderEditor.fixedTopology", bone=self.bone))
 
     def reset(self) -> None:
         """Restore the loaded shape, including metadata, without advancing its baseline."""
@@ -333,7 +338,7 @@ class CollisionBody:
         """Replace the shape of the body: with one fitted capsule or with a bundle. The new
         capsules get their numbers in order, the material of the previous shape, and no block
         - writing is what gives them that."""
-        self.require_editable()
+        self.require_editable(topology=True)
         if isinstance(capsules, Capsule):
             capsules = [capsules]
         material = self.material
@@ -422,6 +427,7 @@ class ColliderSet:
         bumper: CollisionBody | None = None
         parents: dict[str, str] = {}
         unsupported = []
+        block_sizes = None
         with reading_nif(path):
             for name, node in nif.nodes.items():
                 up = getattr(node, "parent", None)
@@ -441,6 +447,12 @@ class ColliderSet:
                 shape_children = ([type(child).__name__ for child in shape.children]
                                   if shape_kind == "bhkListShape" else None)
                 editable = cls._shape_editable(shape)
+                fixed_topology = cls._has_nested_list(shape)
+                if editable and fixed_topology:
+                    if block_sizes is None:
+                        layout = cls._source_layout(path)
+                        block_sizes = dict(enumerate(layout.sizes)) if layout is not None else {}
+                    editable = cls._can_rebuild_nested_shape(shape, block_sizes)
                 if not caps:
                     if shape is not None:
                         unsupported.append({"bone": name, "kind": type(body).__name__,
@@ -449,7 +461,8 @@ class ColliderSet:
                     continue
                 kind = type(body).__name__
                 entry = CollisionBody(name, caps, cls._physics_of(body, names), kind,
-                                      shape_kind, editable, shape_children)
+                                      shape_kind, editable, shape_children,
+                                      fixed_topology=fixed_topology)
                 if "Phantom" in kind:
                     bumper = entry
                 else:
@@ -537,6 +550,38 @@ class ColliderSet:
         if kind == "bhkConvexTransformShape":
             return cls._shape_editable(getattr(shape, "child", None))
         return False
+
+    @classmethod
+    def _has_nested_list(cls, shape, inside_list: bool = False) -> bool:
+        kind = type(shape).__name__
+        if kind == "bhkListShape":
+            return inside_list or any(cls._has_nested_list(child, True) for child in shape.children)
+        if kind == "bhkConvexTransformShape":
+            return cls._has_nested_list(shape.child, inside_list)
+        return False
+
+    @staticmethod
+    def _source_layout(path) -> NifPatch | None:
+        try:
+            source = NifPatch(path)
+            return source if source.consistent() else None
+        except (OSError, ValueError, IndexError, struct.error):
+            return None
+
+    @classmethod
+    def _can_rebuild_nested_shape(cls, shape, block_sizes: dict[int, int]) -> bool:
+        kind = type(shape).__name__
+        if kind == "bhkCapsuleShape":
+            return block_sizes.get(shape.id) == 48
+        if kind != "bhkListShape":
+            return False
+        children = shape.children
+        # A Skyrim list has a child count, child IDs, material, two 12-byte array
+        # descriptions and a filter count. PyNifly copies the descriptions but
+        # cannot copy filter entries; refuse a list with any unrepresented data.
+        if block_sizes.get(shape.id) != 36 + 4 * len(children):
+            return False
+        return all(cls._can_rebuild_nested_shape(child, block_sizes) for child in children)
 
     @classmethod
     def _capsules_of(cls, bone: str, shape, index: int = 0) -> list[Capsule]:
@@ -690,7 +735,7 @@ class ColliderSet:
             body = self.body(bone)
             shape_kind = body.shape_kind
             children = body.shape_children
-            if body.changed:
+            if body.changed and not body.fixed_topology:
                 shape_kind = ("bhkListShape" if len(body.capsules) > 1 or
                               body.shape_kind == "bhkListShape" else "bhkCapsuleShape")
                 children = (["bhkCapsuleShape"] * len(body.capsules)
@@ -752,7 +797,8 @@ class ColliderSet:
         # edit or a graphical translation before it reaches the file writer.
         return {**capsule.as_dict(), "p1": capsule.p1.tolist(), "p2": capsule.p2.tolist(),
                 "radius": capsule.radius, "kind": body.kind, "shapeKind": body.shape_kind,
-                "editable": body.editable, "changed": body.changed}
+                "editable": body.editable, "fixedTopology": body.fixed_topology,
+                "changed": body.changed}
 
     def edit_state(self) -> dict:
         """An independent JSON-ready state in game units, explicitly in each body's frame."""
@@ -768,6 +814,7 @@ class ColliderSet:
                              for cap in body.capsules],
                 "bodies": [{"bone": body.bone, "kind": body.kind,
                             "shapeKind": body.shape_kind, "editable": body.editable,
+                            "fixedTopology": body.fixed_topology,
                             "changed": body.changed, "count": len(body.capsules)}
                            for body in self.bodies.values()] + [dict(row) for row in self.unsupported],
                 "changed": self.changed_bodies()}
@@ -834,7 +881,7 @@ class ColliderSet:
     def add_capsule(self, bone: str, p1, p2, radius) -> dict:
         """Append a capsule to an existing supported body, inheriting its material."""
         body = self.body(bone)
-        body.require_editable()
+        body.require_editable(topology=True)
         start = self._editor_vector(p1, "p1")
         end = self._editor_vector(p2, "p2")
         size = self._editor_radius(radius)
@@ -849,6 +896,7 @@ class ColliderSet:
         """Remove one bundle member; keeping a body with no shape is not a safe export."""
         self._editor_capsule(bone, index)
         body = self.body(bone)
+        body.require_editable(topology=True)
         if len(body.capsules) == 1:
             raise ValueError(t("colliderEditor.lastCapsule", bone=bone))
         del body.capsules[int(index)]
@@ -985,8 +1033,8 @@ class ColliderSet:
         must not be touched; edits travel as a separate mod on top of it. The skeleton is
         opened again, and the shape of every changed body is replaced with a new one: one
         capsule by a capsule, several by a `bhkListShape` bundle with a capsule for each.
-        An original list remains a list even with one child: its runtime child address
-        must not change merely because the capsule's radius was edited. The
+        An original list remains a list even with one child. Numeric edits preserve the
+        child addresses and list properties of a supported nested tree. The
         body, its constraints and its controllers stay the same blocks, and the previous shape
         leaves the file. Unchanged bodies are not touched at all.
         """
@@ -1008,6 +1056,7 @@ class ColliderSet:
         pynifly = load_nifly(cfg or Config())
         from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps  # noqa: WPS433
         nif = open_nif(pynifly, self.path)
+        source_layout = None
         for bone in changed:
             body = self.bodies[bone]
             body.require_editable()
@@ -1022,7 +1071,16 @@ class ColliderSet:
             node = nif.nodes[bone]
             target = node.collision_object.body
             caps = body.capsules
-            if len(caps) == 1 and body.shape_kind != "bhkListShape":
+            if body.fixed_topology:
+                original = body._original_capsules
+                if [cap.block for cap in caps] != [cap.block for cap in original]:
+                    raise ValueError(t("colliderEditor.fixedTopology", bone=bone))
+                if source_layout is None:
+                    source_layout = self._source_layout(self.path)
+                if source_layout is None:
+                    raise ValueError(t("colliderEditor.unsupported", bone=bone, kind=body.shape_kind))
+                self._write_nested_shape(target, target.shape, iter(zip(original, caps)), source_layout)
+            elif len(caps) == 1 and body.shape_kind != "bhkListShape":
                 target.add_shape(self._capsule_props(bhkCapsuleShapeProps, caps[0]))
             else:
                 props = bhkListShapeProps()
@@ -1041,6 +1099,38 @@ class ColliderSet:
             nif.filepath = str(staged)
             nif.save()
             return write_new_file(path, staged.read_bytes())
+
+    @classmethod
+    def _write_nested_shape(cls, target, source, capsule_pairs, layout: NifPatch) -> None:
+        """Rebuild the original order using native buffers, keeping untouched fields."""
+        if type(source).__name__ == "bhkListShape":
+            props = copy.copy(source.properties)
+            props.childCount = 0
+            bundle = target.add_shape(props)
+            for child in source.children:
+                cls._write_nested_shape(bundle, child, capsule_pairs, layout)
+            return
+        before, after = next(capsule_pairs)
+        if (before.material == after.material and before.radius == after.radius
+                and np.array_equal(before.p1, after.p1) and np.array_equal(before.p2, after.p2)):
+            # Reuse the native block for leaves whose geometry and material did not change.
+            target.add_child(source)
+            return
+        # The wrapper omits eight reserved bytes after the capsule material and base
+        # radius. Its writer always zeroes them. Check the source at its known block
+        # offset so a replacement cannot discard data the writer does not expose.
+        offset = layout.offsets[source.id]
+        if any(layout.raw[offset + 8:offset + 16]):
+            raise ValueError(t("colliderEditor.capsuleData", bone=after.bone, index=after.index))
+        props = copy.copy(source.properties)
+        props.bhkMaterial = int(after.material)
+        if not np.array_equal(before.p1, after.p1):
+            props.point1 = tuple(float(x) / HAVOK_SCALE for x in after.p1)
+        if not np.array_equal(before.p2, after.p2):
+            props.point2 = tuple(float(x) / HAVOK_SCALE for x in after.p2)
+        if before.radius != after.radius:
+            props.bhkRadius = props.radius1 = props.radius2 = float(after.radius) / HAVOK_SCALE
+        target.add_shape(props)
 
     @staticmethod
     def _capsule_props(props_class, cap: Capsule):

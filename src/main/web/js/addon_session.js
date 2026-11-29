@@ -63,11 +63,12 @@ Object.assign(BenchMirror.prototype, {
     const names=new Set(this.morphs());
     if(!values||typeof values!=="object"||Array.isArray(values)||Object.entries(values).some(
       ([name,value])=>!names.has(name)||typeof value!=="number"||!Number.isFinite(value)))throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
-    const previous=this.sliders();
     try {
       this.set_sliders(values);
-      if(this.shape_names().some((name)=>this.deformed(name).some((value)=>!Number.isFinite(value))))throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
-    } catch(error) {this._sliders=new Map(Object.entries(previous));throw error;}
+    } catch(error) {
+      if (!(error instanceof RangeError)) throw error;
+      throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
+    }
     return this.addon_morphs();
   },
   addon_reset_morphs() {this.reset_sliders();return this.addon_morphs();},

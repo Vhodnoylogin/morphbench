@@ -463,7 +463,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             return self.sliders()
         self._require_morphs()
         names = set(self.morph_set.names())
-        amounts = {}
+        staged = self.sliders()
         for name, value in values.items():
             if name not in names:
                 raise KeyError(t("core.noSlider", name=name))
@@ -473,13 +473,23 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                 raise ValueError(t("core.invalidSliderValue", name=name)) from None
             if not math.isfinite(amount):
                 raise ValueError(t("core.invalidSliderValue", name=name))
-            amounts[name] = amount
-        for name, amount in amounts.items():
+            with np.errstate(over="ignore"):
+                if not np.isfinite(np.float32(amount)):
+                    raise ValueError(t("core.sliderFloat", name=name))
             if amount == 0:
-                self._sliders.pop(name, None)
+                staged.pop(name, None)
             else:
-                self._sliders[name] = amount
-        return dict(self._sliders)
+                staged[name] = amount
+        if staged and staged != self._sliders:
+            try:
+                with np.errstate(over="raise", invalid="raise"):
+                    if any(not np.isfinite(self._deformed(shape, staged)).all()
+                           for shape in self.model.shape_names()):
+                        raise ValueError(t("core.sliderGeometry"))
+            except FloatingPointError:
+                raise ValueError(t("core.sliderGeometry")) from None
+        self._sliders = staged
+        return self.sliders()
 
     def sliders(self) -> dict:
         return dict(self._sliders)
@@ -983,11 +993,14 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
     def deformed(self, shape_name: str) -> np.ndarray:
         """The vertices of a shape with the slider values applied."""
         self._require()
+        return self._deformed(shape_name, self._sliders)
+
+    def _deformed(self, shape_name: str, sliders: dict[str, float]) -> np.ndarray:
         verts = self.model.shape(shape_name).verts
-        if not self._sliders or self.morph_set is None:
+        if not sliders or self.morph_set is None:
             return verts
         out = verts.copy()
-        for name, amount in self._sliders.items():
+        for name, amount in sliders.items():
             m = self.morph_set.get(shape_name, name)
             if m is not None and not m.is_empty:
                 out = m.apply(out, amount)

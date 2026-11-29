@@ -19,6 +19,8 @@
   "page.errNoPreset": "no such view: %(name)s",
   "page.errNoShape": "the mesh has no shape %(name)s",
   "page.errNoSlider": "no slider %(name)s",
+  "page.errSliderFloat": "slider %(name)s requires a finite 32-bit floating-point value",
+  "page.errSliderGeometry": "these slider values exceed the finite range of the mesh coordinates",
   "page.errSliderValue": "slider %(name)s requires a finite number",
   "page.errNoTarget": "no aim target %(kind)s:%(name)s",
   "page.errNoWebGL": "no WebGL2",

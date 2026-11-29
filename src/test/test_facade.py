@@ -202,6 +202,21 @@ class TestSliders(unittest.TestCase):
         self.assertTrue(np.all(bench.strain_key("body", "Up") == 0))
         self.assertTrue(np.all(bench.morph_key("body", "Up") == 0))
 
+    def test_float32_morph_overflows_leave_sliders_and_geometry_unchanged(self):
+        self.bench.set_slider("Up", 0.5)
+        before = self.bench.deformed("body").copy()
+        for values in ({"Up": 0, "Wide": 1e308},
+                       {"Up": 0, "Tip": 2e38},
+                       {"Up": 2e38, "Tip": 1e38}):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                self.bench.set_sliders(values)
+            self.assertEqual(self.bench.sliders(), {"Up": 0.5})
+            np.testing.assert_array_equal(self.bench.deformed("body"), before)
+
+        self.assertEqual(self.bench.set_sliders({"Up": 2e38, "Tip": -1e38}),
+                         {"Up": 2e38, "Tip": -1e38})
+        self.assertTrue(np.isfinite(self.bench.deformed("body")).all())
+
     def test_requires_open(self):
         bench = MorphBench(common.config(self.tmp.name))
         self.assertFalse(bench.is_open())

@@ -5,7 +5,10 @@ The page has to be self-contained - it must open from disk without a network - s
 hold a single link to http:// or https://. If the `presenters.web` layer is not there yet,
 the set is skipped: it is written apart, and a missing module is not a failure of the core.
 """
+import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -102,6 +105,42 @@ class TestWebPage(unittest.TestCase):
         focus = self.bench.view_state()["focus"]
         self.assertEqual([round(x, 2) for x in hit[0]["centre"]], focus["centre"])
         self.assertEqual(round(hit[0]["radius"], 2), focus["radius"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node executes the actual browser facade")
+    def test_morph_overflow_keeps_sliders_and_geometry(self):
+        self.bench.set_slider("Wide", 0.25)
+        payload = WebPage(self.bench).payload()
+        web = common.ROOT / "web" / "js"
+        scripts = ("core", "shapes", "view", "placements", "body_slots", "bench", "addon_session")
+        source = """
+const assert = require('node:assert/strict');
+const raw = require('node:fs').readFileSync(0, 'utf8');
+const document = {getElementById: () => ({textContent: raw})};
+""" + "\n".join((web / (name + ".js")).read_text(encoding="utf8") for name in scripts) + """
+const browser = new BenchMirror(DATA);
+assert.equal(browser.deformed('body')[0], browser.shape('body').base[0] + 0.25);
+browser.set_slider('Up', 2e38);
+const state = () => JSON.stringify({sliders: browser.sliders(), positions:
+  browser.shape_names().map((name) => [...browser.shape(name).pos])});
+const before = state();
+assert.throws(() => browser.set_sliders({Wide: '0', Tip: 1e308}), RangeError);
+assert.equal(state(), before);
+assert.throws(() => browser.set_sliders({Wide: '0', Tip: 2e38}), {message: T.errSliderGeometry});
+assert.equal(state(), before);
+assert.throws(() => browser.set_sliders({Wide: '0', Tip: 9e37}), {message: T.errSliderGeometry});
+assert.equal(state(), before);
+assert.throws(() => browser.addon_set_morphs({Wide: 0, Tip: 9e37}), {code: 'invalidParams'});
+assert.equal(state(), before);
+assert.deepEqual(browser.set_sliders({Up: '0', Wide: '0', Tip: 9e37}), {Tip: 9e37});
+assert.ok(browser.deformed('body').every(Number.isFinite));
+assert.deepEqual(browser.reset_sliders(), {});
+for (const shape of browser.shapes.values()) assert.deepEqual(shape.pos, shape.base);
+"""
+        script = Path(self.tmp.name) / "morph-validation.cjs"
+        script.write_text(source, encoding="utf8")
+        run = subprocess.run([shutil.which("node"), str(script)], input=json.dumps(payload),
+                             capture_output=True, text=True, encoding="utf8", timeout=20)
+        self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_save(self):
         path = Path(self.tmp.name) / "out" / "page.html"

@@ -7,6 +7,8 @@
   "core.capsuleIndex": "bone %(bone)r has %(count)d capsules, and %(index)d was asked for",
   "core.emptySet": "the set is empty: name at least one slider",
   "core.invalidSliderValue": "slider %(name)r requires a finite number",
+  "core.sliderFloat": "slider %(name)r requires a finite Float32 value",
+  "core.sliderGeometry": "these slider values exceed the finite range of the mesh coordinates",
   "core.morphMovesNothing": "morph %(morph)r moves not a single vertex of the mesh",
   "core.noBoneMatches": "no bone matches %(needle)r",
   "core.noMeshOpen": "open a mesh first: open(<path to .nif>)",

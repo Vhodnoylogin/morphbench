@@ -160,14 +160,17 @@ Object.assign(BenchMirror.prototype,{
   },
   collider_add(bone,p1,p2,radius) {
     const owner=editorOwner(this),body=owner.state.bodies.find((b)=>b.bone===bone&&b.editable);
-    if(!body) editorError("bone");p1=editorVector(p1);p2=editorVector(p2);
+    if(!body) editorError("bone");
+    if(body.fixedTopology) throw new Error(T.edFixedTopology);
+    p1=editorVector(p1);p2=editorVector(p2);
     if(typeof radius!=="number"||!Number.isFinite(radius)||!Number.isFinite(Math.fround(radius))||radius<0) editorError("radius");
     const index=Math.max(-1,...owner.state.capsules.filter((c)=>c.bone===bone).map((c)=>c.index))+1;
     owner.record("collider_add",[bone,p1,p2,radius],{binding:null});
-    const cap={bone,index,p1,p2,radius,kind:body.kind,shapeKind:body.shapeKind,editable:true,changed:true};owner.state.capsules.push(cap);owner.state.selected={bone,index};owner.binding=null;owner.rebuild();return editorClone(cap);
+    const cap={bone,index,p1,p2,radius,kind:body.kind,shapeKind:body.shapeKind,editable:true,fixedTopology:false,changed:true};owner.state.capsules.push(cap);owner.state.selected={bone,index};owner.binding=null;owner.rebuild();return editorClone(cap);
   },
   collider_remove(bone,index=0) {
-    const owner=editorOwner(this);owner.capsule(bone,index);
+    const owner=editorOwner(this),cap=owner.capsule(bone,index);
+    if(cap.fixedTopology) throw new Error(T.edFixedTopology);
     const caps=owner.state.capsules.filter((c)=>c.bone===bone);if(caps.length<=1) editorError("last capsule");
     owner.record("collider_remove",[bone,index],{binding:null});owner.state.capsules=owner.state.capsules.filter((c)=>!(c.bone===bone&&c.index===index));
     owner.state.capsules.filter((c)=>c.bone===bone).forEach((c,i)=>c.index=i);owner.state.selected={bone,index:0};owner.binding=null;owner.rebuild();return this.collider_edit_state();

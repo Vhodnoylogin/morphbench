@@ -22,8 +22,10 @@
 - Export a physics evidence report with source hashes, mesh weights, applied morphs, rest frames and an optional reference to a game trace.
 - Use the same TRI selection for direct opens and the catalogue. Match face morphs to compatible
   mesh shapes, and refuse truncated TRI files.
-- Reject invalid morph values without partly applying a batch of sliders.
-- Keep nested capsule indices distinct and preserve Havok list and child materials on export.
+- Reject slider batches that would overflow Float32 vertex coordinates. Restore the previous
+  browser value when an edit is rejected.
+- Keep capsule indices distinct. Export numeric edits on supported nested Havok lists with
+  their hierarchy and materials intact. Prevent operations that would replace that hierarchy.
 - Keep surrounding FSMP XML whitespace during edits and reject new FSMP/CBPC values outside the provider float range.
 - Retain the active plugin across overlapping rescans, and keep the mesh filter in sync with its checkbox.
 - Close abandoned HTTP responses without attempting another reply on the disconnected socket.

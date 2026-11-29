@@ -299,8 +299,10 @@ class EditorPanel {
     this.capsuleSelect.value=index<0?"":String(index);
     const cap=index>=0?state.capsules[index]:null;
     for(const [key,fields] of Object.entries(this.capsuleFields))fields.forEach((field,i)=>{field.disabled=!cap||!cap.editable;if(field!==document.activeElement)field.value=cap?String(key==="radius"?cap.radius:cap[key][i]):"";});
-    this.apply.disabled=this.duplicate.disabled=this.remove.disabled=!cap||!cap.editable;
-    this.colliderNote.textContent=state.capsules.length?"":T.edNoCapsules;
+    this.apply.disabled=!cap||!cap.editable;
+    this.duplicate.disabled=this.remove.disabled=this.apply.disabled||cap.fixedTopology;
+    this.colliderNote.textContent=cap?.editable&&cap.fixedTopology?T.edFixedTopology:
+      state.capsules.length?"":T.edNoCapsules;
     this.refreshPPB();
     this.refreshPhysics();
   }

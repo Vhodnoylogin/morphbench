@@ -14,6 +14,8 @@
   "core.noSkeletonOpen": "сначала откройте скелет: open_skeleton(<путь к skeleton.nif>)",
   "core.noSlider": "нет ползунка %(name)r",
   "core.invalidSliderValue": "ползунку %(name)r требуется конечное число",
+  "core.sliderFloat": "ползунку %(name)r требуется конечное число в формате Float32",
+  "core.sliderGeometry": "эти значения ползунков выводят координаты меша за пределы конечного диапазона",
   "core.nothingToDraw": "нечего рисовать: все части меша скрыты",
   "core.outsideData": "под MO2 обзор ограничен папкой Data игры: %(data)s",
   "core.pairOrder": "порядок пар: max или gain, а не %(value)r"

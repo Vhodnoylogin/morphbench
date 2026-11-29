@@ -19,6 +19,8 @@
   "page.errNoPreset": "нет ракурса %(name)s",
   "page.errNoShape": "в меше нет части %(name)s",
   "page.errNoSlider": "нет ползунка %(name)s",
+  "page.errSliderFloat": "ползунку %(name)s требуется конечное число в диапазоне Float32",
+  "page.errSliderGeometry": "эти значения ползунков выходят за допустимый диапазон координат меша",
   "page.errSliderValue": "ползунку %(name)s требуется конечное число",
   "page.errNoTarget": "нет цели наведения %(kind)s:%(name)s",
   "page.errNoWebGL": "нет WebGL2",

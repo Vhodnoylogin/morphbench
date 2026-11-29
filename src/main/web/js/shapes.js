@@ -26,10 +26,14 @@ class Deltas {
     this.count = raw.count;
   }
   applyTo(pos, amount) {
-    const k = amount * this.scale, idx = this.indices, q = this.q;
+    const k = Math.fround(amount), idx = this.indices, q = this.q;
     for (let i = 0, n = idx.length; i < n; i++) {
       const v = idx[i] * 3, j = i * 3;
-      pos[v] += k * q[j]; pos[v + 1] += k * q[j + 1]; pos[v + 2] += k * q[j + 2];
+      // Match the core's Float32 deltas, then round the sum when writing to pos.
+      for (let axis = 0; axis < 3; axis++) {
+        const delta = Math.fround(this.scale * q[j + axis]);
+        pos[v + axis] += Math.fround(k * delta);
+      }
     }
   }
   lengthsInto(out) {

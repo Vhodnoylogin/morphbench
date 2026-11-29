@@ -98,17 +98,12 @@ class AddonSessionMixin:
         names = self.addon_morphs()["names"]
         if (not isinstance(values, dict) or any(
                 name not in names or isinstance(value, bool) or not isinstance(value, (int, float))
-                or not math.isfinite(value) for name, value in values.items())):
+                for name, value in values.items())):
             raise ValueError(t("err.addonParams"))
-        previous = self.sliders()
         try:
             self.set_sliders(values)
-            with np.errstate(over="ignore", invalid="ignore"):
-                if any(not np.isfinite(self.deformed(name)).all() for name in self.model.shape_names()):
-                    raise ValueError(t("err.addonParams"))
-        except Exception:
-            self._sliders = previous
-            raise
+        except ValueError:
+            raise ValueError(t("err.addonParams")) from None
         return self.addon_morphs()
 
     def addon_reset_morphs(self) -> dict:

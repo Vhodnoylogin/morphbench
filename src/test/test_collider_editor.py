@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import struct
 import tempfile
 import unittest
 import warnings
@@ -12,7 +13,8 @@ import numpy as np
 
 import common
 from morphbench import MorphBench
-from morphbench.colliders import Capsule, CollisionBody, ColliderSet
+from morphbench.colliders import HAVOK_SCALE, Capsule, CollisionBody, ColliderSet
+from morphbench.nifpatch import NifPatch
 from morphbench.ragdoll import RagdollMap
 from test_colliders import body, cap, rig, shift
 
@@ -277,33 +279,147 @@ class TestColliderEditorSave(unittest.TestCase):
         self.assertEqual(materials(output), (1591009235, [child_materials[1]] * 2))
         self.assertEqual(source.read_bytes(), original)
 
-    def test_nested_list_children_have_distinct_edit_indices(self):
+    def _nested_source(self):
         from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps
         nif = self.pynifly.NifFile(str(self.path))
-        bundle = nif.nodes["A"].collision_object.body.add_shape(bhkListShapeProps())
 
-        def add_capsule(parent, height):
+        def add_bundle(parent, material, capacity):
+            props = bhkListShapeProps()
+            props.bhkMaterial = material
+            props.childFilter_flags = capacity
+            return parent.add_shape(props)
+
+        def add_capsule(parent, height, material):
             props = bhkCapsuleShapeProps()
+            props.bhkMaterial = material
             props.point1, props.point2 = (0, 0, height), (0, 0, height + 0.1)
-            props.bhkRadius = props.radius1 = props.radius2 = 0.02
-            parent.add_shape(props)
+            props.bhkRadius, props.radius1, props.radius2 = 0.01, 0.02, 0.03
+            return parent.add_shape(props)
 
-        add_capsule(bundle, 1)
-        nested = bundle.add_shape(bhkListShapeProps())
-        add_capsule(nested, 2)
-        add_capsule(nested, 3)
-        add_capsule(bundle, 4)
+        bundle = add_bundle(nif.nodes["A"].collision_object.body, 1591009235, 0x80000004)
+        head = add_capsule(bundle, 1, 591247106)
+        nested = add_bundle(bundle, 398949039, 0x80000002)
+        shared = add_capsule(nested, 2, 591247106)
+        add_capsule(nested, 3, 3741512247)
+        add_capsule(bundle, 4, 591247106)
+        bundle.add_child(shared)
+        bundle.add_child(head)
         source = Path(self.tmp.name) / "nested-list.nif"
         nif.filepath = str(source)
         nif.save()
+        return source
+
+    def _native_shape(self, source):
+        # Keep the native file alive as long as its shape is read by the caller.
+        return self.pynifly.NifFile(str(source)).nodes["A"].collision_object.body.shape
+
+    def test_nested_list_edit_preserves_groups_materials_and_shared_leaves(self):
+        source = self._nested_source()
+        source_bytes = source.read_bytes()
         self.bench.open_skeleton(source)
 
-        before = [row for row in self.bench.collider_edit_state()["capsules"] if row["bone"] == "A"]
-        self.assertEqual([row["index"] for row in before], list(range(4)))
-        self.bench.collider_set("A", before[1]["index"], {"radius": 5})
-        after = [row for row in self.bench.collider_edit_state()["capsules"] if row["bone"] == "A"]
-        self.assertEqual([row["radius"] for row in after],
-                         [before[0]["radius"], 5, before[2]["radius"], before[3]["radius"]])
+        state = self.bench.collider_edit_state()
+        rows = [row for row in state["capsules"] if row["bone"] == "A"]
+        self.assertEqual([row["index"] for row in rows], list(range(6)))
+        self.assertTrue(all(row["editable"] and row["fixedTopology"] for row in rows))
+        operations = [lambda: self.bench.collider_add("A", [0, 0, 0], [0, 0, 1], 1),
+                      lambda: self.bench.collider_remove("A", 1),
+                      lambda: self.bench.rig.apply_fit("A", cap("A"))]
+        for action in operations:
+            with self.assertRaisesRegex(ValueError, "preserve the nested list"):
+                action()
+            self.assertEqual(self.bench.collider_edit_state(), state)
+
+        self.bench.collider_set("A", 1, {"radius": 5})
+        self.bench.collider_set("A", 2, {"p1": [4, 5, 6]})
+        geometry = self.bench.rig.local_capsules(["A"])[0]
+        self.assertEqual(geometry["shapeChildren"], ["bhkCapsuleShape", "bhkListShape",
+                                                     "bhkCapsuleShape", "bhkCapsuleShape",
+                                                     "bhkCapsuleShape"])
+        output = self.bench.collider_save(Path(self.tmp.name) / "nested-edited.nif")
+        before, after = map(self._native_shape, (source, output))
+        self.assertEqual(bytes(before.properties), bytes(after.properties))
+        self.assertEqual(bytes(before.children[1].properties), bytes(after.children[1].properties))
+        self.assertEqual(before.children[1].properties.bhkMaterial, 398949039)
+        self.assertEqual(before.children[1].children[0].id, before.children[3].id)
+        self.assertNotEqual(after.children[1].children[0].id, after.children[3].id)
+        self.assertEqual(before.children[0].id, before.children[4].id)
+        self.assertEqual(after.children[0].id, after.children[4].id)
+        for index in (0, 2, 3, 4):
+            self.assertEqual(bytes(before.children[index].properties),
+                             bytes(after.children[index].properties))
+        changed_before, changed_after = before.children[1].children, after.children[1].children
+        self.assertEqual(changed_before[0].properties.bhkMaterial,
+                         changed_after[0].properties.bhkMaterial)
+        self.assertEqual(changed_before[0].properties.point1[:],
+                         changed_after[0].properties.point1[:])
+        self.assertAlmostEqual(changed_after[0].properties.radius1 * HAVOK_SCALE, 5, places=5)
+        for key in ("bhkMaterial", "bhkRadius", "radius1", "radius2"):
+            self.assertEqual(getattr(changed_before[1].properties, key),
+                             getattr(changed_after[1].properties, key))
+        np.testing.assert_allclose(np.asarray(changed_after[1].properties.point1) * HAVOK_SCALE,
+                                   [4, 5, 6], atol=1e-6)
+        self.assertEqual(source.read_bytes(), source_bytes)
+
+    def test_nested_capsule_opaque_data_survives_other_edits_and_blocks_its_own_edit(self):
+        source = self._nested_source()
+        before = self._native_shape(source)
+        layout = NifPatch(source)
+        offset = layout.offsets[before.children[0].id]
+        guard = b"reserved"
+        layout.raw[offset + 8:offset + 16] = guard
+        source.write_bytes(layout.raw)
+        self.bench.open_skeleton(source)
+        self.bench.collider_set("A", 1, {"radius": 5})
+        output = self.bench.collider_save(Path(self.tmp.name) / "siblings.nif")
+        after_layout = NifPatch(output)
+        after = self._native_shape(output)
+        after_offset = after_layout.offsets[after.children[0].id]
+        self.assertEqual(after_layout.raw[after_offset + 8:after_offset + 16], guard)
+
+        self.bench.collider_set("A", 0, {"radius": 5})
+        refused = Path(self.tmp.name) / "refused.nif"
+        with self.assertRaisesRegex(ValueError, "capsule 0 on A carries data"):
+            self.bench.collider_save(refused)
+        self.assertFalse(refused.exists())
+
+    def test_nested_list_with_native_filter_is_read_only(self):
+        source = self._nested_source()
+        shape = self._native_shape(source).children[1]
+        layout = NifPatch(source)
+        size = layout.sizes[shape.id]
+        filter_count = layout.offsets[shape.id] + size - 4
+        self.assertEqual(struct.unpack_from("<I", layout.raw, filter_count), (0,))
+        size_table = struct.pack(f"<{len(layout.sizes)}I", *layout.sizes)
+        self.assertEqual(layout.raw.count(size_table), 1)
+        struct.pack_into("<I", layout.raw, layout.raw.index(size_table) + 4 * shape.id, size + 4)
+        native_filter = struct.pack("<I2BH", 1, 4, 2, 1)
+        layout.raw[filter_count:filter_count + 4] = native_filter
+        source.write_bytes(layout.raw)
+
+        self.bench.open_skeleton(source)
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            self.bench.collider_set("A", 1, {"radius": 5})
+        self.bench.collider_set("B", 0, {"radius": 5})
+        output = self.bench.collider_save(Path(self.tmp.name) / "unrelated-edit.nif")
+        reopened = self._native_shape(output).children[1]
+        out_layout = NifPatch(output)
+        filter_count = out_layout.offsets[reopened.id] + size - 4
+        self.assertEqual(out_layout.raw[filter_count:filter_count + 8], native_filter)
+
+    def test_refused_nested_refit_keeps_already_fitted_bodies_unmodified(self):
+        self.bench.open_skeleton(self._nested_source())
+        self.bench.attach(common.model(common.grid("mesh", 2, 2)), rig=self.bench.rig)
+        original = self.bench.collider_edit_state()
+        vertices = common.grid("mesh", 2, 2).verts
+        with (patch.object(self.bench, "collider_bones", return_value=["B", "A"]),
+              patch.object(self.bench, "covered_skin_points", return_value=vertices),
+              patch.object(ColliderSet, "fit", side_effect=lambda bone, *_: cap(bone, radius=5))):
+            preview = self.bench.collider_fit(apply=False)
+            self.assertEqual([row["fitted"] for row in preview], [True, True])
+            with self.assertRaisesRegex(ValueError, "preserve the nested list"):
+                self.bench.collider_fit()
+        self.assertEqual(self.bench.collider_edit_state(), original)
 
     def test_unsupported_list_is_detected_and_kept_read_only(self):
         from pyn.nifdefs import bhkBoxShapeProps, bhkCapsuleShapeProps, bhkListShapeProps

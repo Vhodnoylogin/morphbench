@@ -34,7 +34,8 @@ class BenchMirror {
     this._bumperMesh = raw && raw.bumper ? new ColliderMesh("colliders:bumper", raw.bumper) : null;
     this.view = new ViewMirror(data.settings, data.presets, data.view);
     this._fileVisibility = data.fileVisibility || {source:this.summary?this.summary.nif:null,scope:"nif-file",runtimeEvaluated:false,complete:false,shapes:[]};
-    this._sliders = new Map(Object.entries(data.sliders));
+    this._sliders = new Map();
+    this.set_sliders(data.sliders);
     this.placements = new PlacementMirror(data.settings, data.slots);
     this._workspaceModes = (data.workspaceModes || ["morphs", "colliders"]).slice();
   }
@@ -128,30 +129,40 @@ class BenchMirror {
   // sliders
   set_slider(name, value) { return this.set_sliders({ [name]: value }); }
   set_sliders(values) {
-    const amounts = Object.entries(values).map(([name, value]) => {
+    const entries = Object.entries(values);
+    if (!entries.length) return this.sliders();
+    const candidate = new Map(this._sliders);
+    for (const [name, value] of entries) {
       if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
       const amount = Number(value);
-      if (!Number.isFinite(amount)) throw new Error(say(T.errSliderValue, { name }));
-      return [name, amount];
-    });
-    for (const [name, amount] of amounts) {
-      if (amount === 0) this._sliders.delete(name); else this._sliders.set(name, amount);
+      if (!Number.isFinite(amount)) throw new RangeError(say(T.errSliderValue, { name }));
+      if (!Number.isFinite(Math.fround(amount))) throw new RangeError(say(T.errSliderFloat, { name }));
+      if (amount === 0) candidate.delete(name); else candidate.set(name, amount);
     }
+    if (!candidate.size) return this.reset_sliders();
+    const positions = new Map();
+    for (const [name, shape] of this.shapes) {
+      const next = new Float32Array(shape.base);
+      for (const [morph, amount] of candidate) {
+        const delta = this.deltas[morph]?.[name];
+        if (delta) delta.applyTo(next, amount);
+      }
+      if (next.some((value) => !Number.isFinite(value))) throw new RangeError(T.errSliderGeometry);
+      positions.set(shape, next);
+    }
+    // Draw and export the same positions that passed validation, including hidden shapes.
+    for (const [shape, next] of positions) shape.pos.set(next);
+    this._sliders = candidate;
     return this.sliders();
   }
   sliders() { return Object.fromEntries(this._sliders); }
-  reset_sliders() { this._sliders.clear(); return {}; }
-
-  // geometry: base + the sum of amount × scale × int16 - the same sum Morph.apply does in the core
-  deformed(name) {
-    const s = this.shape(name);
-    s.pos.set(s.base);
-    for (const [morph, amount] of this._sliders) {
-      const d = this.deltas[morph] && this.deltas[morph][name];
-      if (d) d.applyTo(s.pos, amount);
-    }
-    return s.pos;
+  reset_sliders() {
+    this._sliders.clear();
+    for (const shape of this.shapes.values()) shape.pos.set(shape.base);
+    return {};
   }
+
+  deformed(name) { return this.shape(name).pos; }
   // vertex normals of a shape with the sliders applied - what smooth shading needs
   vertex_normals(name) {
     const s = this.shape(name);

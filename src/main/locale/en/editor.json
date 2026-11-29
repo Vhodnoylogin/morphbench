@@ -65,6 +65,7 @@
   "page.edDrag": "Shift + left-drag a capsule to select and move it in the camera plane. Alt + click selects. Drag the selected capsule's centre handle to move it without Shift.",
   "page.edMove": "Drag to move this capsule in the camera plane",
   "page.edReadonly": "This shape is read-only.",
+  "page.edFixedTopology": "Edit existing capsules individually to preserve the nested list.",
   "page.edPhysics": "Physics configuration",
   "page.edImport": "Import XML / TXT",
   "page.edLoad": "Open configuration",

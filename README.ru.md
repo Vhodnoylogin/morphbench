@@ -35,9 +35,10 @@ python release.py --list
 
 Готовые выпуски находятся среди [файлов GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases)
 и [файлов Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/194795).
-На GitHub есть отдельные релизы [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
-и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-Для первой установки скачайте оба пакета; если Launcher v3 уже установлен, достаточно
+На GitHub доступны [опубликованные сборки Application](https://github.com/Vhodnoylogin/morphbench/releases)
+и отдельный [релиз Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+Для локальной сборки используйте предоставленный вместе с ней ZIP Application.
+Для первой установки скачайте оба пакета. Если Launcher v3 уже установлен, достаточно
 обновить Application. На Nexus обе части тоже остаются отдельными загрузками.
 Необязательный `morphbench-nifly-corresponding-source.zip` содержит соответствующие
 DLL исходники C/C++ сторонней зависимости Nifly/PyNifly. Для установки он не нужен.

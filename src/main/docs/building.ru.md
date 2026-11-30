@@ -43,8 +43,8 @@ python release.py --package application --runtime <распакованный-la
 
 На GitHub публикуйте проверенные структурированные компоненты отдельными релизами:
 
-- [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
-  содержит `morphbench-application-0.9.0.zip` из точного коммита исходников Application.
+- Application 0.9.0 будет содержать `morphbench-application-0.9.0.zip` из точного
+  коммита исходников Application под тегом `v0.9.0` после приёмки и публикации.
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   содержит неизменённый нативный пакет как `morphbench-launcher-v3-win64.zip`; тег указывает точный коммит
   нативных исходников `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.

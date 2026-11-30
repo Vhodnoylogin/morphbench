@@ -56,9 +56,11 @@ edited or fitted collision capsules, and edited physics configurations into new 
 
 ## What it needs
 
-**From a release — no separate Python or Blender installation.** On GitHub, download
-**morphbench-application-0.9.0.zip** from [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
-and **morphbench-launcher-v3-win64.zip** from [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+**The packages include the required runtime.** For this guide, use
+**morphbench-application-0.9.0.zip**, either supplied with your local build or listed on
+[GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases) after publication.
+For a first installation, also download **morphbench-launcher-v3-win64.zip**
+from [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 These are separate releases with independent versions. On Nexus, download the two Main files.
 If Launcher v3 is already installed, this update only needs Application.
 Application contains the workbench's Python, browser assets, translations and documentation;

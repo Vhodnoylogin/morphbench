@@ -35,9 +35,10 @@ The source layout does not change installed packages: they retain
 
 Released downloads are [GitHub release assets](https://github.com/Vhodnoylogin/morphbench/releases)
 and [Nexus files](https://www.nexusmods.com/skyrimspecialedition/mods/194795).
-GitHub has separate releases for [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
-and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-Download both for a first installation; existing Launcher v3 users only need the Application
+GitHub lists [published Application builds](https://github.com/Vhodnoylogin/morphbench/releases)
+and the separate [Launcher v3 release](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+For a local development build, use the Application ZIP provided with that build.
+Download both packages for a first installation. Existing Launcher v3 users only need the Application
 update. Nexus also keeps the two components as separate downloads.
 The optional `morphbench-nifly-corresponding-source.zip` is the matching C/C++ source
 of the bundled Nifly/PyNifly dependency, not an installation package. Those third-party

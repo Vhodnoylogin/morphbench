@@ -56,9 +56,11 @@ morphbench измеряет выбранные файлы меша, морфов
 
 ## Что нужно
 
-**Из выпуска — отдельная установка Python или Blender не нужна.** На GitHub скачайте
-**morphbench-application-0.9.0.zip** из релиза [Application 0.9.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.9.0)
-и **morphbench-launcher-v3-win64.zip** из релиза [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+**В пакетах уже есть всё необходимое для запуска.** Для этой инструкции используйте
+**morphbench-application-0.9.0.zip** из локальной сборки или из списка
+[GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases) после публикации.
+Для первой установки также скачайте **morphbench-launcher-v3-win64.zip**
+из релиза [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 Это отдельные релизы с независимыми версиями. На Nexus скачайте два Main-файла.
 Если Launcher v3 уже установлен, для этого обновления достаточно Application.
 Application содержит Python-код верстака, браузер, переводы и документацию;

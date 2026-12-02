@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.9.0] — 2026-11-12
+## [0.9.0]
 
 - Follow a mesh's declared BODYTRI when opening it and in the default catalogue.
   Keep exact morph data in the browser and save presets with the loaded NIF/TRI

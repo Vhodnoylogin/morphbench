@@ -48,7 +48,7 @@ catalogue, enable **and without morphs** to find it. An explicit `--tri` selects
 The session's **Same frame** command uses the full morph coefficients. **Download preset**
 saves the complete coefficient vector and the SHA-256 of the loaded NIF and TRI.
 **Open preset** replaces the vector on the same pair of files, including a neutral preset.
-`mb.py workspace --nif BODY --recipe PRESET` replays the same preset from the CLI.
+`python mb.py workspace BODY.nif --recipe PRESET.json` replays the same preset from the CLI.
 To compare the result in-game, apply those coefficients through the active morph provider
 and verify the effective values and asset paths there.
 

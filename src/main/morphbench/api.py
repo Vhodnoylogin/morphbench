@@ -64,6 +64,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         self.cfg = config or Config()
         self.model: BodyModel | None = None
         self.rig: ColliderSet | None = None
+        self._explicit_skeleton = False
         self.morph_set: MorphSet | None = None
         self.analyzer: Analyzer | None = None
         self.view = ViewState(self.cfg)
@@ -221,6 +222,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         if tri is None and not standalone:
             tri = find_tri(path)
         morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
+        explicit_skeleton = bool(skeleton)
         if skeleton is None:
             # A node/collision-only NIF is itself the selected skeleton. Guessing its
             # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
@@ -232,6 +234,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         edit = self.edit_session()
         candidate = edit.candidate
         candidate.model, candidate.rig, candidate.morph_set = model, rig, morph_set
+        candidate._explicit_skeleton = explicit_skeleton
         candidate.analyzer = candidate._analyzer() if morph_set else None
         candidate._sliders = {}
         candidate.view.focus_all()
@@ -266,6 +269,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         edit = self.edit_session()
         candidate = edit.candidate
         candidate.model, candidate.rig, candidate.morph_set = model, rig, morph_set
+        candidate._explicit_skeleton = False
         candidate.analyzer = candidate._analyzer() if morph_set is not None else None
         candidate._sliders = {}
         candidate.view.focus_all()
@@ -626,12 +630,14 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             else:
                 far, state, over = reach.reach_exact(sh.bound.centre, cap)
                 single, single_far = reach.farthest(sh.bound, single=True)
-                excess = far / sh.bound.radius - 1.0 if sh.bound.radius > 1e-6 else float("inf")
+                radius = sh.bound.radius
+                excess = far / radius - 1.0 if radius > 0.0 else None
+                ok = excess <= tol if excess is not None else far <= radius
                 row.update({"file": sh.bound.as_dict(), "reach": round(far, 3),
-                            "excess": round(excess, 4), "state": state,
+                            "excess": None if excess is None else round(excess, 4), "state": state,
                             "single": single if reach.deltas else None,
                             "singleReach": round(single_far, 3) if reach.deltas else None,
-                            "overCap": over, "ok": excess <= tol})
+                            "overCap": over, "ok": ok})
             rows.append(row)
         return rows, spheres
 
@@ -642,7 +648,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         `reach` is how far from the centre of the FILE's sphere the shape goes under the worst
         set of sliders (an exact walk of the corners of the cube of values,
         `Reach.reach_exact`); `excess` is how much further that is than the radius, as a
-        fraction; `state` is the set to blame; `single` is the one slider that carries it
+        fraction (or None for a nonpositive radius); `state` is the set to blame;
+        `single` is the one slider that carries it
         furthest on its own. `needed` is the smallest sphere covering everything, with
         `boundsMargin` to spare. `ok` says the walk stayed within `boundsTolerance`. `overCap`
         counts the vertices moved by more than `boundsCornerCap` sliders: their reach is
@@ -694,7 +701,13 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                                                         int(self.cfg["boundsCornerCap"]))
                 factor = float(self.cfg["boundsMargin"] if margin is None else margin)
                 need = Sphere(sh.bound.centre, max(sh.bound.radius, far * max(1.0, factor)))
-            patch.write_bounds(sh.block, need.centre, need.radius)
+            if (not np.isfinite(need.centre).all() or not math.isfinite(need.radius)
+                    or need.radius > float(np.finfo(np.float32).max)):
+                raise ValueError(t("core.boundsFloat", shape=sh.name))
+            radius = np.float32(need.radius)
+            if float(radius) < need.radius:
+                radius = np.nextafter(radius, np.float32(np.inf))
+            patch.write_bounds(sh.block, need.centre, radius)
             written.append(row["shape"])
         out = patch.save(path)
         return {"saved": str(out), "shapes": written, "kept": kept, "rows": rows}
@@ -712,8 +725,13 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         candidate = ColliderSet.from_nif(path, self.cfg)
         summary = candidate.summary()
         self.rig = candidate
+        self._explicit_skeleton = True
         self._ppb_binding = None
         return summary
+
+    def explicit_skeleton(self) -> str | None:
+        """The skeleton path requested by the caller, excluding automatic model matches."""
+        return str(self.rig.path) if self._explicit_skeleton and self.rig is not None else None
 
     def open_ragdoll(self, path) -> dict:
         """Take the ragdoll of the open skeleton from a skeleton.hkx named outright.

@@ -99,7 +99,7 @@ class TestPhysicsEvidence(unittest.TestCase):
                              [{"name": "Belly", "nodeName": "Belly", "block": 9, "wrapperLabels": ["Bell"],
                                "nameDiscrepancy": True, "weights": [(0, 0.25)]}])
 
-    def test_workspace_cli_exports_once_and_preserves_cbpc_preview_hold(self):
+    def test_workspace_cli_exports_once_and_reports_unresolved_cbpc_preview(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             config, report = root / "source.txt", root / "evidence.json"
@@ -117,11 +117,12 @@ class TestPhysicsEvidence(unittest.TestCase):
             self.assertEqual(result["physics"]["document"]["export"]["sha256"], sha256(config.read_bytes()).hexdigest())
             self.assertIsNone(result["runtimeObservation"])
             self.assertEqual(result["runtimeChecks"]["handContact"], "unverified")
-            self.assertEqual(result["offlineChecks"]["cbpcSpatialFit"], "withheld_unqualified_provider")
+            self.assertEqual(result["offlineChecks"]["cbpcSpatialFit"], "no_resolved_geometry")
             contacts = [row for row in result["physics"]["records"] if row["type"] == "contact"]
             self.assertEqual(len(contacts), 2)
             for row in contacts:
-                self.assertEqual(row["status"], "withheld_unqualified_provider")
+                self.assertEqual(row["status"], "withheld_configured_context")
+                self.assertIsNotNone(row["local_endpoints"])
                 self.assertIsNone(row["world_endpoints"])
             replacement = subprocess.run(command, capture_output=True)
             self.assertNotEqual(replacement.returncode, 0)
@@ -327,6 +328,20 @@ class TestLosslessDocuments(unittest.TestCase):
         self.assertEqual(len([row for row in document["warnings"] if row["code"] == "nonfinite"]), 2)
         self.assertEqual(PhysicsWorkspace(document).export_text(), source)
 
+    def test_numeric_edits_require_separators_between_source_tokens(self):
+        cases = (("fsmp", "<system><opaque>1-2</opaque><custom>1, -2</custom></system>", "1, -2", "1, 3"),
+                 ("cbpc", "Tail.opaque 1-2\r\nTail.offset 1 | -2\r\n[Tail]\r\n1-2\r\n", "1 | -2", "1 | 3"))
+        for kind, source, original, edited in cases:
+            with self.subTest(kind=kind):
+                document = parse_document(kind, source)
+                self.assertEqual([field["value"] for field in document["fields"]], [1, -2])
+                owner = PhysicsWorkspace(document)
+                self.assertEqual(owner.export_text(), source)
+                owner.set(document["fields"][1]["id"], 3)
+                output = owner.export_text()
+                self.assertEqual(output, source.replace(original, edited))
+                self.assertEqual([field["value"] for field in parse_document(kind, output)["fields"]], [1, 3])
+
 
 class TestConfiguredGeometry(unittest.TestCase):
     def test_declared_linear_equilibrium_does_not_infer_missing_values_or_world_geometry(self):
@@ -503,6 +518,52 @@ class TestConfiguredGeometry(unittest.TestCase):
 
 
 class TestBrowserMirror(unittest.TestCase):
+    def test_float32_overflow_source_withholds_fsmp_geometry_until_repaired(self):
+        source = XML.replace('linearUpperLimit x="2"', 'linearUpperLimit x="1e40"')
+        source = source.replace('origin x="1"', 'origin x="-1e40"')
+        document = parse_document("fsmp", source)
+        fields = [find(document, label)["id"] for label in ("origin.x", "linearUpperLimit.x")]
+        frames = {"Anchor": FRAME}
+        owner = PhysicsWorkspace(document)
+
+        def snapshot():
+            result = owner.envelopes(frames)
+            row = result["records"][0]
+            return [row.get("world_origin"), row["linear"], sorted({line["kind"] for line in result["lines"]})]
+
+        self.assertEqual(owner.export_text(), source)
+        initial = snapshot()
+        self.assertEqual(initial, [None, None, []])
+        owner.set(fields[0], 1)
+        origin_repaired = snapshot()
+        self.assertEqual(origin_repaired, [[6, 22, 36], None, ["angular_glyph"]])
+        owner.set(fields[1], 2)
+        all_repaired = snapshot()
+        self.assertEqual(all_repaired[1][0]["upper"], 2)
+        self.assertEqual(all_repaired[2], ["angular_glyph", "linear_axis"])
+        self.assertEqual(owner.export_text(), XML)
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node is unavailable for browser parity")
+        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        code = script + """
+const {document,frames,fields}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const owner=new PhysicsWorkspaceMirror(document);
+const snap=()=>{
+  const {records:[row],lines}=owner.envelopes(frames);
+  return [row.world_origin??null,row.linear,[...new Set(lines.map(line=>line.kind))].sort()];
+};
+const initial=snap();
+owner.set(fields[0],1);const originRepaired=snap();
+owner.set(fields[1],2);
+process.stdout.write(JSON.stringify([initial,originRepaired,snap(),owner.export_text()]));
+"""
+        completed = subprocess.run([node, "-e", code], input=json.dumps({"document": document, "frames": frames, "fields": fields}),
+                                   text=True, encoding="utf-8", capture_output=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout), [initial, origin_repaired, all_repaired, XML])
+
     def test_provider_float_edits_and_legacy_source_restoration_match_python(self):
         limit = float.fromhex("0x1.fffffep+127")
         overflow = math.nextafter(limit, math.inf)

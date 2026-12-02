@@ -140,6 +140,44 @@ class TestPluginDiscovery(RegistryCase):
         self.assert_error("unsupportedFile", self.registry.load, source)
         self.assert_unpublished()
 
+    def test_folder_discovery_and_equivalent_compressed_zip_share_archive_limits(self):
+        drop = folder(self.folder / "directory")
+        payload = b"<p>" + b"description " * 160 + b"</p>"
+        (drop / "index.html").write_bytes(payload)
+        alternate = folder(self.root / "outside", id="alternate")
+        (alternate / "index.html").write_bytes(payload)
+        archive_path = self.folder / "alternate.zip"
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for entry in alternate.iterdir():
+                archive.write(entry, entry.name)
+        archive_limit = 1024
+        self.assertLess(archive_path.stat().st_size, archive_limit)
+        self.assertGreater(len(payload), archive_limit)
+
+        registry = AddonRegistry(self.folder, {"maxArchiveBytes": archive_limit})
+
+        self.assertEqual(registry.discover(), [])
+        self.assertEqual([(row["id"], row["enabled"]) for row in registry.list()],
+                         [("alternate", True), ("sample-tool", True)])
+        for identifier in ("alternate", "sample-tool"):
+            self.assertEqual(registry.asset(identifier, "index.html")[0], payload)
+
+    def test_folder_import_can_store_members_above_the_compression_ratio_limit(self):
+        drop = folder(self.folder / "generated-tool")
+        payload = b"// generated plugin content\n" * 16000
+        (drop / "generated.js").write_bytes(payload)
+        extra = (("generated.js", payload),)
+        zip_manifest = manifest(id="zip-tool")
+        self.assert_error("limitExceeded", self.registry.install_bytes,
+                          package(zip_manifest, extra=extra))
+        stored = package(zip_manifest, extra=extra, compression=zipfile.ZIP_STORED)
+        self.registry.install_bytes(stored)
+        self.registry.set_enabled("zip-tool", True)
+
+        self.assertEqual(self.registry.discover(), [])
+        for identifier in ("sample-tool", "zip-tool"):
+            self.assertEqual(self.registry.asset(identifier, "generated.js")[0], payload)
+
 
 class TestPluginDiscoveryHTTP(unittest.TestCase):
     def setUp(self):

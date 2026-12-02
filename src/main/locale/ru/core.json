@@ -4,6 +4,7 @@
   "core.badEngine": "цепочка %(chain)r: движок %(engine)r, а ожидался smp или cbpc",
   "core.boundsMismatch": "блок %(block)d части %(shape)r: шар в файле (%(centre)s, %(radius).3f) не совпал с тем, что прочитал PyNifly - раскладка неизвестна, не пишу",
   "core.boundsNeedMorphs": "морфы не открыты: без них нужный шар - шар покоя, писать нечего",
+  "core.boundsFloat": "параметры ограничивающей сферы части %(shape)r невозможно записать в NIF как конечные числа Float32",
   "core.capsuleIndex": "у кости %(bone)r капсул %(count)d, а спрошена %(index)d",
   "core.emptySet": "набор пуст: задайте хотя бы один ползунок",
   "core.morphMovesNothing": "морф %(morph)r не двигает ни одной вершины меша",

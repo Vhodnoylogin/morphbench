@@ -10,6 +10,7 @@
   "distribution.unsafePath": "Unsafe path, link or reparse point; no update is allowed.",
   "distribution.applicationFile": "The Application package contains a forbidden file or native/archive content.",
   "distribution.manifest": "Invalid or incomplete package manifest.",
+  "distribution.sourceMismatch": "Application inputs differ from the named Git commit. Build from a checkout of the exact source.",
   "distribution.changedFile": "An inventoried file is missing or has changed. Restore it before updating.",
   "distribution.runtimeMissing": "Install the required Morphbench Runtime in this folder first.",
   "distribution.runtimeMismatch": "This Application requires a different Runtime. No files were replaced.",

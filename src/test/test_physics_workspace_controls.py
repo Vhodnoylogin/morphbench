@@ -71,10 +71,10 @@ console.log(JSON.stringify({notes,exported:bench.physics_export(),rejected,
             self.assertEqual(before, bench.physics_state())
             self.assertEqual(bench.physics_export(), source)
 
-    def test_public_cbpc_geometry_is_withheld_while_source_edits_and_colliders_remain(self):
+    def test_public_cbpc_preview_draws_rest_geometry_and_preserves_edits(self):
         with tempfile.TemporaryDirectory() as temporary:
             bench = make_bench(common.config(temporary))
-            source = "[A]\n0,0,0,1 | 0,0,0,3\n"
+            source = "[A]\n0,0,0,1 | 0,0,0,3\n[Missing]\n0,0,0,2\n"
             document = parse_document("cbpc", source)
             bench.physics_replace(document)
             colliders = bench.collider_edit_state()
@@ -82,21 +82,46 @@ console.log(JSON.stringify({notes,exported:bench.physics_export(),rejected,
             bench.physics_set(radius, 2)
             bench.physics_weight(50)
             envelopes = bench.physics_envelopes()
-            self.assertFalse(envelopes["lines"])
-            self.assertEqual(envelopes["records"][0]["status"], "withheld_unqualified_provider")
-            self.assertIsNone(envelopes["records"][0]["local_endpoints"])
-            self.assertIsNone(envelopes["records"][0]["world_endpoints"])
-            self.assertTrue(any(row["code"] == "contact_geometry_withheld" for row in envelopes["warnings"]))
-            self.assertEqual(bench.physics_export(), "[A]\n0,0,0,2 | 0,0,0,3\n")
+            sphere, unresolved = envelopes["records"]
+            self.assertEqual(sphere["status"], "resolved")
+            self.assertEqual(sphere["local_endpoints"], [[0, 0, 0, 2.5]])
+            self.assertEqual(sphere["world_endpoints"], [[10, 0, 0, 5]])
+            self.assertEqual({line["kind"] for line in envelopes["lines"]}, {"contact_sphere"})
+            self.assertEqual(unresolved["status"], "unresolved_node")
+            self.assertIsNone(unresolved["world_endpoints"])
+            self.assertEqual(bench.physics_export(), source.replace("0,0,0,1", "0,0,0,2"))
             self.assertEqual(bench.collider_edit_state(), colliders)
-            result = run_browser(self, temporary, WebPage(bench).payload(), """
+            evidence = bench.physics_evidence()
+            self.assertEqual(evidence["offlineChecks"]["cbpcSpatialFit"], "authored_rest_preview")
+            self.assertEqual(evidence["runtimeChecks"]["handContact"], "unverified")
+            result = run_browser(self, temporary, WebPage(bench).payload(), r"""
+eval(require('fs').readFileSync(input.panelScript,'utf8')+'\n;input.EditorPanel=EditorPanel;');
 const bench=new BenchMirror(DATA),before=JSON.stringify(bench.collider_edit_state());
 const recipe=bench.workspace_recipe(),restored=new BenchMirror(DATA);restored.workspace_replay(recipe.actions);
-console.log(JSON.stringify({envelopes:bench.physics_envelopes(),restored:restored.physics_envelopes(),
-  text:restored.physics_export(),collidersUnchanged:before===JSON.stringify(restored.collider_edit_state())}));
-""")
-            self.assertEqual(result["envelopes"], envelopes)
-            self.assertEqual(result["restored"], envelopes)
+const element=()=>({value:'',dataset:{},children:[],appendChild(child){this.children.push(child);},
+  setAttribute(key,value){this[key]=value;},addEventListener(){}});
+document.createElement=element;document.createElementNS=element;
+restored.workspace_mode('physics');restored.workspace_tab('ranges');
+const panel=Object.create(input.EditorPanel.prototype);
+panel.bench=restored;panel.app={invoke(method,...args){return restored[method](...args);}};
+panel.root={insertBefore(){},querySelector(){return null;}};
+panel.projection=()=>({});panel.project=(point)=>point;panel.overlay=element();
+panel.makePhysics();panel.refreshPhysics();panel.drawOverlay();
+const controlShown=!panel.contactControls.hidden;
+const pathCount=panel.overlay.children.length,projected=panel.overlay.children[0]?.d;
+const envelope=restored.physics_envelopes();
+restored.physics_weight(100);panel.refreshPhysics();
+const changed=restored.physics_envelopes().records[0].world_endpoints;
+restored.physics_weight(50);
+console.log(JSON.stringify({records:envelope.records,lineCount:envelope.lines.length, pathCount, projected,
+  controlShown,changed,text:restored.physics_export(),collidersUnchanged:before===JSON.stringify(restored.collider_edit_state())}));
+""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+            self.assertEqual(result["records"], envelopes["records"])
+            self.assertEqual(result["lineCount"], len(envelopes["lines"]))
+            self.assertEqual(result["pathCount"], 1)
+            self.assertTrue(result["projected"].startswith("M10 5L"))
+            self.assertTrue(result["controlShown"])
+            self.assertEqual(result["changed"], [[10, 0, 0, 6]])
             self.assertEqual(result["text"], bench.physics_export())
             self.assertTrue(result["collidersUnchanged"])
 
@@ -112,7 +137,7 @@ let tab='configuration';
 const envelopes={records:[{id:'constraint',group:'joint',declared_linear_equilibrium:[0.1,0,0]}],lines:[{record:'constraint',kind:'linear_axis',a:[0,0,0],b:[1,0,0]}]};
 const panel={bench:{physics_state(){return {document:{kind:'fsmp'},fields:[],previewWeight:0,groups:[]};},
     workspace_state(){return {mode:'physics',tab};},physics_export(){return 'source';},physics_envelopes(){return envelopes;}},
-  app:{invoke(){}},contactWeight:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
+  app:{invoke(){}},contactWeight:element(),contactControls:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
   fields:element(),source:element(),rangeNotes:element(),rangeValues:element(),overlay:element(),
   projection(){return {};},project(point){return point;}};
 panel.groups.value='bone';input.EditorPanel.prototype.drawOverlay.call(panel);
@@ -155,7 +180,7 @@ let fields=[{id:'f0',group:'g0',label:'tag',value:12,editable:false},
   {id:'f1',group:'g0',label:'radius',value:3,minimum:0}];
 const panel={bench:{physics_state(){return {document:{kind:'fsmp'},fields,previewWeight:0,groups:[{id:'g0',label:'TailBone'}]};},
     physics_export(){return 'source';},physics_envelopes(){return {records:[],warnings:[]};}},
-  app:{invoke(){}},contactWeight:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
+  app:{invoke(){}},contactWeight:element(),contactControls:element(),physicsNote:element(),fsmpBindingNote:element(),kind:element(),groups:element(),filter:element(),
   fields:element(),source:element(),rangeNotes:element(),rangeValues:element()};
 panel.filter.value='tailbone';
 const refresh=()=>input.EditorPanel.prototype.refreshPhysics.call(panel);

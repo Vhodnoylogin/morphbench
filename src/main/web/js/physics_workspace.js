@@ -188,17 +188,18 @@ class PhysicsWorkspaceMirror {
   envelopes(frames={},options={}) {
     const radius=this._finite(options.angular_radius===undefined?1:options.angular_radius),segments=options.angular_segments===undefined?24:options.angular_segments;
     const weight=this._finite(options.weight===undefined?0:options.weight),contactSegments=options.contact_segments===undefined?24:options.contact_segments;
-    const contactGeometry=options.contact_geometry===undefined?true:options.contact_geometry;
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
-    if(typeof contactGeometry!=="boolean"||radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
+    if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
+    const contactContexts=new Map(state.records.filter((row)=>row.type==="contact").map((row)=>[row.node,row.contact_context]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
     const vector=(items,size)=>{
       if(!Array.isArray(items)||items.length!==size)return null;
       const out=[];
       for(const item of items) {
-        if(typeof item==="string"&&Object.prototype.hasOwnProperty.call(values,item))out.push(values[item]);
-        else if(typeof item==="number"&&Number.isFinite(item))out.push(item);else return null;
+        const value=typeof item==="string"&&Object.prototype.hasOwnProperty.call(values,item)?values[item]:item;
+        if(!Number.isFinite(value)||Math.abs(value)>PHYSICS_PROVIDER_FLOAT_MAX)return null;
+        out.push(value);
       }
       return out;
     };
@@ -206,14 +207,17 @@ class PhysicsWorkspaceMirror {
     for(const record of state.records) {
       const row=this._clone(record);result.records.push(row);
       if(record.type==="contact") {
-        if(!contactGeometry){Object.assign(row,{status:"withheld_unqualified_provider",local_endpoints:null,world_endpoints:null});warning("contact_geometry_withheld","physicsw.contactWithheld",record);continue;}
         Object.assign(row,{weight,status:"invalid_geometry",local_endpoints:null,world_endpoints:null});
         const geometry=record.geometry,low=geometry.low.map((end)=>vector(end,4)),high=geometry.high.map((end)=>vector(end,4));
         if(low.concat(high).some((end)=>!end||end[3]<0)){warning("invalid_contact","physicsw.invalidContact",record);continue;}
-        const mix=weight/100,ends=low.map((a,index)=>a.map((lo,axis)=>(1-mix)*lo+mix*high[index][axis]));row.local_endpoints=ends;
+        const mix=weight/100,ends=low.map((a,index)=>a.map((lo,axis)=>(1-mix)*lo+mix*high[index][axis]));
         if(ends.flat().some((value)=>!Number.isFinite(value))){warning("invalid_contact","physicsw.invalidContact",record);continue;}
-        if(CONTACT_CONTEXT_HOLDS.includes(record.contact_context)){row.status="withheld_configured_context";warning("contact_context_withheld","physicsw.contactContextWithheld",record);continue;}
-        const name=record.node,node=this._matrix(frames&&frames[name]);
+        row.local_endpoints=ends;
+        const name=record.node;
+        let context=record.contact_context;
+        if(!CONTACT_CONTEXT_HOLDS.includes(context)&&contactContexts.get(name)==="nondefault_scale_weight")context="nondefault_scale_weight";
+        if(CONTACT_CONTEXT_HOLDS.includes(context)){Object.assign(row,{status:"withheld_configured_context",contact_context:context});warning("contact_context_withheld","physicsw.contactContextWithheld",record);continue;}
+        const node=this._matrix(frames&&frames[name]);
         if(!node){row.status=frames&&Object.prototype.hasOwnProperty.call(frames,name)?"unsupported_frame":"unresolved_node";warning("missing_frame","physicsw.unresolvedContact",record,{name});continue;}
         const scale=Math.sqrt([0,1,2].reduce((total,index)=>total+node[index][0]*node[index][0],0));
         const world=(point)=>[0,1,2].map((rowno)=>node[rowno][3]+[0,1,2].reduce((total,index)=>total+node[rowno][index]*point[index],0));

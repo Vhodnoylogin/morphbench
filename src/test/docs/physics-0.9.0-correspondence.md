@@ -12,8 +12,9 @@ diagnostic `docs/examples/physics-ranges.xml` as a provider preset.
    outside those spans. Exercise CLI, HTTP and the actual browser mirror.
 3. Compare static rest-node frames and numeric bounds with independent calculations.
    FSMP source reference requests are not the effective solver reference. Angular
-   glyph radii do not predict displacement. CBPC public spatial preview is withheld;
-   raw numeric editing/export remains available. Havok capsules use a different frame.
+   glyph radii do not predict displacement. For CBPC, compare the local and resolved world
+   endpoints and radii at 0, 50 and 100. Absent nodes must produce no wireframe. Havok
+   capsules use a different frame.
 
 ## Controlled SE comparison
 

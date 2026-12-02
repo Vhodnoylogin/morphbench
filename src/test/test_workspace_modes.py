@@ -270,6 +270,24 @@ console.log(JSON.stringify(flags));
 ''')
         self.assertEqual(result, [["0"], ["1"], ["1"]])
 
+    def test_model_selection_carries_only_an_explicit_skeleton(self):
+        result = self.run_js(r'''
+const panel=Object.create(Panel.prototype);
+global.window={location:{href:""}};
+panel.app={};
+panel.bench={summary:{skeleton:"C:/Data/first/skeleton.nif"},
+  server:{root:"C:/Data",catalog:[{name:"second/body.nif"}],skeletonOverride:null},
+  workspace_state:()=>({mode:"colliders",tab:"edit"})};
+panel.modelSelect={value:"second/body.nif"};
+const read=()=>new URL(window.location.href,"http://localhost").searchParams.get("skeleton");
+panel.onModel();const automatic=read();
+panel.bench.server.skeletonOverride="C:/Data/manual.nif";
+panel.onModel();const manual=read();
+panel.go({skeleton:"C:/Data/new.nif"});const replacement=read();
+console.log(JSON.stringify([automatic,manual,replacement]));
+''')
+        self.assertEqual(result, [None, "C:/Data/manual.nif", "C:/Data/new.nif"])
+
     def test_mesh_search_filters_without_navigation_and_opens_only_a_unique_result(self):
         result = self.run_js(r'''
 const entries=[

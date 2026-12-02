@@ -236,10 +236,7 @@ class WorkspaceMixin:
         return self._physics_owner().export_text()
 
     def physics_envelopes(self):
-        # CBPC source editing remains public; its spatial layer awaits provider/game
-        # correspondence. This is a release boundary, not a user-configurable bypass.
-        return self._physics_owner().envelopes(self.slots_anchors(), weight=getattr(self, "_physics_weight", 0.0),
-                                               contact_geometry=False)
+        return self._physics_owner().envelopes(self.slots_anchors(), weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):
         """Export authoring inputs and optionally cite a separately captured runtime trace."""

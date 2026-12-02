@@ -8,6 +8,7 @@ must match the one PyNifly reads - otherwise the layout is the wrong one.
 """
 from __future__ import annotations
 
+import json
 import struct
 import tempfile
 import unittest
@@ -41,6 +42,12 @@ class TestEnclosingSphere(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(enclosing_sphere(np.zeros((0, 3))).radius, 0.0)
+
+    def test_finite_float32_vertices_have_finite_reach(self):
+        pts = np.array([[-1e20, 0, 0], [1e20, 0, 0]], dtype=np.float32)
+        expected = float(pts[1, 0])
+        self.assertEqual(Reach(pts, {}).needed().radius, expected)
+        self.assertEqual(enclosing_sphere(pts).radius, expected)
 
 
 class TestReach(unittest.TestCase):
@@ -176,6 +183,18 @@ class TestReach(unittest.TestCase):
         self.assertGreaterEqual(bounded + 1e-5, exact)
         self.assertGreater(exact, 14.0)
 
+    def test_small_nonzero_delta_contributes_at_the_configured_slider_limit(self):
+        rest = np.zeros((1, 3), dtype=np.float32)
+        delta = np.array([[1e-30, 0, 0]], dtype=np.float32)
+        limit = 1e30
+        reach = Reach(rest, {"small": delta}, 0.0, limit)
+        expected = float(delta[0, 0]) * limit
+        for cap in (0, 1):
+            with self.subTest(cap=cap):
+                farthest, _, over = reach.reach_exact([0, 0, 0], cap=cap)
+                self.assertEqual(over, 1 - cap)
+                self.assertEqual(farthest, expected)
+
 
 class TestFacadeBounds(unittest.TestCase):
     def setUp(self):
@@ -211,6 +230,25 @@ class TestFacadeBounds(unittest.TestCase):
         row = self.bench.bounds("body")[0]
         self.assertTrue(row["ok"])
         self.assertLessEqual(row["excess"], 0.0)
+
+    def test_zero_file_radius_reports_coverage_without_undefined_percentage(self):
+        from presenters.text import bounds as bounds_text
+
+        body = self.bench.model.shape("body")
+        body.bound = Sphere([0, 0, 0], 0.0)
+        row = self.bench.bounds("body")[0]
+        self.assertIsNone(row["excess"])
+        self.assertFalse(row["ok"])
+        self.assertIn("widen", bounds_text([row]))
+        json.dumps(row, allow_nan=False)
+
+        body.verts[:] = 0.0
+        self.bench.morph_set = None
+        row = self.bench.bounds("body")[0]
+        self.assertIsNone(row["excess"])
+        self.assertTrue(row["ok"])
+        self.assertNotIn("widen", bounds_text([row]))
+        json.dumps(row, allow_nan=False)
 
     def test_a_shape_with_no_vertices_does_not_stop_the_others(self):
         """`akiphysicsfarmdoorbeta.nif` of Interactive Doors holds two shapes, and one of
@@ -406,6 +444,32 @@ class TestBoundsPatch(unittest.TestCase):
         self.assertGreater(float(fixed.properties.boundingSphereRadius), 14.0)
         self.assertAlmostEqual(float(fixed.properties.boundingSphereRadius),
                                out["rows"][0]["needed"]["radius"], places=3)
+
+    def test_no_margin_export_rounds_radius_outward_and_rejects_overflow(self):
+        cfg = common.config(self.tmp.name)
+        pynifly = common.load_pynifly(cfg)
+        verts = [(-1, -1, 0), (1, 1, 0), (-1, 1, 0)]
+        path = common.write_nif(pynifly, Path(self.tmp.name) / "square.nif", {"body": {
+            "verts": verts, "tris": [(0, 1, 2)], "uvs": [(0, 0), (1, 1), (0, 1)],
+            "normals": [(0, 0, 1)] * 3}}, game="SKYRIMSE")
+        from morphbench import MorphBench
+        b = MorphBench(cfg)
+        b.open(path, tri="", skeleton="")
+        b.morph_set = morph_set(morph("Still", "body", [0], [(0, 0, 0)]))
+        before = path.read_bytes()
+        exported = Path(self.tmp.name) / "fixed.nif"
+        b.bounds_write(exported, margin=1.0, shrink=True)
+        shape = pynifly.NifFile(str(exported)).shapes[0]
+        centre = np.asarray(shape.properties.boundingSphereCenter, dtype=np.float64)
+        distance = np.linalg.norm(verts - centre, axis=1).max()
+        radius = shape.properties.boundingSphereRadius
+        self.assertGreaterEqual(radius, distance)
+        self.assertLess(float(np.nextafter(np.float32(radius), np.float32(0))), distance)
+        overflow = Path(self.tmp.name) / "overflow.nif"
+        with self.assertRaisesRegex(ValueError, "finite Float32"):
+            b.bounds_write(overflow, margin=1e40, shrink=True)
+        self.assertFalse(overflow.exists())
+        self.assertEqual(path.read_bytes(), before)
 
 
 if __name__ == "__main__":

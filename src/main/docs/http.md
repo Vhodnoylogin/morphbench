@@ -174,9 +174,9 @@ their recipe is submitted; GET does not collect unsent browser edits. Morph slid
 in the browser are not automatically a server-side batch recipe. Use `mb.py workspace` for
 file-based replay and new-path exports.
 
-FSMP overlays are nominal rest-frame limits, not motion simulation. Unresolved defaults,
-inheritance and unsupported semantics withhold previews. CBPC returns raw parameters only;
-its clamps are not final displacement or direct angular limits. See [workspace.md](workspace.md).
+FSMP overlays show configured rest-frame limits. CBPC contact records in `envelopes` return
+interpolated local endpoints, plus world endpoints and wire lines when the loaded rest node and
+configuration context support placement. Dynamic clamps remain source parameters. See [workspace.md](workspace.md).
 
 See [cli.md](cli.md) for computations, [building.md](building.md) for packaging and
 [repository development guidance](https://github.com/Vhodnoylogin/morphbench/blob/main/CLAUDE.md)

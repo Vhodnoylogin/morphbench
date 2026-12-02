@@ -401,6 +401,21 @@ with AddonRegistry(sys.argv[1])._writer():
 
 
 class TestInstalledValidation(RegistryCase):
+    def test_overdeep_manifests_are_rejected_independently_of_healthy_plugins(self):
+        depth = 10_000  # Beyond the Python 3.12 JSON parser's C recursion limit.
+        overdeep = b"[" * depth + b"0" + b"]" * depth
+        self.assert_error("invalidManifest", self.registry.install_bytes,
+                          package(raw_manifest=overdeep, compression=zipfile.ZIP_STORED))
+        self.assert_unpublished()
+        self.registry.install_bytes(package())
+        self.registry.install_bytes(package(manifest(id="broken-tool")))
+        (self.installed_folder("broken-tool") / "addon.json").write_bytes(overdeep)
+
+        rows = {row["id"]: row for row in self.registry.list()}
+        self.assertEqual(rows["sample-tool"]["status"], "disabled")
+        self.assertEqual(rows["broken-tool"]["status"], "invalid")
+        self.assertEqual(rows["broken-tool"]["error"]["code"], "invalidManifest")
+
     def test_invalid_unicode_in_installed_manifest_does_not_break_listing(self):
         self.registry.install_bytes(package())
         folder = self.installed_folder()
@@ -446,12 +461,14 @@ class TestInstalledValidation(RegistryCase):
 
     def test_state_corruption_fails_closed_without_overwriting_it(self):
         self.registry.install_bytes(package())
-        original = b'{"version":1,"enabled":{"sample-tool":"true"}}'
-        self.registry.state_file.write_bytes(original)
-        self.assert_error("storageError", self.registry.list)
-        self.assert_error("storageError", self.registry.set_enabled, "sample-tool", True)
-        self.assert_error("storageError", self.registry.asset, "sample-tool", "index.html")
-        self.assertEqual(self.registry.state_file.read_bytes(), original)
+        depth = 10_000
+        for original in (b'{"version":1,"enabled":{"sample-tool":"true"}}',
+                         b"[" * depth + b"0" + b"]" * depth):
+            self.registry.state_file.write_bytes(original)
+            self.assert_error("storageError", self.registry.list)
+            self.assert_error("storageError", self.registry.set_enabled, "sample-tool", True)
+            self.assert_error("storageError", self.registry.asset, "sample-tool", "index.html")
+            self.assertEqual(self.registry.state_file.read_bytes(), original)
 
     def test_symlink_asset_or_package_is_invalid_and_outside_file_is_untouched(self):
         self.registry.install_bytes(package())

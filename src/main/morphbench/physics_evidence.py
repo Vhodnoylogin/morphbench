@@ -127,7 +127,9 @@ def report(model, morph_set, rig, sliders, visible, state, exported, envelopes, 
     runtime_checks = {"animationWriteback": "unverified"}
     offline_checks = {}
     if state["kind"] == "cbpc":
-        offline_checks["cbpcSpatialFit"] = "withheld_unqualified_provider"
+        resolved = any(row["type"] == "contact" and row["status"] == "resolved"
+                       for row in envelopes["records"])
+        offline_checks["cbpcSpatialFit"] = "authored_rest_preview" if resolved else "no_resolved_geometry"
         runtime_checks.update(affectedNodeRegistration="unverified", handContact="unverified")
     return {
         "format": "morphbench-physics-evidence", "version": 1,

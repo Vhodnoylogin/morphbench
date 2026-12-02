@@ -27,7 +27,7 @@ class Sphere:
 
     def reach(self, points: np.ndarray) -> float:
         """How far from this sphere's centre the cloud reaches."""
-        pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+        pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
         return float(np.linalg.norm(pts - self.centre, axis=1).max()) if pts.size else 0.0
 
     def as_dict(self) -> dict:
@@ -48,24 +48,23 @@ def enclosing_sphere(points: np.ndarray, iterations: int = 100, start=None) -> S
     steps only make it tighter. The centre with the smallest sphere is the one kept; it
     cannot come out worse than the start.
     """
-    pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
     if pts.shape[0] == 0:
         return Sphere(np.zeros(3, np.float32), 0.0)
-    start = (0.5 * (pts.min(axis=0) + pts.max(axis=0)) if start is None
-             else np.asarray(start, dtype=np.float32).reshape(3))
-    best_c, best_r = start, float(np.linalg.norm(pts - start, axis=1).max())
-    c = start.astype(np.float64)
-    for k in range(1, max(1, int(iterations)) + 1):
-        d = np.linalg.norm(pts - c, axis=1)
+    if start is None:
+        start = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
+    best_c = np.asarray(start, dtype=np.float32).reshape(3)
+    best_r = float("inf")
+    # Compare candidates at the Float32 centres the file can actually store.
+    c = best_c.astype(np.float64)
+    for k in range(1, max(1, int(iterations)) + 2):
+        centre = c.astype(np.float32)
+        d = np.linalg.norm(pts - centre, axis=1)
         far = int(np.argmax(d))
         r = float(d[far])
         if r < best_r:
-            best_c, best_r = c.astype(np.float32), r
+            best_c, best_r = centre, r
         c = c + (pts[far] - c) / (k + 1.0)
-    d = np.linalg.norm(pts - c, axis=1)
-    r = float(d.max())
-    if r < best_r:
-        best_c, best_r = c.astype(np.float32), r
     return Sphere(best_c, best_r)
 
 
@@ -86,26 +85,25 @@ class Reach:
         self.deltas = {n: np.asarray(d, dtype=np.float32).reshape(-1, 3) for n, d in deltas.items()}
         self.low, self.high = float(low), float(high)
 
-    def _ends(self) -> list[float]:
-        ends = [self.high]
-        if self.low < 0.0:
-            ends.append(self.low)
-        return ends
-
     def states(self, centre) -> dict[str, np.ndarray]:
         """Named clouds: rest, each slider, all at once, the worst set from the centre."""
-        c = np.asarray(centre, dtype=np.float32).reshape(3)
+        c = np.asarray(centre, dtype=np.float64).reshape(3)
         out = {"rest": self.rest}
         if not self.deltas:
             return out
-        total = np.zeros_like(self.rest)
+        total = np.zeros_like(self.rest, dtype=np.float64)
+        low_total = np.zeros_like(total) if self.low < 0.0 else None
         for name, d in self.deltas.items():
-            for end in self._ends():
-                out["%s=%g" % (name, end)] = self.rest + d * end
-            total = total + d * self.high
+            high = np.multiply(d, self.high, dtype=np.float64)
+            total += high
+            out["%s=%g" % (name, self.high)] = self.rest + high
+            if low_total is not None:
+                low = np.multiply(d, self.low, dtype=np.float64)
+                low_total += low
+                out["%s=%g" % (name, self.low)] = self.rest + low
         out["all=%g" % self.high] = self.rest + total
-        if self.low < 0.0:
-            out["all=%g" % self.low] = self.rest + sum(d * self.low for d in self.deltas.values())
+        if low_total is not None:
+            out["all=%g" % self.low] = self.rest + low_total
         away = self.rest - c
         worst = self.rest.copy()
         for d in self.deltas.values():
@@ -129,15 +127,17 @@ class Reach:
         a conservative coordinate-box bound, and their number is returned
         third: as long as it is zero the answer is exact.
         """
-        c = np.asarray(centre, dtype=np.float32).reshape(3)
+        c = np.asarray(centre, dtype=np.float64).reshape(3)
         names = list(self.deltas)
         if self.rest.shape[0] == 0:
             return 0.0, "rest", 0
+        local = self.rest - c
+        rest_reach = float(np.linalg.norm(local, axis=1).max())
         if not names:
-            return Sphere(c, 0.0).reach(self.rest), "rest", 0
+            return rest_reach, "rest", 0
         stack = np.stack([self.deltas[k] for k in names], axis=1)            # (n, m, 3)
-        touch = np.linalg.norm(stack, axis=2) > 0.0                            # (n, m)
-        best, best_state, over = float(np.linalg.norm(self.rest - c, axis=1).max()), "rest", 0
+        touch = np.any(stack != 0.0, axis=2)                                  # (n, m)
+        best, best_state, over = rest_reach, "rest", 0
         lo, hi = self.low, self.high
         keys, inverse = np.unique(touch, axis=0, return_inverse=True)
         inverse = np.asarray(inverse).reshape(-1)
@@ -158,21 +158,21 @@ class Reach:
                 over += int(idx.size)
                 # Bound each coordinate over every allowed slider value. The box may be
                 # wider than the true reachable cloud, but never understates its reach.
-                d = stack[idx][:, cols, :]
+                d = stack[idx][:, cols, :].astype(np.float64)
                 a, b = d * lo, d * hi
-                lower = self.rest[idx] - c + np.minimum(a, b).sum(axis=1)
-                upper = self.rest[idx] - c + np.maximum(a, b).sum(axis=1)
+                lower = local[idx] + np.minimum(a, b).sum(axis=1)
+                upper = local[idx] + np.maximum(a, b).sum(axis=1)
                 farthest = np.maximum(np.abs(lower), np.abs(upper))
                 r = float(np.linalg.norm(farthest, axis=1).max())
                 if r > best:
                     best, best_state = r, "worst"
                 continue
             corners = np.array([[hi if (i >> j) & 1 else lo for j in range(k)]
-                                for i in range(1 << k)], dtype=np.float32)    # (2^k, k)
+                                for i in range(1 << k)], dtype=np.float64)    # (2^k, k)
             for start in range(0, idx.size, 512):
                 rows = idx[start:start + 512]
                 d = stack[rows][:, cols, :]                                    # (v, k, 3)
-                pos = (self.rest[rows] - c)[None, :, :] + np.einsum("ck,vkd->cvd", corners, d)
+                pos = local[rows][None, :, :] + np.einsum("ck,vkd->cvd", corners, d)
                 dist = np.linalg.norm(pos, axis=2)                             # (2^k, v)
                 ci, vi = np.unravel_index(int(np.argmax(dist)), dist.shape)
                 r = float(dist[ci, vi])
@@ -212,10 +212,9 @@ class Reach:
         """
         if self.rest.shape[0] == 0:
             return Sphere(np.zeros(3, np.float32), 0.0)
-        first = self.cloud(0.5 * (self.rest.min(axis=0) + self.rest.max(axis=0)))
-        centre = enclosing_sphere(first, iterations, start).centre
-        cloud = self.cloud(centre)
-        sphere = enclosing_sphere(cloud, iterations, centre)
+        low, high = self.rest.min(axis=0).astype(np.float64), self.rest.max(axis=0)
+        centre = enclosing_sphere(self.cloud((low + high) * 0.5), iterations, start).centre
+        sphere = enclosing_sphere(self.cloud(centre), iterations, centre)
         # The radius comes not from the rough cloud but exactly, from the corners of the
         # slider cube.
         exact, _, _ = self.reach_exact(sphere.centre, cap)

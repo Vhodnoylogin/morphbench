@@ -65,9 +65,20 @@ class TestCBPCContext(unittest.TestCase):
                 self.assertEqual([row["status"] for row in shapes], ["withheld_configured_context"] * 2 + ["resolved"])
                 self.assertEqual(owner.export_text(), source)
 
+    def test_later_shape_with_nondefault_scale_holds_earlier_shapes_on_same_node(self):
+        source = ROLE + CAPSULE + CAPSULE.replace(f"[{EAR}]", f"[{EAR}]:.5", 1)
+        document, owner, result = project(source)
+        saved_contexts = [row["contact_context"] for row in document["records"] if row["type"] == "contact"]
+        self.assertEqual(saved_contexts, ["declared", "nondefault_scale_weight"])
+        shapes = [row for row in result["records"] if row["type"] == "contact"]
+        self.assertEqual([row["contact_context"] for row in shapes], ["nondefault_scale_weight"] * 2)
+        self.assertEqual([row["status"] for row in shapes], ["withheld_configured_context"] * 2)
+        self.assertFalse(result["lines"])
+        self.assertEqual(owner.export_text(), source)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js not available")
     def test_standalone_browser_matches_the_core_for_held_geometry(self):
-        source = ROLE + CAPSULE.replace(f"[{EAR}]", f"[{EAR}]:.5", 1)
+        source = ROLE + CAPSULE + CAPSULE.replace(f"[{EAR}]", f"[{EAR}]:.5", 1)
         document, owner, expected = project(source)
         script = r"""
 const input=require('fs').readFileSync(0,'utf8');

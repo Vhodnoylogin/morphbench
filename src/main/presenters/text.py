@@ -162,8 +162,9 @@ def bounds(rows: list[dict]) -> str:
         if r["file"] is None:
             out.append("%-16s %8s %8s %8s   %-22s %8.1f" % (r["shape"], "-", "-", "-", "-", r["needed"]["radius"]))
             continue
-        out.append("%-16s %8.1f %8.1f %+7.0f%%   %-22s %8.1f%s" % (
-            r["shape"], r["file"]["radius"], r["reach"], 100.0 * r["excess"],
+        excess = "-" if r["excess"] is None else "%+.0f%%" % (100.0 * r["excess"])
+        out.append("%-16s %8.1f %8.1f %8s   %-22s %8.1f%s" % (
+            r["shape"], r["file"]["radius"], r["reach"], excess,
             r["state"][:22], r["needed"]["radius"], "" if r["ok"] else "  " + t("text.widen")))
     return "\n".join(out)
 

@@ -7,7 +7,7 @@ keyboard navigation. **Body Slots** has no built-in tab: its future interface wi
 plugin. Old links to unavailable modes open Morphs.
 A second row holds the current mode's tabs. Models and parts stay on the left, the 3D view
 in the centre, and the current inspector on the right. Colliders shows ragdoll capsules.
-Physics edits FSMP and CBPC source settings and shows nominal FSMP limits in the rest pose.
+Physics edits FSMP and CBPC source settings and shows configured limits and collision shapes at rest.
 [Placement](slots.md) scripted APIs remain available.
 
 Enabled plugins are full workspace tabs in the same top navigation, marked **Plugin**.
@@ -160,14 +160,14 @@ A moving pivot must be transformed with its node before measuring displacement. 
 derived rest **node** frames, not observed Havok bodies or stored solver constraints.
 
 CBPC collision source preserves full names such as `NPC L Hand [LHnd]`, sphere/capsule
-numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. These numeric fields remain
-editable and exportable. Its spatial preview is withheld pending provider/game verification:
-the public Physics API and browser return `withheld_unqualified_provider`, no contact lines
-and no computed local/world endpoints. The notice appears in Ranges. Existing weight
-recipes remain readable; their spatial controls are hidden. No user setting enables this
-unqualified layer. Existing Colliders and PPB editing retain their released behavior.
-A Configuration group filters its fields and available FSMP wireframe. Ranges lists all
-records independently of that hidden filter, including explicit CBPC withheld status.
+numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. Open the TXT in Configuration,
+then use **Ranges** to see its spheres and capsules at the selected actor weight (0–100).
+The weight linearly interpolates both endpoints and radii before applying the loaded skeleton's
+rest-node transforms. It leaves mesh geometry and exported source unchanged.
+The browser and API expose local endpoints and world endpoints for resolved records.
+Missing or unsupported frames and unresolved declaration contexts retain their status and show
+no shape in the viewport. A Configuration group filters its fields and wireframe. Ranges lists
+all records, independently of the Configuration filter.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response
@@ -201,11 +201,9 @@ axis while the body remains still. Mass and damping changes have no animated pre
 ```
 
 Download the changed configuration, reopen it, and check that the intended parameter changed
-while comments and unrelated settings remain intact. A real CBPC TXT can be checked the same
-way for source editing. CBPC spatial preview remains withheld; dynamic parameter ranges
-are not inferred. These checks verify the
-editor and configured limits. To evaluate actual motion, damping and contacts, test the
-exported configuration with its provider in the game.
+while comments and unrelated settings remain intact. For CBPC, open a TXT with endpoints specified
+at both weights. Compare the preview at 0, 50 and 100, then edit one radius and confirm the expected
+change to the wireframe and export. Verify actual provider registration, motion and contacts in game.
 
 ## Replay without the UI
 

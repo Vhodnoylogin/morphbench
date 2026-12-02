@@ -79,7 +79,8 @@ native source commit in `runtime-lock.json`. Commit this pin and build Applicati
 that exact committed source. Reused Runtime builds must then match the new lock.
 
 `--source-commit` defaults to verified Git HEAD. Source and build links in package notices
-refer to that immutable revision. Do not claim a later source revision built an older EXE.
+refer to that immutable revision. Application requires the production tree and selected
+inputs to match that commit. Do not claim a later source revision built an older EXE.
 Do not edit package bytes after qualification; changed bytes are a new candidate.
 
 ## Runtime-only user archives

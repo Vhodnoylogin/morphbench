@@ -196,12 +196,6 @@ class EditorPanel {
     this.kind=el("select",{"aria-label":T.edImport},[el("option",{value:"fsmp",text:"FSMP · XML"}),el("option",{value:"cbpc",text:"CBPC · TXT"})]);
     this.configUpload=el("input",{type:"file",accept:".xml,.txt,.json","aria-label":T.edLoad,on:{change:()=>this.importPhysics()}});
     section.appendChild(el("div",{class:"row"},[this.kind,this.configUpload]));
-    const applyWeight=()=>this.app.invoke("physics_weight",this.contactWeight.value.trim()===""?NaN:Number(this.contactWeight.value));
-    this.contactWeight=el("input",{type:"number",min:"0",max:"100",step:"any",value:"0","aria-label":T.edContactWeight,on:{input:applyWeight,change:applyWeight}});
-    // Preserve weight recipes while the unqualified CBPC spatial controls are withheld.
-    section.appendChild(el("div",{hidden:""},[
-      el("label",{class:"physics-field"},[el("span",{text:T.edContactWeight}),this.contactWeight]),
-      el("p",{class:"muted",text:T.edContactHelp})]));
     this.physicsNote=el("p",{class:"muted",text:T.edNoConfig});section.appendChild(this.physicsNote);
     this.groups=el("select",{"aria-label":T.edGroup,on:{change:()=>{this.fieldSignature="";this.refreshPhysics();this.app.draw();}}});
     this.filter=el("input",{type:"text",placeholder:T.edFilter,on:{input:()=>{this.fieldSignature="";this.refreshPhysics();}}});
@@ -214,6 +208,16 @@ class EditorPanel {
       this.button(T.edExport,()=>{const state=this.bench.physics_state();if(state.document)this.download("morphbench-physics."+(state.document.kind==="fsmp"?"xml":"txt"),this.bench.physics_export(),"text/plain;charset=utf-8");}),
       this.button(T.edSession,()=>this.download("morphbench-workspace.json",JSON.stringify(this.bench.workspace_recipe(),null,2)))]));
     const ranges=this.section("physics","ranges",T.edRanges);
+    const applyWeight=()=>{
+      const value=this.contactWeight.value.trim();
+      this.app.invoke("physics_weight",value===""?NaN:Number(value));
+      this.contactWeight.value=String(this.bench.physics_state().previewWeight);
+    };
+    this.contactWeight=el("input",{type:"number",min:"0",max:"100",step:"any",value:"0","aria-label":T.edContactWeight,on:{change:applyWeight}});
+    this.contactControls=el("div",{hidden:""},[
+      el("label",{class:"physics-field"},[el("span",{text:T.edContactWeight}),this.contactWeight]),
+      el("p",{class:"muted",text:T.edContactHelp})]);
+    ranges.appendChild(this.contactControls);
     this.rangeNotes=el("div",{class:"muted"});ranges.appendChild(this.rangeNotes);
     this.rangeValues=el("pre");ranges.appendChild(this.rangeValues);
   }
@@ -252,8 +256,13 @@ class EditorPanel {
     const state=this.bench.physics_state(),config=state.document,fields=state.fields||[];
     const note=this.bench.summary?.nif ? fsmpBindingNote(state.nifFsmpBindings,config,state.nifIdentity) : "";
     if(this.fsmpBindingNote.textContent!==note)this.fsmpBindingNote.textContent=note;
+    this.contactControls.hidden=config?.kind!=="cbpc";
     if(this.contactWeight!==document.activeElement)this.contactWeight.value=String(state.previewWeight);
-    if(!config) {this.physicsNote.textContent=T.edNoConfig;this.fields.textContent="";return;}
+    if(!config) {
+      this.physicsNote.textContent=T.edNoConfig;
+      this.fields.textContent=this.rangeValues.textContent=this.rangeNotes.textContent="";
+      return;
+    }
     this.kind.value=config.kind;
     this.physicsNote.textContent=say(T.edChanged,{count:fields.filter((field)=>field.changed).length});
     const groups=state.groups||config.groups||[],signature=JSON.stringify(groups.map((group)=>[group.id,group.label]));

@@ -113,5 +113,5 @@
   "cli.opt.workspace.action": "One allowlisted facade action as JSON.",
   "cli.opt.workspace.mode": "Workspace mode.",
   "page.edContactWeight": "Contact preview weight (0–100)",
-  "page.edContactHelp": "CBPC spheres and capsules use the selected weight and loaded rest-node frames. The body itself is unchanged. This is static placement, not contact simulation."
+  "page.edContactHelp": "CBPC spheres and capsules are shown in the loaded skeleton at rest, using the selected actor weight (0–100). The weight does not change the mesh. Measure contact in game."
 }

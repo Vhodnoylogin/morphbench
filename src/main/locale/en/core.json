@@ -4,6 +4,7 @@
   "core.badEngine": "chain %(chain)r: engine %(engine)r, but smp or cbpc was expected",
   "core.boundsMismatch": "block %(block)d of shape %(shape)r: the sphere in the file (%(centre)s, %(radius).3f) does not match what PyNifly read - the layout is unknown, refusing to write",
   "core.boundsNeedMorphs": "no morphs open: without them the needed sphere is the rest sphere, nothing to write",
+  "core.boundsFloat": "the bounding sphere of %(shape)r cannot be stored as finite Float32 values in the NIF",
   "core.capsuleIndex": "bone %(bone)r has %(count)d capsules, and %(index)d was asked for",
   "core.emptySet": "the set is empty: name at least one slider",
   "core.invalidSliderValue": "slider %(name)r requires a finite number",

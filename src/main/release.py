@@ -188,11 +188,42 @@ def source_commit(home: Path, named: str | None = None) -> str:
     if not re.fullmatch("[0-9a-f]{40}", named):
         raise distribution.PackageError("manifest", sourceCommit=named)
     if repository(home) != home:
-        result = subprocess.run(["git", "-C", str(repository(home)), "rev-parse", "--verify", named + "^{commit}"],
+        result = subprocess.run(["git", "--no-replace-objects", "-C", str(repository(home)),
+                                 "rev-parse", "--verify", named + "^{commit}"],
                                 capture_output=True, text=True, timeout=15)
         if result.returncode != 0 or result.stdout.strip() != named:
             raise distribution.PackageError("manifest", sourceCommit=named)
     return named
+
+
+def verify_application_source(home: Path, commit: str, files: list[Path]) -> None:
+    """Reject Application inputs that do not correspond to the declared Git tree."""
+    root = repository(home)
+    if root == home:  # Legacy flat builder and its standalone fixtures.
+        return
+    git = ["git", "--no-replace-objects", "-C", str(root)]
+    paths = ["src/main", "LICENSE"]
+    tree = subprocess.run([*git, "ls-tree", "-r", "-z", commit, "--", *paths],
+                          capture_output=True, timeout=15)
+    tracked = {}
+    for entry in tree.stdout.decode("utf-8").split("\0"):
+        if entry:
+            fields, path = entry.split("\t", 1)
+            mode, kind, oid = fields.split()
+            if mode in ("100644", "100755") and kind == "blob":
+                tracked[path] = oid
+    diff = subprocess.run([*git, "diff", "--quiet", "--no-ext-diff", "--no-textconv",
+                           commit, "--", *paths], capture_output=True, timeout=15)
+    inputs = sorted({path.relative_to(root).as_posix() for path in files})
+    if tree.returncode or diff.returncode or not set(inputs).issubset(tracked):
+        raise distribution.PackageError("sourceMismatch", sourceCommit=commit)
+    # Check selected bytes even if Git's index is set to assume a path unchanged.
+    # Use checkout filters so ordinary Windows line ending conversion is accepted.
+    hashes = subprocess.run([*git, "hash-object", "--stdin-paths"],
+                            input="".join(path + "\n" for path in inputs).encode("utf-8"),
+                            capture_output=True, timeout=15)
+    if hashes.returncode or hashes.stdout.decode("ascii").splitlines() != [tracked[path] for path in inputs]:
+        raise distribution.PackageError("sourceMismatch", sourceCommit=commit)
 
 
 def user_documents(version: str, commit: str, layout: str) -> dict[str, bytes]:
@@ -523,18 +554,24 @@ def split_release(args, parser) -> int:
             for path in files:
                 print(payload_path(path, HERE))
             return 0
-        contents = {payload_path(path, HERE): path.read_bytes() for path in files}
         commit = source_commit(HERE, args.source_commit)
+        overlay = {}
+        shim = HERE / "launcher/mb.py"
+        if layout == "structured" or shim.is_file():
+            overlay["launcher/mb.py"] = shim
+        if layout == "structured":
+            for lang in ("en", "ru"):
+                path = f"locale/{lang}/launcher.json"
+                overlay["launcher/" + path] = HERE / path
+        metadata = [HERE / "release.py", HERE / "runtime-lock.json"]
+        metadata.extend(CATALOGUE_HOME / "locale" / lang / "release.json" for lang in ("en", "ru"))
+        verify_application_source(HERE, commit, [*files, *overlay.values(), *metadata])
+        contents = {payload_path(path, HERE): path.read_bytes() for path in files}
         contents.update(user_documents(args.version, commit, layout))
         contents = user_document_links(contents, commit)
         if layout == "structured":
             contents = {"app/" + name: data for name, data in contents.items()}
-            contents["launcher/mb.py"] = (HERE / "launcher/mb.py").read_bytes()
-            for language in ("en", "ru"):
-                path = "locale/" + language + "/launcher.json"
-                contents["launcher/" + path] = (HERE / path).read_bytes()
-        elif (HERE / "launcher/mb.py").is_file():
-            contents["launcher/mb.py"] = (HERE / "launcher/mb.py").read_bytes()
+        contents.update({name: path.read_bytes() for name, path in overlay.items()})
         for name, data in contents.items():
             distribution.check_application_file(name, data)
         if len(contents) > distribution.MAX_FILES or sum(map(len, contents.values())) > distribution.MAX_TOTAL:

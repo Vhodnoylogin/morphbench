@@ -407,7 +407,7 @@ class Panel {
     params.tab = workspace.tab;
     if (this.modelSearch && this.modelSearch.value) params.meshSearch = this.modelSearch.value;
     if(this.app.addons&&this.app.addons.active&&params.addon===undefined)params.addon=this.app.addons.active;
-    if(params.skeleton===undefined&&this.bench.summary&&this.bench.summary.skeleton)params.skeleton=this.bench.summary.skeleton;
+    if (params.skeleton === undefined) params.skeleton = this.bench.server?.skeletonOverride;
     if (this.allBox && params.all === undefined) params.all = this.allBox.checked ? "1" : "0";
     const q = [];
     for (const k in params) if (params[k] !== undefined && params[k] !== null && params[k] !== "") q.push(k + "=" + encodeURIComponent(params[k]));

@@ -6,7 +6,16 @@
 - Reject malformed saved-project bone identities atomically before preview calculation.
 - Enable Physics configuration/range inspection in the workspace.
 - Edit source-preserving CBPC numeric settings, full nested bone names and sphere/capsule
-  source values; withhold its unqualified spatial preview from the public API and browser.
+  source values. Preview its spheres and capsules on supported rest-node frames from the
+  browser, CLI and HTTP API, with explicit status for unresolved placements.
+- Keep numbers outside the provider's finite float range editable without drawing them.
+  Respect later sections that set a nondefault scale on the same node.
+- Preserve only explicit skeleton overrides when selecting a different model.
+- Apply the same compressed archive limit to plugin folders and ZIP packages.
+- Keep readable plugins listed when another plugin has malformed deeply nested metadata.
+- Keep small nonzero morph displacements in bounds analysis and round exported NIF radii outward.
+- Keep undelimited numeric source text intact and omit FSMP guides outside the provider float range.
+- Refuse Application builds whose selected sources differ from the declared Git commit.
 - Preserve weight recipes and reject negative contact radii while keeping Colliders/PPB unchanged.
 - Keep numeric-looking FSMP identities read-only, withhold unresolved template ranges,
   and retain field read-only/minimum controls after replacing source documents.

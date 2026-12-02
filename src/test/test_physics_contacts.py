@@ -211,6 +211,21 @@ class TestContactGeometry(unittest.TestCase):
                 owner.envelopes(contact_segments=segments)
         self.assertEqual(owner.state(), before)
 
+    def test_out_of_range_source_is_repairable_but_cannot_create_phantom_geometry(self):
+        source = "[A]\n1,0,0,2 | 1e50,0,0,3\n"
+        owner = PhysicsWorkspace(parse_document("cbpc", source))
+        self.assertEqual(owner.export_text(), source)
+        for weight in (0, 50, 100):
+            result = owner.envelopes({"A": IDENTITY}, weight=weight)
+            row = result["records"][0]
+            self.assertEqual(row["status"], "invalid_geometry")
+            self.assertIsNone(row["local_endpoints"])
+            self.assertIsNone(row["world_endpoints"])
+            self.assertFalse(result["lines"])
+        owner.set(row["geometry"]["high"][0][0], 5)
+        self.assertEqual(owner.envelopes({"A": IDENTITY}, weight=50)["records"][0]["world_endpoints"],
+                         [[3, 0, 0, 2.5]])
+
 
 class TestContactBrowserParity(unittest.TestCase):
     def test_radius_bindings_enforce_edits_and_reject_malformed_documents_atomically(self):
@@ -246,6 +261,7 @@ class TestContactBrowserParity(unittest.TestCase):
         expected = []
         for source, frames, weight in ((SOURCE, {NODE: FRAME}, 37.5), (SOURCE, {}, 100),
                                        ("[A]\n0,0,0,-1\n", {"A": IDENTITY}, 0),
+                                       ("[A]\n1,0,0,2 | 1e50,0,0,3\n", {"A": IDENTITY}, 0),
                                        ("[A]\n0,0,0,3 & 1,0,0,1\n", {"A": IDENTITY}, 50),
                                        ("[A]\n0,0,0,1\n", {"A": {"source": "ragdoll", "matrix": IDENTITY}}, 0)):
             document = parse_document("cbpc", source)

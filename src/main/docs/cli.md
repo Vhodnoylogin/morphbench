@@ -654,7 +654,10 @@ reference an external observation. Stages are `provider-read`, `provider-write`,
 `scene-observer` and `mixed`. Animation states are `running`, `paused` and `mixed`.
 An omitted value means unknown. The trace is linked by SHA-256. Its measurements and
 the supplied labels require independent verification. CBPC registration and hand contact
-remain unverified. The CBPC spatial preview stays withheld. Paths are local to the machine.
+remain unverified. The CBPC report records `offlineChecks.cbpcSpatialFit` as
+`authored_rest_preview` when at least one record has a resolved rest placement, or
+`no_resolved_geometry` otherwise. Check each record for endpoints and placement status.
+Paths are local to the machine.
 
 ## `slots`: offline anchor placement authoring
 

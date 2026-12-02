@@ -177,6 +177,41 @@ class TestWebServer(unittest.TestCase):
         self.assertIn("<canvas", self.html("/" + self.q(root=str(self.root / "nowhere")), 404))
         self.assertIn("<canvas", self.html("/?index=zzz", 400))
 
+    def test_page_distinguishes_model_skeletons_from_manually_selected_skeletons(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            cfg = common.config(folder, imageWidth=64, imageHeight=64)
+            pynifly = common.load_pynifly(cfg)
+            rigs = {}
+            for name in ("first", "second"):
+                directory = root / "meshes" / name
+                directory.mkdir(parents=True)
+                write_body(cfg, directory)
+                rigs[name] = common.write_skeleton(pynifly, directory / "skeleton.nif", {
+                    name: (0.0, ((0, 0, 0), (0, 0, 0.1), 0.03))})
+            bench = MorphBench(cfg)
+            bench.open(root / "meshes" / "first" / "tiny_0.nif", skeleton=rigs["second"])
+            server = WebServer(bench, root=root, host="127.0.0.1", port=0).start()
+            try:
+                def read(**params):
+                    status, _, raw = get(server.url + self.q(**params))
+                    self.assertEqual(status, 200)
+                    block = raw.decode("utf-8").split('<script id="mb-data"', 1)[1]
+                    return json.loads(block.split(">", 1)[1].split("</script>", 1)[0])
+
+                def assert_rig(data, name, override):
+                    self.assertEqual(Path(data["summary"]["skeleton"]), rigs[name])
+                    self.assertEqual([row["bone"] for row in data["colliderEditor"]["capsules"]], [name])
+                    self.assertEqual(data["server"]["skeletonOverride"], override)
+
+                assert_rig(read(), "second", str(rigs["second"]))
+                assert_rig(read(name="meshes/first/tiny_0.nif"), "first", None)
+                assert_rig(read(name="meshes/second/tiny_0.nif"), "second", None)
+                assert_rig(read(name="meshes/second/tiny_0.nif", skeleton=str(rigs["first"])),
+                           "first", str(rigs["first"]))
+            finally:
+                server.stop()
+
     def test_errors_are_json_with_codes(self):
         """A root and an entry that do not exist - 404, a mangled number - 400, a foreign
         path - 404; all of it JSON with an error key."""

@@ -181,7 +181,10 @@ def _json(data: bytes):
                 raise ValueError(key)
             obj[key] = value
         return obj
-    return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+    try:
+        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+    except RecursionError:
+        raise ValueError() from None
 
 
 class AddonRegistry:
@@ -495,7 +498,7 @@ class AddonRegistry:
             self._compatible(manifest)
             buffer = io.BytesIO()
             total = 0
-            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
+            with zipfile.ZipFile(buffer, "w") as archive:
                 for name, is_dir, item in entries.values():
                     if is_dir:
                         archive.writestr(name + "/", b"")
@@ -508,7 +511,14 @@ class AddonRegistry:
                     self._limit("maxFileBytes", len(data))
                     total += len(data)
                     self._limit("maxTotalBytes", total)
-                    archive.writestr(name, data)
+                    # Use ZIP's raw DEFLATE encoding for the size probe. This
+                    # snapshot must pass the same ratio check as incoming ZIPs.
+                    compressed_size = len(zlib.compress(data, wbits=-zlib.MAX_WBITS))
+                    ratio = len(data) / max(1, compressed_size)
+                    compression = zipfile.ZIP_DEFLATED
+                    if ratio > self.limits["maxCompressionRatio"]:
+                        compression = zipfile.ZIP_STORED
+                    archive.writestr(name, data, compress_type=compression)
                     self._limit("maxArchiveBytes", buffer.tell())
             self._limit("maxArchiveBytes", buffer.tell())
             return buffer.getvalue()

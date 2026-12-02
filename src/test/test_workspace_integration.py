@@ -254,6 +254,19 @@ class TestWorkspaceHttp(unittest.TestCase):
         self.assertEqual(result["colliders"]["capsules"][0]["radius"], 4)
         self.assertEqual(self.current(), result)
 
+    def test_http_cbpc_preview_returns_numeric_placement_and_wire(self):
+        source = "[A]\r\n0,0,0,1 & 0,0,2,1 | 2,0,0,3 & 2,0,2,3\r\n"
+        code, _, parsed = self.request("/api/physics/import", {"kind": "cbpc", "text": source})
+        self.assertEqual(code, 200, parsed)
+        actions = [action("physics_replace", parsed["document"]), action("physics_weight", 50)]
+        code, _, result = self.request("/api/workspace", {"actions": actions})
+        self.assertEqual(code, 200, result)
+        self.assertEqual(result["text"], source)
+        envelopes = result["envelopes"]
+        self.assertEqual(envelopes["records"][0]["world_endpoints"], [[12, 0, 0, 4], [12, 0, 4, 4]])
+        self.assertEqual({line["kind"] for line in envelopes["lines"]}, {"contact_capsule"})
+        self.assertEqual(self.current()["envelopes"], envelopes)
+
     def test_rejected_batch_rolls_back_every_edit_owner_and_view(self):
         document = self.import_document()
         self.request("/api/workspace", {"actions": [action("physics_replace", document)]})

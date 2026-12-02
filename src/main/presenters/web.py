@@ -221,7 +221,7 @@ class WebPage:
             return None
         return {"root": self.root, "withMorphs": self.with_morphs,
                 "catalog": self.catalog, "environment": self.environment,
-                "error": self.error}
+                "error": self.error, "skeletonOverride": self.bench.explicit_skeleton()}
 
     # ---- the body: geometry, morphs, targets ------------------------------------------
     def _body(self) -> dict:

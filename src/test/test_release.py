@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -17,6 +18,49 @@ import release
 class Output(io.StringIO):
     def reconfigure(self, **kwargs):
         pass
+
+
+class TestApplicationSource(unittest.TestCase):
+    def test_package_inputs_must_correspond_to_the_named_git_tree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            home = root / "src" / "main"
+            home.mkdir(parents=True)
+
+            def git(*args):
+                return subprocess.run(["git", "-C", str(root), *args], capture_output=True,
+                                      text=True, check=True, timeout=15).stdout.strip()
+
+            git("init", "-q")
+            (root / ".gitignore").write_text("extra.py\n", encoding="utf-8")
+            app = home / "mb.py"
+            app.write_text("VERSION = 1\n", encoding="utf-8")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "First App")
+            first = git("rev-parse", "HEAD")
+            release.verify_application_source(home, first, [app])
+
+            app.write_text("VERSION = 2\n", encoding="utf-8")
+            with self.assertRaisesRegex(release.distribution.PackageError, "sourceMismatch"):
+                release.verify_application_source(home, first, [app])
+            git("update-index", "--assume-unchanged", "src/main/mb.py")
+            with self.assertRaisesRegex(release.distribution.PackageError, "sourceMismatch"):
+                release.verify_application_source(home, first, [app])
+            git("update-index", "--no-assume-unchanged", "src/main/mb.py")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "Second App")
+            second = git("rev-parse", "HEAD")
+            with self.assertRaisesRegex(release.distribution.PackageError, "sourceMismatch"):
+                release.verify_application_source(home, first, [app])
+            release.verify_application_source(home, second, [app])
+
+            extra = home / "extra.py"
+            extra.write_text("untracked = True\n", encoding="utf-8")
+            with self.assertRaisesRegex(release.distribution.PackageError, "sourceMismatch"):
+                release.verify_application_source(home, second, [app, extra])
+            release.verify_application_source(home, second, [app])
 
 
 class TestRelease(unittest.TestCase):

@@ -426,8 +426,7 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24,
-                  contact_geometry=True):
+    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
         Angular arcs are a unit glyph in radians; their radius is visual only. An unconstrained
@@ -436,11 +435,15 @@ class PhysicsWorkspace:
         radius, weight = _finite(angular_radius), _finite(weight)
         if not 0 <= weight <= 100:
             raise ValueError(t("physicsw.contactWeight"))
-        if (type(contact_geometry) is not bool or radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
+        if (radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
                 or type(contact_segments) is not int or not 3 <= contact_segments <= 256):
             raise ValueError(t("physicsw.geometry"))
         state = self.state()
         values = {field["id"]: field["value"] for field in state["fields"]}
+        # CBPC stores one final scale per node. Resolve this at preview time so
+        # saved recipes with per-section context also respect a later override.
+        contact_contexts = {row["node"]: row.get("contact_context")
+                            for row in state["records"] if row["type"] == "contact"}
         result = {"mode": "configured_limits", "weight": weight, "records": [], "lines": [],
                   "warnings": copy.deepcopy(state["warnings"])}
         frames = frames or {}
@@ -451,13 +454,10 @@ class PhysicsWorkspace:
             out = []
             for item in items:
                 if isinstance(item, str):
-                    if item not in values:
-                        return None
-                    out.append(values[item])
-                elif type(item) in (int, float) and math.isfinite(item):
-                    out.append(float(item))
-                else:
+                    item = values.get(item)
+                if type(item) not in (int, float) or not -_PROVIDER_FLOAT_MAX <= item <= _PROVIDER_FLOAT_MAX:
                     return None
+                out.append(float(item))
             return out
 
         def warning(code, message, record):
@@ -467,28 +467,27 @@ class PhysicsWorkspace:
             row = copy.deepcopy(record)
             result["records"].append(row)
             if record.get("type") == "contact":
-                if not contact_geometry:
-                    row.update(status="withheld_unqualified_provider", local_endpoints=None, world_endpoints=None)
-                    warning("contact_geometry_withheld", t("physicsw.contactWithheld"), record.get("id"))
-                    continue
                 row.update(weight=weight, status="invalid_geometry", local_endpoints=None, world_endpoints=None)
                 geometry = record["geometry"]
                 low = [vector(endpoint, 4) for endpoint in geometry["low"]]
                 high = [vector(endpoint, 4) for endpoint in geometry["high"]]
-                if (any(endpoint is None or endpoint[3] < 0 for endpoint in low + high)):
+                if any(endpoint is None or endpoint[3] < 0 for endpoint in low + high):
                     warning("invalid_contact", t("physicsw.invalidContact"), record.get("id"))
                     continue
                 mix = weight / 100.0
                 ends = [[(1.0 - mix) * lo + mix * hi for lo, hi in zip(a, b)] for a, b in zip(low, high)]
-                row["local_endpoints"] = ends
                 if not all(math.isfinite(value) for endpoint in ends for value in endpoint):
                     warning("invalid_contact", t("physicsw.invalidContact"), record.get("id"))
                     continue
-                if record.get("contact_context") in _CONTACT_CONTEXT_HOLDS:
-                    row["status"] = "withheld_configured_context"
+                row["local_endpoints"] = ends
+                name = record["node"]
+                context = record.get("contact_context")
+                if context not in _CONTACT_CONTEXT_HOLDS and contact_contexts[name] == "nondefault_scale_weight":
+                    context = "nondefault_scale_weight"
+                if context in _CONTACT_CONTEXT_HOLDS:
+                    row.update(status="withheld_configured_context", contact_context=context)
                     warning("contact_context_withheld", t("physicsw.contactContextWithheld"), record.get("id"))
                     continue
-                name = record["node"]
                 node = _matrix(frames.get(name))
                 if node is None:
                     row["status"] = "unresolved_node" if name not in frames else "unsupported_frame"

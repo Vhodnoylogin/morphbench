@@ -31,6 +31,18 @@ _SYMBOLIC_ATTRIBUTES = {"name", "bodyA", "bodyB", "extends", "template", "file",
                         "a", "b", "bone", "frameRef"}
 
 
+def _numeric_tokens(text, separators):
+    """Return numeric spans only when the source separates adjacent numbers."""
+    tokens = list(_NUMBERS.finditer(text))
+    cursor = 0
+    for index, token in enumerate(tokens):
+        gap = text[cursor:token.start()]
+        if gap.strip(separators) or (index and not gap):
+            return []
+        cursor = token.end()
+    return [] if text[cursor:].strip(separators) else tokens
+
+
 def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source_name=None):
     """Normalize existing source without altering a character; reject oversized/unsafe input.
 
@@ -142,8 +154,8 @@ def _xml(text, result, group, field):
             stripped = token.strip()
             if stripped:
                 offset = len(token) - len(token.lstrip())
-                chunks = list(_NUMBERS.finditer(stripped))
-                if chunks and not _NUMBERS.sub("", stripped).strip(" \t\r\n,"):
+                chunks = _numeric_tokens(stripped, " \t\r\n,")
+                if chunks:
                     spans = [(chunk.start(), chunk.end()) for chunk in chunks]
                 else:
                     spans = [(0, len(stripped))]
@@ -331,9 +343,8 @@ def _cbpc(text, result, group, field):
                 result["warnings"].append({"code": "nonfinite", "message": t("physicsw.nonfinite"),
                                            "group": owner, "line": number})
             # A scalar or weight-0/weight-100 pair. Anything else remains opaque.
-            tokens = list(_NUMBERS.finditer(value_text))
-            remainder = _NUMBERS.sub("", value_text)
-            if tokens and not remainder.strip(" \t,|="):
+            tokens = _numeric_tokens(value_text, " \t,|=")
+            if tokens:
                 alias, separator, parameter = key.rpartition(".")
                 alias = alias if separator else section or t("physicsw.file")
                 parameter = parameter if separator else key
@@ -355,14 +366,14 @@ def _cbpc(text, result, group, field):
                 cursor += len(raw)
                 continue
         stripped = line.strip()
-        tokens = list(_NUMBERS.finditer(line))
+        tokens = _numeric_tokens(line, " \t\r\n,&|:")
         if section and section.lower() not in non_geometry and stripped and stripped[0] in "+-.0123456789":
             result["records"].append({"id": "r%d" % len(result["records"]), "type": "raw",
                                       "group": owner, "label": section, "line": number,
                                       "range_supported": False, "interpretation": t("physicsw.unsupportedContact")})
             result["warnings"].append({"code": "unsupported_contact", "message": t("physicsw.unsupportedContact"),
                                        "group": owner, "line": number})
-        if tokens and stripped and not _NUMBERS.sub("", line).strip(" \t\r\n,&|:"):
+        if tokens:
             for index, token in enumerate(tokens):
                 field(cursor + token.start(), cursor + token.end(), owner,
                       t("physicsw.component", index=index + 1), component=index)

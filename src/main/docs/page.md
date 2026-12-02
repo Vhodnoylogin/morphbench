@@ -27,7 +27,7 @@ python mb.py serve --root "D:\SteamLibrary\steamapps\common\SkyrimVR\Data"
 The workspace offers **Morphs**, **Colliders** and **Physics**.
 Body Slots has no built-in tab.
 Use [the workspace guide](workspace.md#physics-configuration) for configuration editing,
-nominal FSMP limits and CBPC source editing. CBPC spatial preview is withheld; no provider solver runs.
+nominal FSMP limits and a static preview of CBPC spheres and capsules at the selected actor weight.
 The common collider inspector supports visual capsule movement, settings sources including PPB,
 and new-file export. It has no separate PPB tab; see [workspace.md](workspace.md) for gestures,
 source association and saved recipes.

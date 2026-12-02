@@ -2,8 +2,10 @@
 
 ## [0.9.0] — 2026-11-12
 
-- Follow a mesh's declared BODYTRI. Keep exact morph data in the browser and save
-  presets with the loaded NIF/TRI hashes and full coefficients.
+- Follow a mesh's declared BODYTRI when opening it and in the default catalogue.
+  Keep exact morph data in the browser and save presets with the loaded NIF/TRI
+  hashes and full coefficients.
+- Measure large and tiny Float32 offsets accurately in morph statistics and physics reports.
 - Preserve untouched native Havok capsule fields and list structure during export.
   Mark wrapped shapes, spheres and filtered lists read-only.
 - Use provider Float32 values for FSMP limits and CBPC weight interpolation.

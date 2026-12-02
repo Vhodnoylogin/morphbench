@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,66 @@ def find(document, label):
 
 
 class TestPhysicsEvidence(unittest.TestCase):
+    def test_morph_displacement_keeps_the_float32_input_range_in_strict_json(self):
+        np = common.np
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = common.MorphBench(common.config(temporary))
+            shape = common.grid("body", 2, 2)
+            largest = np.finfo(np.float32).max
+            smallest = np.nextafter(np.float32(0), np.float32(1))
+            cases = (
+                ("large", (largest, largest, 0), -1.0),
+                ("small", (smallest, smallest, 0), 1.0),
+                ("control", (0, 3, 4), -0.5),
+                ("zero", (0, 0, 0), 1.0),
+            )
+            indices = np.array([0, shape.vertex_count], dtype="<i4")
+            morphs = {
+                name: common.Morph(name, "body", indices,
+                                   np.array([offset, (largest, 0, 0)], dtype="<f4"))
+                for name, offset, _ in cases
+            }
+            source = Path(temporary) / "body.tri"
+            bench.attach(common.model(shape), common.MorphSet(source, "TRIP", {"body": morphs}))
+            for name, offset, value in cases:
+                with self.subTest(morph=name):
+                    bench.set_sliders({name: value}, replace=True)
+                    with np.errstate(over="raise", invalid="raise", under="raise"):
+                        report = bench.physics_evidence()
+                    report = json.loads(json.dumps(report, allow_nan=False))
+                    row = report["preview"]["shapes"][0]["morphs"][name]
+                    length = math.hypot(*(float(component) for component in offset)) * abs(value)
+                    self.assertTrue(math.isclose(row["maxOffsetAtValue"], length, rel_tol=1e-15),
+                                    (row["maxOffsetAtValue"], length))
+                    self.assertEqual((row["vertices"], row["outOfRangeVertices"]), (1, 1))
+                    self.assertEqual(row["deltaSha256"],
+                                     sha256(indices.tobytes() + morphs[name].offsets.tobytes()).hexdigest())
+
+    def test_workspace_cli_exports_a_large_finite_morph_displacement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cfg = common.config(root)
+            nif, tri_path, report = (root / name for name in ("body.nif", "body.tri", "evidence.json"))
+            verts = [(0, 0, 0), (2, 0, 0), (0, 2, 0)]
+            common.write_nif(common.load_pynifly(cfg), nif, {"body": {
+                "verts": verts, "tris": [(0, 1, 2)],
+                "uvs": [(0, 0), (1, 0), (0, 1)], "normals": [(0, 0, 1)] * 3}},
+                game="SKYRIMSE")
+            # One TRIP shape, morph, and vertex. Keep the large scale in the
+            # Float32 multiplier field to exercise the reader's full range.
+            scale = float(common.np.float32(1e30))
+            tri_path.write_bytes(b"PIRT\x01\x00\x04body\x01\x00\x05Large"
+                                 + struct.pack("<fHH3h", scale, 1, 0, 1, 1, 0))
+            expected = math.hypot(scale, scale)
+            command = [sys.executable, str(common.REPOSITORY / "mb.py"), "workspace", str(nif),
+                       "--tri", str(tri_path), "--slider", "Large=1", "--parity-out", str(report)]
+            completed = subprocess.run(command, capture_output=True, cwd=root)
+            self.assertEqual(completed.returncode, 0, completed.stderr.decode("utf-8"))
+            parsed = json.loads(report.read_bytes())
+            json.dumps(parsed, allow_nan=False)
+            self.assertTrue(math.isclose(parsed["preview"]["shapes"][0]["morphs"]["Large"]["maxOffsetAtValue"],
+                                         expected, rel_tol=1e-15))
+
     def test_records_exact_xml_and_rest_frames_independently_of_a_paused_trace(self):
         with tempfile.TemporaryDirectory() as temporary:
             trace = Path(temporary) / "trace.json"

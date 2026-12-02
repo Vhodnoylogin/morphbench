@@ -118,10 +118,13 @@ class Morph:
         reads back by the same number - and yet it moves not a single vertex."""
         return self.vertex_count == 0
 
-    def lengths(self) -> np.ndarray:
+    def lengths(self, *, mask: np.ndarray | None = None) -> np.ndarray:
+        """Return Float64 lengths of all offsets or only those selected by a mask."""
         if self.is_empty:
-            return np.zeros(0, dtype=np.float32)
-        return np.linalg.norm(self.offsets, axis=1)
+            return np.zeros(0, dtype=np.float64)
+        offsets = self.offsets if mask is None else self.offsets[mask]
+        # Square in Float64 to preserve both ends of the Float32 input range.
+        return np.linalg.norm(offsets.astype(np.float64, copy=False), axis=1)
 
     @property
     def max_shift(self) -> float:

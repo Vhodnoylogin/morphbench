@@ -1,10 +1,8 @@
 """Browsing meshes: what bodies a folder holds, and which morph file goes with each.
 
-The catalogue walks a root, finds the `.nif` files and looks beside each one for a `.tri`:
-either the same name, or the same name without the weight suffix `_0`/`_1`. Nothing is
-opened - only names, plus the morph header read from the first few bytes - so walking the
-thousands of meshes of a build needs neither nifly nor a second per mesh. Opening the one
-that was picked is the facade's business.
+Under a loose-game meshes tree, a BODYTRI declaration takes precedence over a same-name
+or weight-suffix sibling. A byte scan identifies candidates for a native metadata read.
+The catalogue does not decode vertex data or apply morphs.
 """
 from __future__ import annotations
 
@@ -12,8 +10,10 @@ import numbers
 import os
 from pathlib import Path, PureWindowsPath
 
-from .environment import dir_exists, file_exists
+from .config import Config
+from .environment import Environment, dir_exists, file_exists
 from .i18n import t
+from .model import BODY_TRI_KEY, read_body_tri_bindings
 
 
 def _tri_stems(nif_stem: str) -> tuple[str, ...]:
@@ -48,6 +48,25 @@ def _body_tri_path(value: str) -> PureWindowsPath | None:
     return path
 
 
+def _mesh_root(folder: Path) -> Path | None:
+    folder = folder.absolute()
+    return next((path for path in (folder, *folder.parents) if path.name.lower() == "meshes"), None)
+
+
+def _may_have_body_tri(nif: Path) -> bool:
+    """Screen for the literal key before asking the native reader about its attachments."""
+    overlap = b""
+    try:
+        with open(nif, "rb") as stream:
+            while block := stream.read(128 * 1024):
+                if BODY_TRI_KEY in block or BODY_TRI_KEY in overlap + block[:len(BODY_TRI_KEY) - 1]:
+                    return True
+                overlap = block[-(len(BODY_TRI_KEY) - 1):]
+    except OSError:
+        return False
+    return False
+
+
 def resolve_morph_source(nif: Path, bindings: tuple[str, ...] | None, allows):
     """Prefer a declared loose-game path over a diagnostic name match."""
     if bindings is None:
@@ -60,7 +79,7 @@ def resolve_morph_source(nif: Path, bindings: tuple[str, ...] | None, allows):
         return None, "invalid"
     if len(relative_paths) != 1:
         return None, "ambiguous"
-    mesh_root = next((parent for parent in nif.absolute().parents if parent.name.lower() == "meshes"), None)
+    mesh_root = _mesh_root(nif.parent)
     if mesh_root is None:
         return find_tri(nif), "detached"
     path = mesh_root.joinpath(*relative_paths.pop().parts)
@@ -106,19 +125,25 @@ class Catalog:
     """The meshes under a root, with their morphs matched. The walk happens once, at the
     first question; `rescan()` repeats it."""
 
-    def __init__(self, root, subdirs=None, with_morphs: bool = True):
+    def __init__(self, root, subdirs=None, with_morphs: bool = True, *,
+                 environment: Environment | None = None):
         self.root = Path(root)
         if not dir_exists(self.root):
             raise FileNotFoundError(t("catalog.noFolder", path=self.root))
         self.subdirs = [str(s) for s in (subdirs or [])]
         self.with_morphs = bool(with_morphs)
+        self._environment = environment
         self._entries: list[CatalogEntry] | None = None
 
     # ---- the walk ---------------------------------------------------------------------
-    def _walk_roots(self) -> list[Path]:
+    def _walk_roots(self, environment: Environment | None) -> list[Path]:
         """Where to look: the named subfolders of the root if they are there, the whole
         root otherwise."""
-        found = [self.root / s for s in self.subdirs if dir_exists(self.root / s)]
+        if environment is not None and not environment.allows(self.root):
+            return []
+        folders = (self.root / subdir for subdir in self.subdirs)
+        found = [folder for folder in folders
+                 if (environment is None or environment.allows(folder)) and dir_exists(folder)]
         return found or [self.root]
 
     @staticmethod
@@ -137,7 +162,10 @@ class Catalog:
     def rescan(self) -> list[CatalogEntry]:
         entries: list[CatalogEntry] = []
         seen: set[str] = set()
-        for base in self._walk_roots():
+        environment = self._environment
+        if environment is None and Environment.inside_mo2():
+            environment = Environment(Config())
+        for base in self._walk_roots(environment):
             for dirpath, dirs, files in os.walk(base):
                 # Linked folders (junctions) are walked - that is how mod folders are put
                 # together - but every real folder only once: a loop back into the root is
@@ -158,14 +186,25 @@ class Catalog:
                 if not nifs:
                     continue
                 folder = Path(dirpath)
+                under_meshes = _mesh_root(folder) is not None
                 for f in sorted(nifs, key=str.lower):
-                    stems = _tri_stems(f[:-4].lower())
-                    tri_name = next((tris[stem] for stem in stems if stem in tris), None)
-                    tri = folder / tri_name if tri_name else None
+                    nif = folder / f
+                    bindings = None
+                    if under_meshes and _may_have_body_tri(nif):
+                        if environment is None:
+                            environment = Environment(Config())
+                        bindings = read_body_tri_bindings(nif, environment.cfg)
+                    if bindings:
+                        tri, _ = resolve_morph_source(nif, bindings, environment.allows)
+                        kind = "TRIP" if tri is not None else None
+                    else:
+                        stems = _tri_stems(f[:-4].lower())
+                        tri_name = next((tris[stem] for stem in stems if stem in tris), None)
+                        tri = folder / tri_name if tri_name else None
+                        kind = self._peek_kind(tri) if tri is not None else None
                     if self.with_morphs and tri is None:
                         continue
-                    kind = self._peek_kind(tri) if tri is not None else None
-                    entries.append(CatalogEntry(self.root, folder / f, tri, kind))
+                    entries.append(CatalogEntry(self.root, nif, tri, kind))
         entries.sort(key=lambda e: e.name.lower())
         self._entries = entries
         return entries

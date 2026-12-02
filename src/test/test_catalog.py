@@ -2,8 +2,8 @@
 """Browsing meshes and the surroundings: what bodies a folder holds, which of them got morphs
 matched, and where looking is allowed.
 
-The tree is built in a temporary folder out of empty files: the catalogue opens no mesh, names
-and the first bytes of the morph file are enough for it. What this catches: a lost weight
+The tree is built in a temporary folder out of empty files: without a BODYTRI candidate the
+catalogue can match names and recognise morph headers without PyNifly. What this catches: a lost weight
 suffix (_0/_1), the case of an extension, a mesh with no pair, a junk header taken for a
 format, subfolders from the settings that did not narrow the walk, a browse cache that
 outlived its rescan, and the limit under MO2 letting a folder outside Data through. MO2 is
@@ -360,6 +360,8 @@ class TestFacadeCatalog(unittest.TestCase):
             self.assertEqual(names(bench.catalog()),
                              [n[len("meshes/"):] for n in WITH_MORPHS])
             self.assertEqual(names(bench.catalog(data / "a")), ["body_0.nif", "body_1.nif", "head.nif"])
+            restricted = self.bench(catalogRoot=str(data), catalogSubdirs=["../other"])
+            self.assertEqual(names(restricted.catalog()), [n[len("meshes/"):] for n in WITH_MORPHS])
 
     def test_open_entry_opens_real_nif(self):
         """open_entry opens a mesh from the browse by number, by name and by substring. This

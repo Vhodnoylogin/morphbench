@@ -64,10 +64,12 @@ def _shape_morph(shape, morph, value):
     keep = (indices >= 0) & (indices < shape.vertex_count)
     digest = sha256(indices.astype("<i4", copy=False).tobytes())
     digest.update(morph.offsets.astype("<f4", copy=False).tobytes())
+    max_offset = abs(value) * float(morph.lengths(mask=keep).max(initial=0.0))
+    if not np.isfinite(max_offset):
+        raise ValueError(t("core.sliderGeometry"))
     return {"status": "present", "vertices": int(np.count_nonzero(keep)),
             "outOfRangeVertices": int(np.count_nonzero(~keep)), "deltaSha256": digest.hexdigest(),
-            "maxOffsetAtValue": (abs(value) * float(np.linalg.norm(morph.offsets[keep], axis=1).max())
-                                 if keep.any() else 0.0)}
+            "maxOffsetAtValue": max_offset}
 
 
 def _shape_evidence(shape, morphs, sliders, visible, ambiguous):

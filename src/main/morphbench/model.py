@@ -25,6 +25,9 @@ from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scen
 from .i18n import t
 
 
+BODY_TRI_KEY = b"BODYTRI"
+
+
 def load_nifly(cfg: Config):
     """The PyNifly wrapper is loaded once in the life of the process: it drags NiflyDLL in
     behind it."""
@@ -160,6 +163,19 @@ def _read_string_bindings(nif, pynifly, graph: NifSceneGraph,
 def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
                         limit: int) -> tuple[str, ...] | None:
     return _read_string_bindings(nif, pynifly, graph, limit, b"HDT Skinned Mesh Physics Object")
+
+
+def read_body_tri_bindings(path: Path, cfg: Config) -> tuple[str, ...] | None:
+    """Read only the scene graph and its BODYTRI declarations for a catalogue entry."""
+    try:
+        pynifly = load_nifly(cfg)
+        nif = open_nif(pynifly, path)
+        with reading_nif(path):
+            limit = cfg["visibilityGraphLimit"]
+            graph = read_nif_scene_graph(nif, pynifly, nif.shapes, limit)
+            return _read_string_bindings(nif, pynifly, graph, limit, BODY_TRI_KEY)
+    except (ImportError, OSError, ValueError, KeyError):
+        return None
 
 
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
@@ -470,7 +486,7 @@ class BodyModel:
             graph = read_nif_scene_graph(nif, pynifly, nif.shapes, graph_limit)
             visibility = read_file_visibility(nif, pynifly, graph_limit, graph=graph)
             fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
-            body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, b"BODYTRI")
+            body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, BODY_TRI_KEY)
             for s in nif.shapes:
                 verts = np.asarray(s.verts, dtype=np.float32).reshape(-1, 3)
                 tris = np.asarray(s.tris, dtype=np.int32).reshape(-1, 3)

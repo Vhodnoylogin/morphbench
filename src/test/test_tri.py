@@ -279,17 +279,19 @@ class TestDeclaredBodyTri(unittest.TestCase):
         trip.set_morphs("body", {"Scale": targets(self.verts, {0: (0., 0., shift)})}, self.verts)
         trip.write(str(path))
 
-    def write_mesh(self, *declarations):
+    def write_mesh(self, *declarations, key="BODYTRI"):
         nif = self.pynifly.NifFile()
         nif.initialize("SKYRIMSE", str(self.nif))
         shape = nif.createShapeFromData("body", self.verts, [(0, 1, 2)],
                                         [(0., 0.), (1., 0.), (0., 1.)], [(0., 0., 1.)] * 3)
         for parent, path in zip((shape, nif.rootNode), declarations):
-            self.pynifly.NiStringExtraData.New(nif, "BODYTRI", path, parent=parent)
+            self.pynifly.NiStringExtraData.New(nif, key, path, parent=parent)
         nif.save()
 
     def test_catalog_and_direct_open_choose_the_declared_file_over_a_sibling(self):
         self.write_mesh(r"actors\different.tri", "ACTORS/different.tri")
+        row, = self.bench.catalog(self.root)
+        self.assertEqual((Path(row["tri"]), row["kind"]), (self.actual, "TRIP"))
         summary = self.bench.open_entry("meshes/armor/model_1.nif", self.root)
         self.assertEqual(Path(summary["tri"]), self.actual)
         binding = self.bench.morph_binding()
@@ -307,6 +309,21 @@ class TestDeclaredBodyTri(unittest.TestCase):
         self.bench.set_slider("Scale", 0.5)
         self.assertAlmostEqual(self.bench.deformed("body")[0, 2], -1.5)
 
+    def test_default_catalog_finds_a_declaration_with_no_sibling_tri(self):
+        self.write_mesh(r"actors\different.tri")
+        self.decoy.unlink()
+        row, = self.bench.catalog(self.nif.parent)
+        self.assertEqual((row["name"], Path(row["tri"]), row["kind"]),
+                         (self.nif.name, self.actual, "TRIP"))
+        summary = self.bench.open_entry(row["name"], self.nif.parent)
+        self.assertEqual(Path(summary["tri"]), self.actual)
+        self.assertEqual(summary["morphs"], 1)
+
+    def test_unrelated_string_containing_the_key_keeps_sibling_matching(self):
+        self.write_mesh(r"actors\different.tri", key="NOT_BODYTRI")
+        row, = self.bench.catalog(self.root)
+        self.assertEqual(Path(row["tri"]), self.decoy)
+
     def test_unresolvable_or_unsafe_declared_file_does_not_open_the_decoy(self):
         for declarations, status in (((r"actors\missing.tri",), "missing"),
                                      ((r"..\actors\different.tri",), "invalid"),
@@ -314,6 +331,9 @@ class TestDeclaredBodyTri(unittest.TestCase):
                                      ((r"actors\different.tri", r"armor\model.tri"), "ambiguous")):
             with self.subTest(declarations=declarations):
                 self.write_mesh(*declarations)
+                self.assertEqual(self.bench.catalog(self.root, rescan=True), [])
+                row, = self.bench.catalog(self.root, with_morphs=False, rescan=True)
+                self.assertEqual((row["tri"], row["kind"]), (None, None))
                 summary = self.bench.open(self.nif)
                 self.assertIsNone(summary["tri"])
                 self.assertEqual(self.bench.morph_binding()["status"], status)

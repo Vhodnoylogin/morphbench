@@ -9,6 +9,8 @@ over on it. Vertex numbers past the end of the mesh are the second quiet breakag
 file was built against another mesh, and the tool has to clip such numbers rather than fall
 over in the middle of a report.
 """
+import json
+import math
 import os
 import sys
 import tempfile
@@ -120,6 +122,27 @@ class TestApply(unittest.TestCase):
         self.assertEqual(out.shape, self.verts.shape)
         self.assertTrue(np.allclose(out[1], [1, 0, 1]))
         self.assertTrue(np.array_equal(out[[0, 2, 3]], self.verts[[0, 2, 3]]))
+
+
+class TestDisplacementStats(unittest.TestCase):
+    def test_stats_keep_finite_max_and_mean_across_the_float32_input_range(self):
+        with tempfile.TemporaryDirectory() as folder:
+            largest = float(np.finfo(np.float32).max)
+            smallest = float(np.nextafter(np.float32(0), np.float32(1)))
+            large = common.morph("Large", "body", [0, 1], [(largest, largest, 0), (largest, 0, 0)])
+            small = common.morph("Small", "body", [2], [(smallest, smallest, 0)])
+            shape = common.grid("body", 2, 2)
+            bench = common.bench(folder, common.model(shape), common.morph_set(large, small))
+            bench.set_slider("Large", 1)
+            self.assertTrue(np.isfinite(bench.deformed("body")).all())
+            with np.errstate(over="raise", under="raise"):
+                rows = bench.morph_stats()
+                small_length = small.lengths()[0]
+            rows = common.by_key(json.loads(json.dumps(rows, allow_nan=False)), "morph")
+            large_length = math.hypot(largest, largest)
+            self.assertTrue(math.isclose(rows["Large"]["maxShift"], large_length, rel_tol=1e-15))
+            self.assertTrue(math.isclose(rows["Large"]["meanShift"], (large_length + largest) / 2, rel_tol=1e-15))
+            self.assertTrue(math.isclose(small_length, math.hypot(smallest, smallest), rel_tol=1e-15))
 
 
 class TestOutOfRangeAcrossFacade(unittest.TestCase):

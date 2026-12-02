@@ -190,7 +190,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         key = (os.path.normcase(str(root)), bool(with_morphs))
         cat = self._catalogs.get(key)
         if cat is None or rescan:
-            cat = Catalog(root, self.cfg["catalogSubdirs"], with_morphs)
+            cat = Catalog(root, self.cfg["catalogSubdirs"], with_morphs, environment=self.env)
             self._catalogs[key] = cat
         return cat.as_dicts()
 

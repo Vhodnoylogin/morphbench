@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -22,14 +23,18 @@ class Output(io.StringIO):
 
 class TestApplicationSource(unittest.TestCase):
     def test_package_inputs_must_correspond_to_the_named_git_tree(self):
-        with tempfile.TemporaryDirectory() as folder:
+        # The new repository needs no inherited connector Git configuration.
+        with (tempfile.TemporaryDirectory() as folder,
+              mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "0"})):
             root = Path(folder).resolve()
             home = root / "src" / "main"
             home.mkdir(parents=True)
 
             def git(*args):
-                return subprocess.run(["git", "-C", str(root), *args], capture_output=True,
-                                      text=True, check=True, timeout=15).stdout.strip()
+                result = subprocess.run(["git", *args], cwd=root, capture_output=True,
+                                        text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout.strip()
 
             git("init", "-q")
             (root / ".gitignore").write_text("extra.py\n", encoding="utf-8")

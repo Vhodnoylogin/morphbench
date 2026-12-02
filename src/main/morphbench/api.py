@@ -318,11 +318,6 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "nif": str(self.model.path),
             "tri": str(self.morph_set.path) if self.morph_set else None,
             "triKind": self.morph_set.kind if self.morph_set else None,
-            "morphSource": {"status": self._morph_source,
-                            "bodyTri": (None if self.model.body_tri_bindings is None
-                                        else list(self.model.body_tri_bindings)),
-                            "nifSha256": self.model.source_sha256,
-                            "triSha256": self.morph_set.source_sha256 if self.morph_set else None},
             "shapes": len(self.model.shapes),
             "vertices": self.model.vertex_count,
             "bones": (len(self.model.bone_names()) if self.model.vertex_count
@@ -334,6 +329,14 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "bounds": {"min": [round(float(x), 1) for x in lo],
                        "max": [round(float(x), 1) for x in hi]},
         }
+
+    def morph_binding(self) -> dict:
+        """Diagnose the loaded TRI association without changing the summary contract."""
+        self._require()
+        bindings = self.model.body_tri_bindings
+        return {"status": self._morph_source, "bodyTri": list(bindings) if bindings is not None else None,
+                "nifSha256": self.model.source_sha256,
+                "triSha256": self.morph_set.source_sha256 if self.morph_set else None}
 
     # ---- questions about the mesh -----------------------------------------------------
     def shapes(self) -> list[dict]:

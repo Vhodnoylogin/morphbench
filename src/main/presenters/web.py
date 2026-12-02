@@ -265,7 +265,7 @@ class WebPage:
                               "radius": float(view.focus_radius)})
 
         return {
-            "summary": summary,
+            "summary": {**summary, "morphSource": bench.morph_binding()},
             "names": {"nif": Path(summary["nif"]).name,
                       "tri": Path(summary["tri"]).name if summary["tri"] else None,
                       "skeleton": Path(summary["skeleton"]).name if summary["skeleton"] else None,

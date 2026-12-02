@@ -292,16 +292,18 @@ class TestDeclaredBodyTri(unittest.TestCase):
         self.write_mesh(r"actors\different.tri", "ACTORS/different.tri")
         summary = self.bench.open_entry("meshes/armor/model_1.nif", self.root)
         self.assertEqual(Path(summary["tri"]), self.actual)
-        self.assertEqual(summary["morphSource"], {
+        binding = self.bench.morph_binding()
+        self.assertEqual(binding, {
             "status": "bodytri", "bodyTri": ["ACTORS/different.tri", r"actors\different.tri"],
             "nifSha256": sha256(self.nif.read_bytes()).hexdigest(),
             "triSha256": sha256(self.actual.read_bytes()).hexdigest(),
         })
         self.bench.set_slider("Scale", 0.5)
         self.assertAlmostEqual(self.bench.deformed("body")[0, 2], 1.)
-        self.assertEqual(self.bench.open(self.nif)["morphSource"], summary["morphSource"])
-        explicit = self.bench.open(self.nif, self.decoy)
-        self.assertEqual(explicit["morphSource"]["status"], "explicit")
+        self.bench.open(self.nif)
+        self.assertEqual(self.bench.morph_binding(), binding)
+        self.bench.open(self.nif, self.decoy)
+        self.assertEqual(self.bench.morph_binding()["status"], "explicit")
         self.bench.set_slider("Scale", 0.5)
         self.assertAlmostEqual(self.bench.deformed("body")[0, 2], -1.5)
 
@@ -314,7 +316,7 @@ class TestDeclaredBodyTri(unittest.TestCase):
                 self.write_mesh(*declarations)
                 summary = self.bench.open(self.nif)
                 self.assertIsNone(summary["tri"])
-                self.assertEqual(summary["morphSource"]["status"], status)
+                self.assertEqual(self.bench.morph_binding()["status"], status)
                 self.assertEqual(summary["morphs"], 0)
 
     def test_detached_sibling_is_kept_for_inspection_and_not_marked_as_bound(self):
@@ -324,7 +326,7 @@ class TestDeclaredBodyTri(unittest.TestCase):
         loose_nif.write_bytes(self.nif.read_bytes())
         loose_tri.write_bytes(self.decoy.read_bytes())
         summary = self.bench.open(loose_nif)
-        self.assertEqual(summary["morphSource"]["status"], "detached")
+        self.assertEqual(self.bench.morph_binding()["status"], "detached")
         self.assertEqual(Path(summary["tri"]), loose_tri)
 
     def test_browser_replay_command_keeps_small_nonzero_coefficient(self):

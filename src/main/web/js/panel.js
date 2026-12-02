@@ -340,7 +340,7 @@ class Panel {
   // without morphs; picking one goes back to the same server with a different query.
   buildModel() {
     const bench = this.bench, names = bench.names, srv = bench.server;
-    const morphSource = bench.summary?.morphSource;
+    const morphSource = bench._payload?.morphBinding;
     const sourceLabel = {bodytri: T.morphSourceBodyTri, detached: T.morphSourceDetached,
       sibling: T.morphSourceSibling, explicit: T.morphSourceExplicit, missing: T.morphSourceMissing,
       unreadable: T.morphSourceUnreadable, invalid: T.morphSourceInvalid,

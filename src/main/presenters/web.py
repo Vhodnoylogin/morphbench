@@ -265,7 +265,7 @@ class WebPage:
                               "radius": float(view.focus_radius)})
 
         return {
-            "summary": {**summary, "morphSource": bench.morph_binding()},
+            "summary": summary,
             "names": {"nif": Path(summary["nif"]).name,
                       "tri": Path(summary["tri"]).name if summary["tri"] else None,
                       "skeleton": Path(summary["skeleton"]).name if summary["skeleton"] else None,
@@ -313,6 +313,7 @@ class WebPage:
             "view": bench.view_state(precise=True),
             "sliders": bench.sliders(),
             "morphSource": bench.morph_source(),
+            "morphBinding": bench.morph_binding() if bench.is_open() else None,
             "server": self._server(),
             # The page's labels travel ready-made: a script in the browser cannot reach
             # the language catalogue.

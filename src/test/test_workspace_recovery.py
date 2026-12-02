@@ -188,6 +188,34 @@ console.log(JSON.stringify({recipe,recovered:fresh.collider_edit_state()}));
         fresh.workspace_replay(browser["recipe"]["actions"])
         self.assertEqual(fresh.collider_edit_state(), self.bench.collider_edit_state())
 
+    def test_equal_geometry_replacement_is_an_edit_on_page_and_in_download(self):
+        source = two_material_skeleton(self.cfg, self.root)
+        self.bench.attach(common.model(common.grid("body", 2, 2)),
+                          rig=ColliderSet.from_nif(source, self.cfg))
+        browser = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), """
+const bench=new BenchMirror(DATA),before=bench.collider_edit_state();
+const cap=before.capsules[1];
+bench.collider_remove(cap.bone,cap.index);
+bench.collider_add(cap.bone,cap.p1,cap.p2,cap.radius);
+console.log(JSON.stringify({recipe:bench.workspace_recipe(),after:bench.collider_edit_state()}));
+""")
+        self.assertEqual(browser["after"]["changed"], ["A"])
+        self.assertEqual(browser["after"]["capsules"][1]["sourceBlock"], -1)
+        replay = MorphBench(self.cfg)
+        replay.open_skeleton(source)
+        replay.workspace_replay(browser["recipe"]["actions"])
+        self.assertEqual(replay.collider_edit_state()["capsules"], browser["after"]["capsules"])
+        output = self.root / "replacement.nif"
+        output.write_bytes(owner(self.bench).api_skeleton(browser["recipe"]))
+        after = ColliderSet.from_nif(output, self.cfg).body("A").capsules
+        before = self.bench.rig.body("A").capsules
+        for original, replacement in zip(before, after):
+            np.testing.assert_array_equal(original.p1, replacement.p1)
+            np.testing.assert_array_equal(original.p2, replacement.p2)
+            self.assertAlmostEqual(original.radius, replacement.radius)
+        self.assertNotEqual(before[0].material, before[1].material)
+        self.assertEqual(after[0].material, after[1].material)
+
     def test_fit_preview_ignores_edit_budget_and_creates_no_editable_owners(self):
         skin = common.grid("body", 4, 4, bones={"A": common.bone("A", range(16))})
         bench = MorphBench(self.cfg)

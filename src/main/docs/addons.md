@@ -354,9 +354,8 @@ do not resolve game overrides or simulate physics.
 Arrays are detached copies. Changing them changes only the add-on's copy. Positions are in
 model space, in game units; they do not include the view camera transform. Capsules have a
 different, explicitly body-local frame; do not compare their endpoints directly with model-space
-vertices. Use the appropriate snapshot matrices when converting frames. Geometry has the browser
-payload's precision: its morph deltas are int16-quantized. It is not a promise of bit-for-bit
-agreement with original floating-point source calculations or runtime skinning.
+vertices. Use the appropriate snapshot matrices when converting frames. Geometry uses the
+Float32 morph deltas read by Morphbench. It describes the model before runtime skinning.
 
 Host error codes include `invalidParams`, `unknownMethod`, `serverRequired`, `noMesh`,
 `unknownShape`, `incompatibleApi` and `staleGeneration`. Session-data errors are described below.
@@ -509,9 +508,8 @@ instant shutdown of another open viewer is not promised. Session-data storage re
 separate contract below and does not preserve preview handles or automatically restore edits.
 
 These operations do not write source files, configuration or installed add-on packages, and
-require no new native Runtime or Launcher binaries. They show file-based offline previews,
-not game physics, contacts or runtime skinning. The existing int16-quantized browser morph
-payload remains in use; matching views are not proof of bit-for-bit native calculation.
+require no new native Runtime or Launcher binaries. They show file-based offline previews.
+Game physics, contacts and runtime skinning require observation in the game.
 
 ## Add-on session data
 

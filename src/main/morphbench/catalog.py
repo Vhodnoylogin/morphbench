@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numbers
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .environment import dir_exists, file_exists
 from .i18n import t
@@ -35,6 +35,40 @@ def find_tri(nif: Path) -> Path | None:
         if file_exists(candidate):
             return candidate
     return None
+
+
+def _body_tri_path(value: str) -> PureWindowsPath | None:
+    """A BODYTRI is a Windows path relative to the game's meshes directory."""
+    path = PureWindowsPath(value)
+    if (path.anchor or path.suffix.lower() != ".tri"
+            or any(part == ".." or part.endswith((" ", "."))
+                   or any(char in '<>:"|?*' or ord(char) < 32 for char in part)
+                   for part in path.parts)):
+        return None
+    return path
+
+
+def resolve_morph_source(nif: Path, bindings: tuple[str, ...] | None, allows):
+    """Prefer a declared loose-game path over a diagnostic name match."""
+    if bindings is None:
+        return find_tri(nif), "unreadable"
+    if not bindings:
+        path = find_tri(nif)
+        return path, "sibling" if path is not None else "none"
+    relative_paths = {_body_tri_path(value) for value in bindings}
+    if None in relative_paths:
+        return None, "invalid"
+    if len(relative_paths) != 1:
+        return None, "ambiguous"
+    mesh_root = next((parent for parent in nif.absolute().parents if parent.name.lower() == "meshes"), None)
+    if mesh_root is None:
+        return find_tri(nif), "detached"
+    path = mesh_root.joinpath(*relative_paths.pop().parts)
+    if not allows(path) or not file_exists(path):
+        return None, "missing"
+    if Catalog._peek_kind(path) != "TRIP":
+        return None, "invalid"
+    return path, "bodytri"
 
 
 class CatalogEntry:

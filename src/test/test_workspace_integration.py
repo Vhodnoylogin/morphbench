@@ -99,6 +99,43 @@ class TestWorkspaceCli(unittest.TestCase):
             code = mb.main(["workspace", *map(str, args)])
         return code, stdout.getvalue(), stderr.getvalue()
 
+    def test_morph_preset_replaces_the_vector_and_checks_exact_assets(self):
+        source = {"nifSha256": "1" * 64, "triSha256": "2" * 64}
+        model, morphs = common.sample_model(), common.sample_morphs()
+        model.source_sha256, morphs.source_sha256 = source.values()
+        bench = MorphBench(self.cfg)
+        bench.attach(model, morphs)
+        bench.set_sliders({"Up": 0.0004, "Tip": 0.35})
+        expected = bench.deformed("body").reshape(-1).tolist()
+        result = run_browser(self, self.root, WebPage(bench).payload(), """
+const original=new BenchMirror(DATA), recipe=original.morph_recipe();
+const target=new BenchMirror(DATA);target.reset_sliders();target.set_slider('Wide',0.5);
+target.workspace_replay(recipe.actions);
+const saved=[target.sliders(),Array.from(target.deformed('body'))];
+let stale=false, rolledBack=false;
+try{target.workspace_replay([{method:'morph_restore',args:[{...DATA.morphSource,triSha256:'a'.repeat(64)},[]]}]);}catch(_){stale=true;}
+try{
+  target.workspace_replay([{method:'morph_restore',args:[DATA.morphSource,[]]},{method:'workspace_tab',args:['bad']}]);
+}catch(_){rolledBack=true;}
+console.log(JSON.stringify({recipe,saved,stale,rolledBack,after:Array.from(target.deformed('body'))}));
+""")
+        self.assertEqual(result["recipe"]["actions"], [action("morph_restore", source, [["Up", 0.0004], ["Tip", 0.35]])])
+        self.assertEqual(result["saved"], [bench.sliders(), expected])
+        self.assertEqual(result["after"], expected)
+        self.assertTrue(result["stale"] and result["rolledBack"])
+        bench.reset_sliders()
+        bench.set_slider("Wide", 0.5)
+        bench.workspace_replay(bench.workspace_actions(result["recipe"]))
+        np.testing.assert_array_equal(bench.deformed("body").reshape(-1), expected)
+        before = bench.sliders()
+        for invalid in ({**source, "triSha256": "a" * 64}, None):
+            with self.assertRaises(ValueError):
+                bench.workspace_replay([action("morph_restore", invalid, [])])
+        with self.assertRaises(ValueError):
+            bench.workspace_replay([action("morph_restore", source, []), action("workspace_tab", "invalid")])
+        self.assertEqual(bench.sliders(), before)
+        self.assertEqual(bench.morph_restore(source, []), {})
+
     def test_browser_rejects_invalid_slider_batch_without_losing_previous_values(self):
         bench = common.bench(self.root, common.sample_model(), common.sample_morphs())
         payload = WebPage(bench).payload()

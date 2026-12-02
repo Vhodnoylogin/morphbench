@@ -99,8 +99,9 @@ class EditorState {
     if(this.bench._colliderMeshes===null)return;
     for(const body of this.state.bodies) {
       const current=this.state.capsules.filter((cap)=>cap.bone===body.bone),original=this.original.capsules.filter((cap)=>cap.bone===body.bone);
-      const geometry=(caps)=>caps.map((cap)=>[cap.p1,cap.p2,cap.radius]);
-      body.changed=JSON.stringify(geometry(current))!==JSON.stringify(geometry(original));body.count=current.length;
+      // A replacement can keep the same visible geometry and still drop native fields.
+      const shapes=(caps)=>caps.map((cap)=>[cap.p1,cap.p2,cap.radius,cap.material??0,cap.sourceBlock??-1]);
+      body.changed=JSON.stringify(shapes(current))!==JSON.stringify(shapes(original));body.count=current.length;
       for(const cap of current) {cap.changed=body.changed;cap.length=rnd(norm(cap.p2.map((x,i)=>x-cap.p1[i])),3);cap.total=rnd(norm(cap.p2.map((x,i)=>x-cap.p1[i]))+2*cap.radius,3);}
     }
     this.state.changed=this.state.bodies.filter((body)=>body.changed).map((body)=>body.bone).sort();
@@ -164,9 +165,9 @@ Object.assign(BenchMirror.prototype,{
     if(body.fixedTopology) throw new Error(T.edFixedTopology);
     p1=editorVector(p1);p2=editorVector(p2);
     if(typeof radius!=="number"||!Number.isFinite(radius)||!Number.isFinite(Math.fround(radius))||radius<0) editorError("radius");
-    const index=Math.max(-1,...owner.state.capsules.filter((c)=>c.bone===bone).map((c)=>c.index))+1;
+    const existing=owner.state.capsules.filter((c)=>c.bone===bone),index=existing.length;
     owner.record("collider_add",[bone,p1,p2,radius],{binding:null});
-    const cap={bone,index,p1,p2,radius,kind:body.kind,shapeKind:body.shapeKind,editable:true,fixedTopology:false,changed:true};owner.state.capsules.push(cap);owner.state.selected={bone,index};owner.binding=null;owner.rebuild();return editorClone(cap);
+    const cap={bone,index,p1,p2,radius,material:existing[0]?.material??0,sourceBlock:-1,kind:body.kind,shapeKind:body.shapeKind,editable:true,fixedTopology:false,changed:true};owner.state.capsules.push(cap);owner.state.selected={bone,index};owner.binding=null;owner.rebuild();return editorClone(cap);
   },
   collider_remove(bone,index=0) {
     const owner=editorOwner(this),cap=owner.capsule(bone,index);
@@ -285,14 +286,33 @@ Object.assign(BenchMirror.prototype,{
     return this.ppb_state();
   },
   workspace_recipe() {return editorOwner(this).recipe();},
+  morph_recipe() {
+    const source=this._payload.morphSource;
+    if(!source)throw Error(T.edMorphSource);
+    return {format:"morphbench-workspace",version:1,source:null,
+      actions:[{method:"morph_restore",args:[editorClone(source),Array.from(this._sliders)]}]};
+  },
+  morph_restore(source, sliders) {
+    const active=this._payload.morphSource;
+    if(!active||!source||Object.keys(source).length!==2||
+      source.nifSha256!==active.nifSha256||source.triSha256!==active.triSha256)throw Error(T.edMorphSource);
+    if(!Array.isArray(sliders))editorError("sliders");
+    const names=new Set();
+    for(const row of sliders) {
+      if(!Array.isArray(row)||row.length!==2||typeof row[0]!=="string"||typeof row[1]!=="number"||names.has(row[0]))editorError("sliders");
+      names.add(row[0]);
+    }
+    return this._applySliderEntries(sliders,new Map());
+  },
   workspace_replay(actions) {
-    const allowed={workspace_mode:[1,1],workspace_tab:[1,1],respect_file_visibility:[1,2],physics_replace:[1,1],physics_set:[2,2],physics_weight:[1,1],ppb_replace:[1,1],ppb_set:[2,2],ppb_link:[3,3],ppb_unlink:[0,0],ppb_to_collider:[3,3],ppb_from_collider:[3,3],collider_select:[1,2],collider_set:[3,3],collider_translate:[3,3],collider_add:[4,4],collider_remove:[1,2],collider_reset:[0,0]};
+    const allowed={workspace_mode:[1,1],workspace_tab:[1,1],morph_restore:[2,2],respect_file_visibility:[1,2],physics_replace:[1,1],physics_set:[2,2],physics_weight:[1,1],ppb_replace:[1,1],ppb_set:[2,2],ppb_link:[3,3],ppb_unlink:[0,0],ppb_to_collider:[3,3],ppb_from_collider:[3,3],collider_select:[1,2],collider_set:[3,3],collider_translate:[3,3],collider_add:[4,4],collider_remove:[1,2],collider_reset:[0,0]};
     if(!Array.isArray(actions)||actions.length>this.settings.workspaceActionLimit) editorError("actions");
     for(const action of actions) {
       if(!action||Object.keys(action).sort().join()!=="args,method"||!Object.hasOwn(allowed,action.method)||!Array.isArray(action.args)) editorError("action");
       const range=allowed[action.method];if(action.args.length<range[0]||action.args.length>range[1]) editorError("arguments");
     }
     const owner=editorOwner(this),before={state:editorClone(owner.state),actions:editorClone(owner.actions),mode:owner.mode,tabs:editorClone(owner.tabs),physics:owner.physics.state(),physicsWeight:owner.physicsWeight,ppb:owner.ppb.state(),binding:editorClone(owner.binding),placementMode:this.placements.mode,colliders:this.view.colliders,bumper:this.view.bumper,respectFileVisibility:this.view.respectFileVisibility,showFileHidden:this.view.showFileHidden};
+    const sliders=actions.some(({method})=>method==="morph_restore")?Array.from(this._sliders):null;
     const replaying=owner.replaying;owner.replaying=true;
     try {
       // A saved recipe can replace old source documents after restoring geometry.
@@ -306,6 +326,7 @@ Object.assign(BenchMirror.prototype,{
       const limits={max_chars:this.settings.physicsMaxChars,max_fields:this.settings.physicsMaxFields};
       owner.physics=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},limits);if(before.physics.document) {owner.physics.replace(before.physics.document);for(const [id,value] of Object.entries(before.physics.edits||{})) owner.physics.set(id,value);}
       owner.ppb=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},limits);if(before.ppb.document){owner.ppb.replace(before.ppb.document);for(const [id,value] of Object.entries(before.ppb.edits||{}))owner.ppb.set(id,value);}
+      if(sliders)this._applySliderEntries(sliders,new Map());
       this.slots_mode(before.placementMode);this.view.colliders=before.colliders;this.view.bumper=before.bumper;this.view.respectFileVisibility=before.respectFileVisibility;this.view.showFileHidden=before.showFileHidden;owner.rebuild();throw error;
     }
     return this.workspace_state();

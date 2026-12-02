@@ -43,7 +43,7 @@ import numpy as np
 from .analysis import Analyzer
 from .bounds import Reach, Sphere
 from .chains import find_chains
-from .catalog import Catalog, find_tri
+from .catalog import Catalog, resolve_morph_source
 from .colliders import ColliderSet
 from .config import Config
 from .i18n import t
@@ -66,6 +66,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         self.rig: ColliderSet | None = None
         self._explicit_skeleton = False
         self.morph_set: MorphSet | None = None
+        self._morph_source: str | None = None
         self.analyzer: Analyzer | None = None
         self.view = ViewState(self.cfg)
         self.env = Environment(self.cfg)
@@ -199,7 +200,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         root = self._catalog_root(root)
         self.catalog(root, with_morphs)
         entry = self._catalogs[(os.path.normcase(str(root)), bool(with_morphs))].get(key)
-        summary = self.open(entry.nif, entry.tri)
+        summary = self.open(entry.nif)
         summary["entry"] = entry.name          # which entry of the listing was opened
         summary["root"] = str(root)
         return summary
@@ -208,8 +209,9 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
     def open(self, nif, tri=None, skeleton=None) -> dict:
         """Open a mesh and, if there are any, the morph file and the skeleton beside it.
 
-        With no path given, the morphs are looked for next door: the same name, then the
-        same name without a weight suffix, ending in .tri. The skeleton is named by `skeletonFile` in the
+        With no path given, prefer the BODYTRI declared under a meshes tree. A sibling
+        file is an inspection fallback when there is no usable layout or no declaration.
+        The skeleton is named by `skeletonFile` in the
         settings, taken from that same folder: for character bodies it lies right there, so the
         collision capsules open together with the body. An empty string instead of a path means
         do not look.
@@ -219,8 +221,9 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         model = BodyModel.from_nif(nif, self.cfg)
         path = Path(nif)
         standalone = not model.vertex_count
+        morph_source = "explicit" if tri else "none"
         if tri is None and not standalone:
-            tri = find_tri(path)
+            tri, morph_source = resolve_morph_source(path, model.body_tri_bindings, self.env.allows)
         morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
         explicit_skeleton = bool(skeleton)
         if skeleton is None:
@@ -234,6 +237,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         edit = self.edit_session()
         candidate = edit.candidate
         candidate.model, candidate.rig, candidate.morph_set = model, rig, morph_set
+        candidate._morph_source = morph_source
         candidate._explicit_skeleton = explicit_skeleton
         candidate.analyzer = candidate._analyzer() if morph_set else None
         candidate._sliders = {}
@@ -269,6 +273,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         edit = self.edit_session()
         candidate = edit.candidate
         candidate.model, candidate.rig, candidate.morph_set = model, rig, morph_set
+        candidate._morph_source = None
         candidate._explicit_skeleton = False
         candidate.analyzer = candidate._analyzer() if morph_set is not None else None
         candidate._sliders = {}
@@ -313,6 +318,11 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "nif": str(self.model.path),
             "tri": str(self.morph_set.path) if self.morph_set else None,
             "triKind": self.morph_set.kind if self.morph_set else None,
+            "morphSource": {"status": self._morph_source,
+                            "bodyTri": (None if self.model.body_tri_bindings is None
+                                        else list(self.model.body_tri_bindings)),
+                            "nifSha256": self.model.source_sha256,
+                            "triSha256": self.morph_set.source_sha256 if self.morph_set else None},
             "shapes": len(self.model.shapes),
             "vertices": self.model.vertex_count,
             "bones": (len(self.model.bone_names()) if self.model.vertex_count
@@ -462,12 +472,12 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
     def set_slider(self, name: str, value: float) -> dict:
         return self.set_sliders({name: value})
 
-    def set_sliders(self, values: dict) -> dict:
+    def set_sliders(self, values: dict, *, replace=False) -> dict:
         if not values:
-            return self.sliders()
+            return self.reset_sliders() if replace else self.sliders()
         self._require_morphs()
         names = set(self.morph_set.names())
-        staged = self.sliders()
+        staged = {} if replace else self.sliders()
         for name, value in values.items():
             if name not in names:
                 raise KeyError(t("core.noSlider", name=name))

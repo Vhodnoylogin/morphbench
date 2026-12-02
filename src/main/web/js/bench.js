@@ -131,7 +131,9 @@ class BenchMirror {
   set_sliders(values) {
     const entries = Object.entries(values);
     if (!entries.length) return this.sliders();
-    const candidate = new Map(this._sliders);
+    return this._applySliderEntries(entries, new Map(this._sliders));
+  }
+  _applySliderEntries(entries, candidate) {
     for (const [name, value] of entries) {
       if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
       const amount = Number(value);

@@ -8,9 +8,9 @@ of a run.
 
 It computes nothing itself - in the same sense as the rasteriser. Vertices, triangles, bone
 numbers, morph offsets and strain are taken from the facade and packed into one block of
-JSON; the binary arrays go as typed arrays in base64. Morph offsets are squeezed into
-two-byte numbers with one multiplier per shape-and-morph pair, as in the TRIP format, strain
-sparsely - only the vertices that are not zero. The page's script mirrors the objects of the
+JSON; the binary arrays go as typed arrays in base64. Morph offsets keep the legacy int16
+stream and carry exact Float32 offsets when that stream loses precision. Strain stores only
+the vertices that are not zero. The page's script mirrors the objects of the
 core: every button has a `MorphBench` method of the same name, and at the bottom of the panel
 the current state is visible in the shape `view_state()` gives it, along with the `mb.py
 render` command line that will yield the same frame without a window.
@@ -136,8 +136,7 @@ class WebPage:
 
     # ---- morphs -----------------------------------------------------------------------
     def _deltas(self, shape_name: str, morph: str, vertex_count: int) -> dict | None:
-        """The offsets of a morph on a part, squeezed into int16 with one multiplier:
-        max|offset|/32767."""
+        """Keep compact integer offsets when their browser round trip is exact."""
         raw = self.bench.morph_deltas(shape_name, morph)
         if raw is None:
             return None
@@ -149,12 +148,19 @@ class WebPage:
         top = float(np.abs(off).max())
         if top <= 0.0:
             return None
-        scale = top / 32767.0
-        q = np.clip(np.rint(off / scale), -32767, 32767).astype(np.int16)
-        return {"count": int(idx.size), "scale": scale,
-                "indexType": self._index_type(vertex_count),
-                "indices": self._indices(idx, vertex_count),
-                "offsets": self._b64(q, "<i2")}
+        ideal_scale = top / 32767.0
+        scale = float(np.float32(ideal_scale)) or ideal_scale
+        q = np.clip(np.rint(off.astype(np.float64) / scale), -32767, 32767).astype(np.int16)
+        packed = {"count": int(idx.size), "scale": scale,
+                  "indexType": self._index_type(vertex_count),
+                  "indices": self._indices(idx, vertex_count),
+                  "offsets": self._b64(q, "<i2")}
+        # JavaScript multiplies the quantized component in binary64 and then calls fround.
+        with np.errstate(over="ignore"):
+            reconstructed = (q.astype(np.float64) * scale).astype(np.float32)
+        if not np.array_equal(reconstructed, off):
+            packed["exactOffsets"] = self._b64(off, "<f4")
+        return packed
 
     def _strain(self, shape_name: str, morph: str, vertex_count: int) -> dict | None:
         """Strain at the vertices - sparsely: the vertices that are not zero, uint8 of the
@@ -306,6 +312,7 @@ class WebPage:
             "presets": bench.presets(),
             "view": bench.view_state(precise=True),
             "sliders": bench.sliders(),
+            "morphSource": bench.morph_source(),
             "server": self._server(),
             # The page's labels travel ready-made: a script in the browser cannot reach
             # the language catalogue.

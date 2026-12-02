@@ -12,11 +12,13 @@ import copy
 import itertools
 import math
 import re
+import struct
 
 from .i18n import t
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z", re.ASCII)
 _PROVIDER_FLOAT_MAX = float.fromhex("0x1.fffffep+127")
+_PROVIDER_FLOAT = struct.Struct("<f")
 _AXES = ("x", "y", "z")
 _SPRING_VECTORS = tuple((f"{kind}_{parameter}", kind + parameter.capitalize())
                         for kind in ("linear", "angular")
@@ -35,6 +37,21 @@ def _finite(value):
     if not math.isfinite(result):
         raise ValueError(t("physicsw.finite"))
     return result
+
+
+def _float32(value):
+    try:
+        return _PROVIDER_FLOAT.unpack(_PROVIDER_FLOAT.pack(value))[0]
+    except OverflowError:
+        return math.copysign(math.inf, value)
+
+
+def _cbpc_component(low, high, weight, mix, *, radius):
+    """Evaluate the public CBPC offset/radius formulas in literal Float32 order."""
+    low, high = _float32(low), _float32(high)
+    if radius and weight in (0.0, 100.0):
+        return low if weight == 0.0 else high
+    return _float32(low + _float32(_float32(high - low) * mix))
 
 
 def _number_text(value):
@@ -440,6 +457,8 @@ class PhysicsWorkspace:
             raise ValueError(t("physicsw.geometry"))
         state = self.state()
         values = {field["id"]: field["value"] for field in state["fields"]}
+        contact_weight = _float32(weight)
+        contact_mix = _float32(contact_weight * _float32(0.01))
         # CBPC stores one final scale per node. Resolve this at preview time so
         # saved recipes with per-section context also respect a later override.
         contact_contexts = {row["node"]: row.get("contact_context")
@@ -474,8 +493,8 @@ class PhysicsWorkspace:
                 if any(endpoint is None or endpoint[3] < 0 for endpoint in low + high):
                     warning("invalid_contact", t("physicsw.invalidContact"), record.get("id"))
                     continue
-                mix = weight / 100.0
-                ends = [[(1.0 - mix) * lo + mix * hi for lo, hi in zip(a, b)] for a, b in zip(low, high)]
+                ends = [[_cbpc_component(lo, hi, contact_weight, contact_mix, radius=index == 3)
+                         for index, (lo, hi) in enumerate(zip(a, b))] for a, b in zip(low, high)]
                 if not all(math.isfinite(value) for endpoint in ends for value in endpoint):
                     warning("invalid_contact", t("physicsw.invalidContact"), record.get("id"))
                     continue
@@ -526,13 +545,15 @@ class PhysicsWorkspace:
                 if lower is None or upper is None:
                     warning("missing_limits", t("physicsw.missingLimits", kind=kind), record.get("id"))
                     continue
+                lower, upper = list(map(_float32, lower)), list(map(_float32, upper))
                 row[kind] = [{"axis": axis, "lower": lo, "upper": hi,
                               "status": "unconstrained" if lo > hi else "locked" if lo == hi else "limited"}
                              for axis, lo, hi in zip(_AXES, lower, upper)]
             frame = record.get("frame") or {}
             node = _matrix(frames.get(frame.get("body")))
             origin, basis = vector(frame.get("origin"), 3), vector(frame.get("basis"), 4)
-            rotation = _rotate(basis) if basis is not None else None
+            origin = list(map(_float32, origin)) if origin is not None else None
+            rotation = _rotate(list(map(_float32, basis))) if basis is not None else None
             if not record.get("frame_supported", False) or node is None or origin is None or rotation is None:
                 warning("missing_frame", t("physicsw.missingFrame", name=frame.get("body", "")), record.get("id"))
                 continue

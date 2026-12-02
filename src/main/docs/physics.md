@@ -124,6 +124,10 @@ fitted.
 The skeleton named by `skeletonFile` is picked up from the mesh's own folder automatically;
 `--skeleton` names another.
 
+Saving numeric capsule edits preserves the native list order, material and unchanged fields.
+Wrapped shapes, spheres and lists with native filter entries can be inspected. Their source
+blocks are protected from edits that would replace them with different collision shapes.
+
 **Where a body stands** is not where its node stands. The game stands every body on a bone of
 the ragdoll — a skeleton of its own, one bone per body, kept in `skeleton.hkx` beside the `.nif`
 and driven from the animation — and where that bone lies relative to the node is written there

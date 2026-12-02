@@ -14,6 +14,7 @@ import os
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,8 @@ import common  # noqa: E402
 
 from morphbench import MorphBench, MorphSet  # noqa: E402
 from morphbench.analysis import Analyzer  # noqa: E402
+from presenters.web import WebPage  # noqa: E402
+from test_workspace_integration import run_browser  # noqa: E402
 
 # Skin: six vertices, cover: four. The offsets are given by vertex number so that the expected
 # numbers can be seen by eye. The magnitudes differ on purpose: every morph then gets a
@@ -251,6 +254,91 @@ class TestFrtriRoundTrip(unittest.TestCase):
         self.path.write_bytes(self.path.read_bytes()[:8])
         with self.assertRaisesRegex(ValueError, "morph file is incomplete or invalid"):
             MorphSet.from_file(self.path, self.cfg)
+
+
+class TestDeclaredBodyTri(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.cfg = common.config(self.root)
+        self.pynifly = common.load_pynifly(self.cfg)
+        self.trip_file = common.trip_file_class(self.cfg)
+        self.verts = [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.)]
+        self.nif = self.root / "meshes" / "armor" / "model_1.nif"
+        self.actual = self.root / "meshes" / "actors" / "different.tri"
+        self.decoy = self.nif.with_name("model.tri")
+        self.nif.parent.mkdir(parents=True)
+        self.actual.parent.mkdir(parents=True)
+        self.write_tri(self.actual, 2.)
+        self.write_tri(self.decoy, -3.)
+        self.bench = MorphBench(self.cfg)
+
+    def write_tri(self, path, shift):
+        trip = self.trip_file()
+        trip.set_morphs("body", {"Scale": targets(self.verts, {0: (0., 0., shift)})}, self.verts)
+        trip.write(str(path))
+
+    def write_mesh(self, *declarations):
+        nif = self.pynifly.NifFile()
+        nif.initialize("SKYRIMSE", str(self.nif))
+        shape = nif.createShapeFromData("body", self.verts, [(0, 1, 2)],
+                                        [(0., 0.), (1., 0.), (0., 1.)], [(0., 0., 1.)] * 3)
+        for parent, path in zip((shape, nif.rootNode), declarations):
+            self.pynifly.NiStringExtraData.New(nif, "BODYTRI", path, parent=parent)
+        nif.save()
+
+    def test_catalog_and_direct_open_choose_the_declared_file_over_a_sibling(self):
+        self.write_mesh(r"actors\different.tri", "ACTORS/different.tri")
+        summary = self.bench.open_entry("meshes/armor/model_1.nif", self.root)
+        self.assertEqual(Path(summary["tri"]), self.actual)
+        self.assertEqual(summary["morphSource"], {
+            "status": "bodytri", "bodyTri": ["ACTORS/different.tri", r"actors\different.tri"],
+            "nifSha256": sha256(self.nif.read_bytes()).hexdigest(),
+            "triSha256": sha256(self.actual.read_bytes()).hexdigest(),
+        })
+        self.bench.set_slider("Scale", 0.5)
+        self.assertAlmostEqual(self.bench.deformed("body")[0, 2], 1.)
+        self.assertEqual(self.bench.open(self.nif)["morphSource"], summary["morphSource"])
+        explicit = self.bench.open(self.nif, self.decoy)
+        self.assertEqual(explicit["morphSource"]["status"], "explicit")
+        self.bench.set_slider("Scale", 0.5)
+        self.assertAlmostEqual(self.bench.deformed("body")[0, 2], -1.5)
+
+    def test_unresolvable_or_unsafe_declared_file_does_not_open_the_decoy(self):
+        for declarations, status in (((r"actors\missing.tri",), "missing"),
+                                     ((r"..\actors\different.tri",), "invalid"),
+                                     ((r"D:\actors\different.tri",), "invalid"),
+                                     ((r"actors\different.tri", r"armor\model.tri"), "ambiguous")):
+            with self.subTest(declarations=declarations):
+                self.write_mesh(*declarations)
+                summary = self.bench.open(self.nif)
+                self.assertIsNone(summary["tri"])
+                self.assertEqual(summary["morphSource"]["status"], status)
+                self.assertEqual(summary["morphs"], 0)
+
+    def test_detached_sibling_is_kept_for_inspection_and_not_marked_as_bound(self):
+        self.write_mesh(r"actors\different.tri")
+        loose_nif = self.root / self.nif.name
+        loose_tri = self.root / self.decoy.name
+        loose_nif.write_bytes(self.nif.read_bytes())
+        loose_tri.write_bytes(self.decoy.read_bytes())
+        summary = self.bench.open(loose_nif)
+        self.assertEqual(summary["morphSource"]["status"], "detached")
+        self.assertEqual(Path(summary["tri"]), loose_tri)
+
+    def test_browser_replay_command_keeps_small_nonzero_coefficient(self):
+        self.write_mesh(r"actors\different.tri")
+        self.bench.open(self.nif)
+        result = run_browser(self, self.root, WebPage(self.bench).payload(), """
+const bench = new BenchMirror(DATA);
+bench.set_slider('Scale', 0.0004);
+eval(require('fs').readFileSync(input.panelScript, 'utf8') +
+  '\\n;input.command=Panel.prototype.buildCommand.call({bench},null);');
+console.log(JSON.stringify({command:input.command, slider:bench.sliders().Scale}));
+""", panelScript=str(common.ROOT / "web/js/panel.js"))
+        self.assertIn("--slider Scale=0.0004", result["command"])
+        self.assertEqual(result["slider"], 0.0004)
 
 
 if __name__ == "__main__":

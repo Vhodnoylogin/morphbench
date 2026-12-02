@@ -11,6 +11,12 @@ function validPhysicsSourceName(name) {
     Array.from(name).length <= 255 && !/[<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]/u.test(name);
 }
 
+function cbpcContactComponent(low, high, weight, mix, radius) {
+  const lo = Math.fround(low), hi = Math.fround(high);
+  if (radius && (weight === 0 || weight === 100)) return weight === 0 ? lo : hi;
+  return Math.fround(lo + Math.fround(Math.fround(hi - lo) * mix));
+}
+
 class PhysicsWorkspaceMirror {
   constructor(document=null,texts={},limits={}) {
     this._document=null;this._edits=Object.create(null);this._source=[];this._texts=texts;this._contactRadii=new Set();
@@ -191,6 +197,7 @@ class PhysicsWorkspaceMirror {
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
     if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
+    const contactWeight = Math.fround(weight), contactMix = Math.fround(contactWeight * Math.fround(0.01));
     const contactContexts=new Map(state.records.filter((row)=>row.type==="contact").map((row)=>[row.node,row.contact_context]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
     const vector=(items,size)=>{
@@ -210,7 +217,8 @@ class PhysicsWorkspaceMirror {
         Object.assign(row,{weight,status:"invalid_geometry",local_endpoints:null,world_endpoints:null});
         const geometry=record.geometry,low=geometry.low.map((end)=>vector(end,4)),high=geometry.high.map((end)=>vector(end,4));
         if(low.concat(high).some((end)=>!end||end[3]<0)){warning("invalid_contact","physicsw.invalidContact",record);continue;}
-        const mix=weight/100,ends=low.map((a,index)=>a.map((lo,axis)=>(1-mix)*lo+mix*high[index][axis]));
+        const ends = low.map((end, index) => end.map((lo, axis) =>
+          cbpcContactComponent(lo, high[index][axis], contactWeight, contactMix, axis === 3)));
         if(ends.flat().some((value)=>!Number.isFinite(value))){warning("invalid_contact","physicsw.invalidContact",record);continue;}
         row.local_endpoints=ends;
         const name=record.node;
@@ -236,11 +244,11 @@ class PhysicsWorkspaceMirror {
       }
       if(!record.range_supported)continue;
       for(const kind of ["linear","angular"]) {
-        const bounds=record[kind]||{},lower=vector(bounds.lower,3),upper=vector(bounds.upper,3);
+        const bounds=record[kind]||{},lower=vector(bounds.lower,3)?.map(Math.fround),upper=vector(bounds.upper,3)?.map(Math.fround);
         if(!lower||!upper){warning("missing_limits","physicsw.missingLimits",record,{kind});continue;}
         row[kind]=["x","y","z"].map((axis,index)=>({axis,lower:lower[index],upper:upper[index],status:lower[index]>upper[index]?"unconstrained":lower[index]===upper[index]?"locked":"limited"}));
       }
-      const frame=record.frame||{},node=this._matrix(frames&&frames[frame.body]),origin=vector(frame.origin,3),basis=vector(frame.basis,4),rotation=basis?this._rotate(basis):null;
+      const frame=record.frame||{},node=this._matrix(frames&&frames[frame.body]),origin=vector(frame.origin,3)?.map(Math.fround),basis=vector(frame.basis,4)?.map(Math.fround),rotation=basis?this._rotate(basis):null;
       if(!record.frame_supported||!node||!origin||!rotation){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const axes=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((total,k)=>total+node[rowno][k]*rotation[k][col],0)));
       const centre=[0,1,2].map((rowno)=>node[rowno][3]+[0,1,2].reduce((total,k)=>total+node[rowno][k]*origin[k],0));

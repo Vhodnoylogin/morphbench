@@ -88,7 +88,8 @@ class App {
       return;
     }
     this.lastCall = "bench." + method + "(" + args.map((a) => JSON.stringify(a)).join(", ") + ")";
-    if (POSITION_METHODS.has(method)) this.refreshPositions();
+    const replayedMorphs = method === "workspace_replay" && args[0]?.some(action => action.method === "morph_restore");
+    if (POSITION_METHODS.has(method) || replayedMorphs) this.refreshPositions();
     if (COLOUR_METHODS.has(method)) this.refreshColours();
     if (method.startsWith("slots_") && !["slots_project","slots_state","slots_effective","slots_preview","slots_meshes","slots_anchors","slots_validate","slots_session","slots_recipe","slots_variants","slots_variant_preset"].includes(method)) {
       this.refreshSlots();

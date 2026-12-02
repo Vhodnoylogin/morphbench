@@ -40,6 +40,17 @@ python mb.py serve --nif body.nif --skeleton skeleton.nif --mode colliders
 
 Use **Morphs → Sliders** for the existing morph controls and **Display** for view settings.
 After changing models, confirm the selected skeleton, especially when you named one explicitly.
+When a NIF under a `meshes` folder declares a single `BODYTRI` path, Morphbench opens that
+loose TRI rather than guessing from the NIF's filename. The Model section shows the source
+of the TRI and reports a missing or ambiguous declaration. A nearby TRI for a detached mesh
+is available for inspection. If a NIF whose TRI has a different name is absent from the fast
+catalogue, enable **and without morphs** to find it. An explicit `--tri` selects the file to inspect.
+The session's **Same frame** command uses the full morph coefficients. **Download preset**
+saves the complete coefficient vector and the SHA-256 of the loaded NIF and TRI.
+**Open preset** replaces the vector on the same pair of files, including a neutral preset.
+`mb.py workspace --nif BODY --recipe PRESET` replays the same preset from the CLI.
+To compare the result in-game, apply those coefficients through the active morph provider
+and verify the effective values and asset paths there.
 
 ## Collision capsules
 
@@ -120,8 +131,8 @@ flags remain read-only; use the Source panel for a deliberate structural edit.
 
 The **Source** panel lets you deliberately change the text. Validation and application replace
 the document baseline, including any structural changes you made. Download the edited XML/TXT
-for a new configuration file, or download the workspace JSON to preserve the original document
-and numeric edits for replay.
+using the imported filename, or download the workspace JSON to preserve the original document
+and numeric edits for replay. Apply pending Source edits before downloading either file.
 
 Applying Source without typing retains the authoritative exported text, including its
 original line endings. Deliberate textarea edits establish a new baseline with the
@@ -129,10 +140,13 @@ browser's LF line endings. Numeric controls continue to preserve original source
 
 In **Physics → Ranges**, supported FSMP generic constraints show nominal configured limits at
 the supplied rest node frames. Linear axes/boxes are in the provider's configured units;
-angular arcs are visual glyphs in radians, with a visual radius. A lower limit above its upper
+angular arcs are visual glyphs in radians, with a visual radius. Preview compares limits
+in Float32. A lower limit above its upper
 limit means an unconstrained axis; equal limits mean a locked axis. Missing limits, unresolved
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
-affected preview. A suitable skeleton node frame is required for world geometry.
+affected preview. Patterns that require expansion withhold the ranges. An explicit
+center-of-mass transform on either body keeps its range table and withholds the spatial guide.
+A suitable skeleton node frame is required for world geometry.
 
 `declared_linear_stiffness`, `declared_linear_damping` and `declared_linear_equilibrium`
 show the authored XYZ vectors. The matching `declared_angular_*` fields show the angular
@@ -162,8 +176,9 @@ derived rest **node** frames, not observed Havok bodies or stored solver constra
 CBPC collision source preserves full names such as `NPC L Hand [LHnd]`, sphere/capsule
 numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. Open the TXT in Configuration,
 then use **Ranges** to see its spheres and capsules at the selected actor weight (0–100).
-The weight linearly interpolates both endpoints and radii before applying the loaded skeleton's
-rest-node transforms. It leaves mesh geometry and exported source unchanged.
+The weight interpolates endpoints and radii in Float32 using the public CBPC source’s
+formulas before applying the loaded skeleton's rest-node transforms. It leaves mesh
+geometry and exported source unchanged.
 The browser and API expose local endpoints and world endpoints for resolved records.
 Missing or unsupported frames and unresolved declaration contexts retain their status and show
 no shape in the viewport. A Configuration group filters its fields and wireframe. Ranges lists

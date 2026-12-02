@@ -605,8 +605,9 @@ def cmd_workspace(args) -> int:
     """Replay the same bounded document/capsule actions as the workspace UI."""
     from presenters import body_slots
     from presenters.physics_document import parse_document
-    if not args.parity_out and (args.slider or any(value is not None for value in
-                                (args.runtime_evidence, args.runtime_stage, args.runtime_animation))):
+    if (not args.parity_out and any(value is not None for value in
+                                  (args.runtime_evidence, args.runtime_stage, args.runtime_animation))
+            or args.slider and not (args.session_out or args.parity_out)):
         raise ValueError(t("physicsw.evidenceOutput"))
     bench = _bench(args) if args.nif or args.skeleton or getattr(args, "entry", None) is not None else MorphBench()
     actions = []
@@ -642,6 +643,12 @@ def cmd_workspace(args) -> int:
     # Explicitly retain the observed final weight, including the neutral zero.
     saved_actions = [row for row in actions if row["method"] != "physics_weight"]
     saved_actions.append({"method": "physics_weight", "args": [bench.physics_state()["previewWeight"]]})
+    if args.session_out and args.slider:
+        source = bench.morph_source()
+        if source is None:
+            raise ValueError(t("workspace.morphSource"))
+        saved_actions = [row for row in saved_actions if row["method"] != "morph_restore"]
+        saved_actions.append({"method": "morph_restore", "args": [source, list(bench.sliders().items())]})
     if args.session_out and len(saved_actions) > int(bench.cfg["workspaceActionLimit"]):
         raise ValueError(t("workspace.invalid", field="actions"))
     recipe = {"format": "morphbench-workspace", "version": 1,
@@ -673,7 +680,7 @@ def cmd_workspace(args) -> int:
     if args.skeleton_out:
         saved.append(bench.collider_save(args.skeleton_out))
     saved += [body_slots.write_new(path, data, inputs) for path, data in documents]
-    result = {"workspace": bench.workspace_state(), "colliders": bench.collider_editor_payload(),
+    result = {"workspace": bench.workspace_state(), "colliders": bench.collider_editor_payload(), "sliders": bench.sliders(),
               "physics": bench.physics_state(), "ppb": bench.ppb_state(), "envelopes": bench.physics_envelopes(), "saved": saved}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

@@ -382,6 +382,9 @@ class TestTransformWrapper(unittest.TestCase):
         np.testing.assert_allclose(caps[0].p1, (s, 0.0, 0.0), atol=1e-3)
         np.testing.assert_allclose(caps[0].p2, (s, s, 0.0), atol=1e-3)
         self.assertAlmostEqual(caps[0].radius, 0.1 * s, places=3)
+        self.assertFalse(rig_.body("B").editable)
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            rig_.set_capsule("B", 0, {"radius": 5})
 
 
 def tiny_nif(block_sizes: list[int], roots: int = 1) -> bytes:

@@ -115,6 +115,27 @@ class WorkspaceMixin:
     def workspace_actions(self, recipe, *, require_source=False):
         return recipe_actions(recipe, self.workspace_source(), require_source=require_source)
 
+    def morph_source(self):
+        """Loaded file identities, independent of the installation path."""
+        nif = self.model.source_sha256 if self.model is not None else None
+        tri = self.morph_set.source_sha256 if self.morph_set is not None else None
+        return {"nifSha256": nif, "triSha256": tri} if nif and tri else None
+
+    def morph_restore(self, source, sliders):
+        """Replace the preview's complete coefficient vector on the same NIF/TRI."""
+        active_source = self.morph_source()
+        if active_source is None or source != active_source:
+            raise ValueError(t("workspace.morphSource"))
+        if not isinstance(sliders, list):
+            raise ValueError(t("workspace.invalid", field="sliders"))
+        values = {}
+        for row in sliders:
+            if (not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
+                    or row[0] in values or type(row[1]) not in (int, float)):
+                raise ValueError(t("workspace.invalid", field="sliders"))
+            values[row[0]] = row[1]
+        return self.set_sliders(values, replace=True)
+
     def _workspace_recipe_size(self):
         """Count recovery actions without taking expensive public document snapshots."""
         count = 4 + (len(self.rig.edit_actions) + 2 if self.rig is not None else 0)
@@ -464,6 +485,7 @@ class WorkspaceMixin:
         """Bounded allowlist; numerical calls only, never arbitrary attribute access."""
         allowed = {
             "workspace_mode": (1, 1), "workspace_tab": (1, 1),
+            "morph_restore": (2, 2),
             "respect_file_visibility": (1, 2),
             "physics_replace": (1, 1), "physics_set": (2, 2), "physics_weight": (1, 1),
             "ppb_replace": (1, 1), "ppb_set": (2, 2),

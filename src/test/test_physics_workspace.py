@@ -478,6 +478,34 @@ class TestConfiguredGeometry(unittest.TestCase):
                 self.assertFalse(result["lines"])
                 self.assertTrue(result["warnings"])
 
+    def test_only_fsmp_system_and_top_level_constraint_groups_get_spatial_records(self):
+        for scope, claims_range in (("constraint-group", True), ("bone", False), ("unknown", False)):
+            with self.subTest(scope=scope):
+                source = XML.replace("<generic-constraint ", f"<{scope}><generic-constraint ").replace(
+                    "</generic-constraint>", f"</generic-constraint></{scope}>")
+                workspace = PhysicsWorkspace(parse_document("fsmp", source))
+                result = workspace.envelopes({"Anchor": FRAME})
+                self.assertEqual(result["records"][0]["type"], "limits" if claims_range else "raw")
+                self.assertEqual(bool(result["lines"]), claims_range)
+                self.assertEqual(workspace.export_text(), source)
+        source = XML.replace("<system>", "<unknown>").replace("</system>", "</unknown>")
+        self.assertFalse(PhysicsWorkspace(parse_document("fsmp", source)).envelopes({"Anchor": FRAME})["lines"])
+
+    def test_fsmp_pattern_and_body_offset_do_not_claim_a_verified_spatial_preview(self):
+        pattern = XML.replace("<system>", '<system><pattern name="author.tail"/>')
+        offset = XML.replace('<bone name="Tip">', '<bone name="Tip"><centerOfMassTransform>'
+                             '<origin x="9" y="0" z="0"/></centerOfMassTransform>')
+        for source, warning, expected_kind in ((pattern, "pattern_expansion", None), (offset, "body_offset", "limited")):
+            with self.subTest(warning=warning):
+                document = parse_document("fsmp", source)
+                workspace = PhysicsWorkspace(document)
+                result = workspace.envelopes({"Anchor": FRAME})
+                self.assertFalse(result["lines"])
+                linear = result["records"][0]["linear"]
+                self.assertEqual(linear[0]["status"] if linear else None, expected_kind)
+                self.assertIn(warning, {row["code"] for row in result["warnings"]})
+                self.assertEqual(workspace.export_text(), source)
+
     def test_missing_sheared_reflected_and_nonfinite_frames_are_withheld(self):
         bad_frames = ({}, {"Anchor": [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},
                       {"Anchor": [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},

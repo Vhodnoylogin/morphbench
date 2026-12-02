@@ -53,9 +53,8 @@ class TestWebPage(unittest.TestCase):
 
     def test_payload_matches_facade(self):
         """The numbers folded into the page are the ones the facade gives: vertices and the
-        bone key bit for bit, int16 offsets x the multiplier and uint8 strain x the maximum -
-        within one quantum, the state of the view as the same dictionary. Otherwise the page
-        would be showing a different body."""
+        bone key bit for bit, exact offsets with a legacy int16 stream, uint8 strain within
+        one quantum, and the state of the view as the same dictionary."""
         import base64
         import numpy as np
 
@@ -83,6 +82,9 @@ class TestWebPage(unittest.TestCase):
                 np.testing.assert_array_equal(idx, raw["indices"][keep])
                 err = float(np.abs(q * d["scale"] - raw["offsets"][keep]).max())
                 self.assertLessEqual(err, d["scale"] / 2 + 1e-6, (morph, name))
+                offsets = (unpack(d["exactOffsets"], "<f4").reshape(-1, 3) if "exactOffsets" in d
+                           else (q.astype(np.float64) * d["scale"]).astype(np.float32))
+                np.testing.assert_array_equal(offsets, raw["offsets"][keep])
         for morph, per_shape in payload["strain"].items():
             for name, s in per_shape.items():
                 full = self.bench.strain_key(name, morph)
@@ -93,6 +95,24 @@ class TestWebPage(unittest.TestCase):
         # The page builds its frame from these numbers, so it gets them without rounding.
         self.assertEqual(payload["view"], self.bench.view_state(precise=True))
         self.assertEqual(payload["sliders"], self.bench.sliders())
+
+    def test_browser_deformation_preserves_offsets_below_the_legacy_quantum(self):
+        from test_workspace_integration import run_browser
+
+        shape = common.grid("body", 2, 2)
+        lossy = common.morph("Fine", "body", [0, 1], [(1., 0., 0.), (0., 0., -0.000002)])
+        self.bench.attach(common.model(shape), common.morph_set(lossy))
+        payload = WebPage(self.bench).payload()
+        self.assertIn("exactOffsets", payload["deltas"]["Fine"]["body"])
+        actual = run_browser(self, Path(self.tmp.name), payload, """
+const browser = new BenchMirror(DATA);
+browser.set_slider('Fine', 0.3750004);
+console.log(JSON.stringify([...browser.deformed('body')]));
+""")
+        self.bench.set_slider("Fine", 0.3750004)
+        wanted = self.bench.deformed("body").ravel().tolist()
+        self.assertLess(wanted[5], 0.)
+        self.assertEqual(actual, wanted)
 
     def test_targets_include_command_line_focus(self):
         """An aim set by a substring from the command line is not among the targets, but the

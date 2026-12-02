@@ -124,9 +124,9 @@ def texture_coordinates(shape):
     return np.asarray(uvs, dtype=np.float32).reshape(-1, 2) if uvs else None
 
 
-def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
-                        limit: int) -> tuple[str, ...] | None:
-    """Read the exact FSMP string records attached to the reachable scene objects."""
+def _read_string_bindings(nif, pynifly, graph: NifSceneGraph,
+                          limit: int, key: bytes) -> tuple[str, ...] | None:
+    """Read exact typed extra data attached to the reachable scene objects."""
     blocks = graph.reachable_blocks()
     if blocks is None:
         return None
@@ -139,8 +139,7 @@ def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
             while True:
                 # Use PyNifly's declared lookup directly. Its convenience iterator
                 # skips unread records and has no bound on the number of lookups.
-                extra = get_extra(nif._handle, block, b"NiStringExtraData",
-                                  b"HDT Skinned Mesh Physics Object", entry)
+                extra = get_extra(nif._handle, block, b"NiStringExtraData", key, entry)
                 if extra == 0xFFFFFFFF:     # Native absence sentinel (uint32).
                     break
                 if len(bindings) >= limit or not 0 <= extra <= 0x7FFFFFFF:
@@ -156,6 +155,11 @@ def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
     except Exception:                       # The optional PyNifly read can fail independently.
         return None
     return tuple(bindings)
+
+
+def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
+                        limit: int) -> tuple[str, ...] | None:
+    return _read_string_bindings(nif, pynifly, graph, limit, b"HDT Skinned Mesh Physics Object")
 
 
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
@@ -447,6 +451,7 @@ class BodyModel:
         self.duplicate_shape_names: set[str] = set()
         # None means unread; an empty tuple means that no declaration was found.
         self.fsmp_bindings: tuple[str, ...] | None = None
+        self.body_tri_bindings: tuple[str, ...] | None = None
 
     @classmethod
     def from_nif(cls, path, cfg: Config | None = None) -> "BodyModel":
@@ -465,6 +470,7 @@ class BodyModel:
             graph = read_nif_scene_graph(nif, pynifly, nif.shapes, graph_limit)
             visibility = read_file_visibility(nif, pynifly, graph_limit, graph=graph)
             fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
+            body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, b"BODYTRI")
             for s in nif.shapes:
                 verts = np.asarray(s.verts, dtype=np.float32).reshape(-1, 3)
                 tris = np.asarray(s.tris, dtype=np.int32).reshape(-1, 3)
@@ -499,6 +505,7 @@ class BodyModel:
         model.source_sha256 = loaded_digest
         model.duplicate_shape_names = duplicate_shape_names
         model.fsmp_bindings = fsmp_bindings
+        model.body_tri_bindings = body_tri_bindings
         model.rest_nodes = rest_nodes
         model.scene_root = graph.root
         model.scene_graph_issues = tuple(graph.issues)

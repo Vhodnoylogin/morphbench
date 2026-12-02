@@ -300,7 +300,7 @@ class CollisionBody:
         self._original_capsules = [cap.copy() for cap in capsules]
 
     def _snapshot(self) -> list[tuple]:
-        return [(c.p1.copy(), c.p2.copy(), c.radius, c.material) for c in self.capsules]
+        return [(c.p1.copy(), c.p2.copy(), c.radius, c.material, c.block) for c in self.capsules]
 
     @property
     def changed(self) -> bool:
@@ -448,11 +448,11 @@ class ColliderSet:
                                   if shape_kind == "bhkListShape" else None)
                 editable = cls._shape_editable(shape)
                 fixed_topology = cls._has_nested_list(shape)
-                if editable and fixed_topology:
+                if editable:
                     if block_sizes is None:
                         layout = cls._source_layout(path)
                         block_sizes = dict(enumerate(layout.sizes)) if layout is not None else {}
-                    editable = cls._can_rebuild_nested_shape(shape, block_sizes)
+                    editable = cls._can_rebuild_shape(shape, block_sizes)
                 if not caps:
                     if shape is not None:
                         unsupported.append({"bone": name, "kind": type(body).__name__,
@@ -540,15 +540,13 @@ class ColliderSet:
 
     @classmethod
     def _shape_editable(cls, shape) -> bool:
-        """Only replace trees whose complete geometry was understood by the reader."""
+        """Only replace trees whose native shape types the writer can retain."""
         kind = type(shape).__name__
-        if kind in ("bhkCapsuleShape", "bhkSphereShape"):
+        if kind == "bhkCapsuleShape":
             return True
         if kind == "bhkListShape":
             children = list(shape.children)
             return bool(children) and all(cls._shape_editable(child) for child in children)
-        if kind == "bhkConvexTransformShape":
-            return cls._shape_editable(getattr(shape, "child", None))
         return False
 
     @classmethod
@@ -569,7 +567,7 @@ class ColliderSet:
             return None
 
     @classmethod
-    def _can_rebuild_nested_shape(cls, shape, block_sizes: dict[int, int]) -> bool:
+    def _can_rebuild_shape(cls, shape, block_sizes: dict[int, int]) -> bool:
         kind = type(shape).__name__
         if kind == "bhkCapsuleShape":
             return block_sizes.get(shape.id) == 48
@@ -581,7 +579,7 @@ class ColliderSet:
         # cannot copy filter entries; refuse a list with any unrepresented data.
         if block_sizes.get(shape.id) != 36 + 4 * len(children):
             return False
-        return all(cls._can_rebuild_nested_shape(child, block_sizes) for child in children)
+        return all(cls._can_rebuild_shape(child, block_sizes) for child in children)
 
     @classmethod
     def _capsules_of(cls, bone: str, shape, index: int = 0) -> list[Capsule]:
@@ -796,7 +794,8 @@ class ColliderSet:
         # Editing uses full precision; the rounded report rows must never quantise the next
         # edit or a graphical translation before it reaches the file writer.
         return {**capsule.as_dict(), "p1": capsule.p1.tolist(), "p2": capsule.p2.tolist(),
-                "radius": capsule.radius, "kind": body.kind, "shapeKind": body.shape_kind,
+                "radius": capsule.radius, "material": capsule.material, "sourceBlock": capsule.block,
+                "kind": body.kind, "shapeKind": body.shape_kind,
                 "editable": body.editable, "fixedTopology": body.fixed_topology,
                 "changed": body.changed}
 
@@ -1009,17 +1008,13 @@ class ColliderSet:
         body = self.body(bone)
         count = len(body.capsules)
         fitted = body.refit(capsules)
-        # Fitting replaces a body, so reconstruct it from its first existing child.
-        # Merely setting equal-count children would retain their old distinct materials,
-        # whereas refit inherits the first child's material for the fitted bundle.
+        # Keep the first child temporarily so every proposed child inherits its material.
+        # Then remove it too: a numeric change would keep that old native block's fields.
         for index in range(count - 1, 0, -1):
             self._record_edit("collider_remove", [bone, index])
-        for index, cap in enumerate(fitted):
-            values = {"p1": cap.p1.tolist(), "p2": cap.p2.tolist(), "radius": cap.radius}
-            if index == 0:
-                self._record_edit("collider_set", [bone, 0, values])
-            else:
-                self._record_edit("collider_add", [bone, values["p1"], values["p2"], values["radius"]])
+        for cap in fitted:
+            self._record_edit("collider_add", [bone, cap.p1.tolist(), cap.p2.tolist(), cap.radius])
+        self._record_edit("collider_remove", [bone, 0])
         return fitted
 
     # ---- writing ----------------------------------------------------------------------
@@ -1054,9 +1049,8 @@ class ColliderSet:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != self.source_sha256:
                     raise ValueError(t("workspace.stale"))
         pynifly = load_nifly(cfg or Config())
-        from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps  # noqa: WPS433
         nif = open_nif(pynifly, self.path)
-        source_layout = None
+        source_layout = self._source_layout(self.path)
         for bone in changed:
             body = self.bodies[bone]
             body.require_editable()
@@ -1070,27 +1064,17 @@ class ColliderSet:
                 raise ValueError(t("colliderEditor.lastCapsule", bone=bone))
             node = nif.nodes[bone]
             target = node.collision_object.body
+            source = target.shape
             caps = body.capsules
+            if source_layout is None:
+                raise ValueError(t("colliderEditor.unsupported", bone=bone, kind=body.shape_kind))
             if body.fixed_topology:
                 original = body._original_capsules
                 if [cap.block for cap in caps] != [cap.block for cap in original]:
                     raise ValueError(t("colliderEditor.fixedTopology", bone=bone))
-                if source_layout is None:
-                    source_layout = self._source_layout(self.path)
-                if source_layout is None:
-                    raise ValueError(t("colliderEditor.unsupported", bone=bone, kind=body.shape_kind))
-                self._write_nested_shape(target, target.shape, iter(zip(original, caps)), source_layout)
-            elif len(caps) == 1 and body.shape_kind != "bhkListShape":
-                target.add_shape(self._capsule_props(bhkCapsuleShapeProps, caps[0]))
+                self._write_nested_shape(target, source, iter(zip(original, caps)), source_layout)
             else:
-                props = bhkListShapeProps()
-                # A native block takes its properties when created. Its cached Python
-                # buffer cannot set the material afterward, and a list has its own.
-                props.bhkMaterial = (target.shape.properties.bhkMaterial
-                                     if body.shape_kind == "bhkListShape" else body.material)
-                lst = target.add_shape(props)
-                for cap in caps:
-                    lst.add_shape(self._capsule_props(bhkCapsuleShapeProps, cap))
+                self._write_flat_shape(target, source, body, source_layout)
         path.parent.mkdir(parents=True, exist_ok=True)
         # The native writer cannot create exclusively. Let it write only in our private
         # staging folder, then create the requested output exclusively (also against races).
@@ -1104,15 +1088,48 @@ class ColliderSet:
     def _write_nested_shape(cls, target, source, capsule_pairs, layout: NifPatch) -> None:
         """Rebuild the original order using native buffers, keeping untouched fields."""
         if type(source).__name__ == "bhkListShape":
-            props = copy.copy(source.properties)
-            props.childCount = 0
-            bundle = target.add_shape(props)
+            bundle = cls._add_list(target, source)
             for child in source.children:
                 cls._write_nested_shape(bundle, child, capsule_pairs, layout)
             return
         before, after = next(capsule_pairs)
+        cls._write_existing_capsule(target, source, before, after, layout)
+
+    @classmethod
+    def _write_flat_shape(cls, target, source, body: CollisionBody, layout: NifPatch) -> None:
+        """Keep each surviving native capsule through both numeric and structural edits."""
+        from pyn.nifdefs import bhkCapsuleShapeProps  # noqa: WPS433
+
+        was_list = body.shape_kind == "bhkListShape"
+        original_shapes = source.children if was_list else [source]
+        native = {child.id: child for child in original_shapes}
+        original = {cap.block: cap for cap in body._original_capsules}
+        if was_list or len(body.capsules) > 1:
+            target = cls._add_list(target, source if was_list else None, body.material)
+        for cap in body.capsules:
+            if cap.block == -1:
+                target.add_shape(cls._capsule_props(bhkCapsuleShapeProps, cap))
+            else:
+                cls._write_existing_capsule(target, native[cap.block], original[cap.block], cap, layout)
+
+    @staticmethod
+    def _add_list(target, source=None, material: int = 0):
+        from pyn.nifdefs import bhkListShapeProps  # noqa: WPS433
+
+        if source is None:
+            props = bhkListShapeProps()
+            props.bhkMaterial = material
+        else:
+            props = copy.copy(source.properties)
+            props.childCount = 0
+        return target.add_shape(props)
+
+    @staticmethod
+    def _write_existing_capsule(target, source, before: Capsule, after: Capsule,
+                                layout: NifPatch) -> None:
         if (before.material == after.material and before.radius == after.radius
-                and np.array_equal(before.p1, after.p1) and np.array_equal(before.p2, after.p2)):
+                and np.array_equal(before.p1, after.p1) and np.array_equal(before.p2, after.p2)
+                and type(target).__name__ == "bhkListShape"):
             # Reuse the native block for leaves whose geometry and material did not change.
             target.add_child(source)
             return

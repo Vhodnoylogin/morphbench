@@ -174,10 +174,22 @@ def _xml(text, result, group, field):
                       for element in elements)
     if inheritance:
         result["warnings"].append({"code": "inheritance", "message": t("physicsw.inheritance")})
+    # FSMP expands these instructions before parsing the system. Their effects
+    # can include new bodies, defaults and constraints outside the visible source.
+    pattern_expansion = any(child.tag in ("pattern", "repeat") for child in root)
+    if pattern_expansion:
+        result["warnings"].append({"code": "pattern_expansion", "message": t("physicsw.patternExpansion")})
+    offset_bodies = {child.get("name") for child in root.findall("bone")
+                     if child.find("centerOfMassTransform") is not None}
 
     for node in nodes:
         element = node["element"]
-        if element.tag != "generic-constraint":
+        parent = node["parent"]
+        active_location = root.tag == "system" and parent is not None and (
+            parent["element"] is root or (parent["element"].tag == "constraint-group"
+                                         and parent["parent"] is not None
+                                         and parent["parent"]["element"] is root))
+        if element.tag != "generic-constraint" or not active_location:
             if str(element.tag).split("}")[-1].endswith("constraint"):
                 result["records"].append({"id": "r%d" % len(result["records"]), "type": "raw",
                                           "group": node["group"], "label": element.tag,
@@ -193,7 +205,7 @@ def _xml(text, result, group, field):
         record = {"id": "r%d" % len(result["records"]), "type": "limits", "group": node["group"],
                   "label": "%s → %s" % (element.get("bodyA", ""), element.get("bodyB", "")),
                   "body_a": element.get("bodyA", ""), "body_b": element.get("bodyB", ""),
-                  "range_supported": not inheritance, "frame_supported": True,
+                  "range_supported": not inheritance and not pattern_expansion, "frame_supported": True,
                   "units": {"linear": "provider_units", "angular": "radians"},
                   "interpretation": t("physicsw.nominal")}
         result["records"].append(record)
@@ -228,6 +240,11 @@ def _xml(text, result, group, field):
             record["frame_supported"] = False
         if any("ref" in name.lower() for name in element.attrib if name not in ("bodyA", "bodyB")):
             record["frame_supported"] = False
+        if offset_bodies.intersection((record["body_a"], record["body_b"])):
+            # A skeleton node frame omits the provider's separate rigid-body transform.
+            record["frame_supported"] = False
+            result["warnings"].append({"code": "body_offset", "message": t("physicsw.bodyOffset"),
+                                       "group": node["group"]})
         ref = by_tag.get("useLinearReferenceFrameA", [])
         # This is a source request, not the solver's effective coordinate convention.
         # FSMP's Spring2 adapter can swap bodies; Spring2 itself projects in its frame A.

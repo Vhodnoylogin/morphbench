@@ -23,7 +23,7 @@ function fsmpBindingNote(bindings, preview, currentMesh) {
 class EditorPanel {
   constructor(app,root) {
     this.app=app;this.bench=app.bench;this.root=root;this.fieldSignature="";
-    this.makeColliders();this.makePPB();this.makePhysics();
+    this.makeMorphs();this.makeColliders();this.makePPB();this.makePhysics();
     const svgTemplate=document.createElement("template");svgTemplate.innerHTML="<svg></svg>";
     this.overlay=svgTemplate.content.firstElementChild;
     this.svgNamespace=this.overlay.namespaceURI;
@@ -40,6 +40,25 @@ class EditorPanel {
   download(name,text,type="application/json") {
     const url=URL.createObjectURL(new Blob([text],{type})),link=el("a",{href:url,download:name});
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  makeMorphs() {
+    if(!this.bench._payload.morphSource)return;
+    const section=this.section("morphs","sliders",T.edMorphPreset);
+    const upload=el("input",{type:"file",accept:".json","aria-label":T.edMorphOpen,on:{change:async()=>{
+      try {
+        const file=upload.files[0];if(!file)return;
+        if(file.size>this.bench.settings.workspaceRequestLimit)throw Error(T.edInvalid);
+        const recipe=placementParseJSON(await file.text());
+        if(recipe?.format!=="morphbench-workspace"||recipe.version!==1||!Array.isArray(recipe.actions)||
+          recipe.actions.length!==1||recipe.actions[0]?.method!=="morph_restore")throw Error(T.edInvalid);
+        this.app.invoke("workspace_replay",recipe.actions);
+      }catch(error){this.fail(error);}
+      finally {upload.value="";}
+    }}});
+    section.appendChild(el("div",{class:"row editor-actions"},[
+      this.button(T.edMorphSave,()=>this.download("morphbench-morphs.json",JSON.stringify(this.bench.morph_recipe(),null,2))),
+      el("label",{class:"slot-field"},[T.edMorphOpen,upload])
+    ]));
   }
   selected() {const state=this.bench.collider_edit_state(),sel=state.selected;return sel?state.capsules.find((c)=>c.bone===sel.bone&&c.index===sel.index):null;}
   makeColliders() {
@@ -205,8 +224,8 @@ class EditorPanel {
     this.source=el("textarea",{rows:"8","aria-label":T.edSource,spellcheck:"false",style:"width:100%",on:{input:()=>{this.rawDirty=true;}}});
     section.appendChild(el("details",null,[el("summary",{text:T.edSource}),this.source,this.button(T.edApplySource,()=>this.applySource())]));
     section.appendChild(el("div",{class:"row editor-actions"},[
-      this.button(T.edExport,()=>{const state=this.bench.physics_state();if(state.document)this.download("morphbench-physics."+(state.document.kind==="fsmp"?"xml":"txt"),this.bench.physics_export(),"text/plain;charset=utf-8");}),
-      this.button(T.edSession,()=>this.download("morphbench-workspace.json",JSON.stringify(this.bench.workspace_recipe(),null,2)))]));
+      this.button(T.edExport,()=>this.exportPhysics()),
+      this.button(T.edSession,()=>this.exportPhysics(true))]));
     const ranges=this.section("physics","ranges",T.edRanges);
     const applyWeight=()=>{
       const value=this.contactWeight.value.trim();
@@ -235,11 +254,21 @@ class EditorPanel {
         if(capsuleActions&&JSON.stringify(recipe.source)!==JSON.stringify(DATA.source))throw Error(T.edStale);
         this.app.invoke("workspace_replay",recipe.actions);return;
       }
-      const kind=file.name.toLowerCase().endsWith(".xml")?"fsmp":this.kind.value;
+      const name=file.name.toLowerCase();
+      const kind=name.endsWith(".xml")?"fsmp":name.endsWith(".txt")?"cbpc":this.kind.value;
       const document=await this._importDocument(kind,text,file.name);
       this.app.invoke("physics_replace",document);this.app.invoke("workspace_mode","physics");
       this.rawDirty=false;this.fieldSignature="";this.refresh();
     }catch(error){this.fail(error);}
+  }
+  exportPhysics(session=false) {
+    if(this.rawDirty) {this.fail(Error(T.edApplyBeforeExport));return;}
+    if(session) {this.download("morphbench-workspace.json",JSON.stringify(this.bench.workspace_recipe(),null,2));return;}
+    const config=this.bench.physics_state().document;
+    if(!config)return;
+    const extension=config.kind==="fsmp"?".xml":".txt";
+    const name=config.sourceName?.toLowerCase().endsWith(extension)?config.sourceName:"morphbench-physics"+extension;
+    this.download(name,this.bench.physics_export(),"text/plain;charset=utf-8");
   }
   async applySource() {
     try {

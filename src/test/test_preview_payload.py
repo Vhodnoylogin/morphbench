@@ -18,6 +18,7 @@ from test_catalog import add_mesh, games, mo2
 from test_serve import write_body
 
 from morphbench import MorphBench
+from morphbench.catalog import find_tri
 from morphbench.journal import Journal
 from presenters import serve
 from presenters.serve import WebServer
@@ -62,6 +63,8 @@ class TestPreviewPayload(unittest.TestCase):
                 self.load_hook(path)
             height = 7.0 if path.parent.name == "wolf" else 1.0
             body = common.model(common.grid("body", 2, 2, z=height), name=str(path))
+            if tri is None:
+                tri = find_tri(path)
             morphs = (common.morph_set(common.morph("Up", "body", range(4),
                                                   [(0, 0, height)]), name=str(tri))
                       if tri else None)

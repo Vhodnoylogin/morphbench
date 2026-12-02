@@ -9,6 +9,71 @@ from test_workspace_integration import action, make_bench, run_browser
 
 
 class TestPhysicsWeight(unittest.TestCase):
+    def test_fsmp_export_and_preview_use_the_same_provider_float32_boundary(self):
+        source = ('<system><generic-constraint bodyA="A" bodyB="B">'
+                  '<linearLowerLimit x="1" y="0" z="0"/>'
+                  '<linearUpperLimit x="2" y="0" z="0"/>'
+                  '</generic-constraint></system>')
+        document = parse_document("fsmp", source)
+        upper_x = next(field["id"] for field in document["fields"] if field["label"] == "linearUpperLimit.x")
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            bench.physics_replace(document)
+            payload = WebPage(bench).payload()
+            bench.physics_set(upper_x, 1.00000001)
+            bounds = bench.physics_envelopes()["records"][0]["linear"][0]
+            exported = bench.physics_export()
+            self.assertEqual(bounds, {"axis": "x", "lower": 1, "upper": 1, "status": "locked"})
+            self.assertEqual(exported, source.replace('x="2"', 'x="1.00000001"'))
+            bench.physics_replace(parse_document("fsmp", exported))
+            self.assertEqual(bench.physics_envelopes()["records"][0]["linear"][0], bounds)
+            result = run_browser(self, temporary, payload, """
+const bench=new BenchMirror(DATA);
+bench.physics_set(input.id,1.00000001);
+console.log(JSON.stringify([bench.physics_envelopes().records[0].linear[0],bench.physics_export()]));
+""", id=upper_x)
+            self.assertEqual(result, [bounds, exported])
+
+    def test_browser_detects_engine_by_extension_and_saves_the_applied_source_by_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bench = make_bench(common.config(temporary))
+            result = run_browser(self, temporary, WebPage(bench).payload(), r"""
+eval(require('fs').readFileSync(input.panelScript,'utf8')+'\n;input.EditorPanel=EditorPanel;');
+const imported=[], downloads=[], errors=[];
+const panel=Object.assign(Object.create(input.EditorPanel.prototype),{
+  kind:{value:'fsmp'}, rawDirty:false, configUpload:{files:[]},
+  bench:{settings:{physicsMaxChars:1000}, physics_state:()=>({document:panel.config}),
+    physics_export:()=>panel.config.text, workspace_recipe:()=>({version:1})},
+  async _importDocument(kind,text,sourceName){imported.push(kind);return {kind,text,sourceName};},
+  app:{invoke(method,doc){if(method==='physics_replace')panel.config=doc;}},
+  download(name,text){downloads.push([name,text]);}, refresh(){}, fail(error){errors.push(error.message);}
+});
+async function load(name,text){
+  const bytes=new TextEncoder().encode(text);
+  panel.configUpload.files=[{name,size:bytes.byteLength,arrayBuffer:async()=>bytes.buffer}];
+  await panel.importPhysics();
+}
+(async()=>{
+  await load('CBPCollisionConfig_CLAW.TXT','\ufeff# comment\r\n[Ear]\r\n0,0,0,1\r\n');
+  panel.exportPhysics();
+  panel.rawDirty=true;
+  panel.exportPhysics();panel.exportPhysics(true);
+  panel.kind.value='cbpc';
+  await load('CLAWMotionFemale.xml','<system/>\r\n');
+  panel.exportPhysics();
+  panel.config.sourceName=undefined;
+  panel.exportPhysics();
+  console.log(JSON.stringify({imported,downloads,errors}));
+})();
+""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+            self.assertEqual(result["imported"], ["cbpc", "fsmp"])
+            self.assertEqual(result["downloads"], [
+                ["CBPCollisionConfig_CLAW.TXT", "\ufeff# comment\r\n[Ear]\r\n0,0,0,1\r\n"],
+                ["CLAWMotionFemale.xml", "<system/>\r\n"],
+                ["morphbench-physics.xml", "<system/>\r\n"],
+            ])
+            self.assertEqual(result["errors"], ["Validate and apply the edited source text before downloading."] * 2)
+
     def test_apply_unedited_source_preserves_endings_but_applies_real_source_edits(self):
         with tempfile.TemporaryDirectory() as temporary:
             bench = make_bench(common.config(temporary))

@@ -2,6 +2,14 @@
 
 ## [0.9.0] — 2026-11-12
 
+- Follow a mesh's declared BODYTRI. Keep exact morph data in the browser and save
+  presets with the loaded NIF/TRI hashes and full coefficients.
+- Preserve untouched native Havok capsule fields and list structure during export.
+  Mark wrapped shapes, spheres and filtered lists read-only.
+- Use provider Float32 values for FSMP limits and CBPC weight interpolation.
+  Show FSMP guides only for supported XML locations and joint frames.
+- Identify FSMP and CBPC by file extension, keep the original download name,
+  and require validation before downloading pending source edits.
 - Preserve original line endings when validating source without a text edit.
 - Reject malformed saved-project bone identities atomically before preview calculation.
 - Enable Physics configuration/range inspection in the workspace.

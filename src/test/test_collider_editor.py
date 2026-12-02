@@ -175,10 +175,12 @@ class TestColliderEditor(unittest.TestCase):
 
     def test_shape_support_checks_the_entire_tree(self):
         capsule = type("bhkCapsuleShape", (), {})()
+        sphere = type("bhkSphereShape", (), {})()
         convex = type("bhkConvexVerticesShape", (), {})()
         mixed = type("bhkListShape", (), {"children": [capsule, convex]})()
         wrapper = type("bhkConvexTransformShape", (), {"child": mixed})()
         self.assertTrue(ColliderSet._shape_editable(capsule))
+        self.assertFalse(ColliderSet._shape_editable(sphere))
         self.assertFalse(ColliderSet._shape_editable(convex))
         self.assertFalse(ColliderSet._shape_editable(mixed))
         self.assertFalse(ColliderSet._shape_editable(wrapper))
@@ -278,6 +280,90 @@ class TestColliderEditorSave(unittest.TestCase):
         output = self.bench.collider_save(root / "edited-child-material.nif")
         self.assertEqual(materials(output), (1591009235, [child_materials[1]] * 2))
         self.assertEqual(source.read_bytes(), original)
+
+    def _flat_source(self):
+        from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps
+        source = Path(self.tmp.name) / "flat-list.nif"
+        nif = self.pynifly.NifFile(str(self.path))
+        props = bhkListShapeProps()
+        props.bhkMaterial = 1591009235
+        props.childShape_flags = 0x80000008
+        props.childFilter_flags = 0x80000004
+        bundle = nif.nodes["A"].collision_object.body.add_shape(props)
+        for height, material in ((1, 398949039), (2, 3741512247)):
+            capsule = bhkCapsuleShapeProps()
+            capsule.bhkMaterial = material
+            capsule.point1, capsule.point2 = (0, 0, height), (0, 0, height + 0.1)
+            capsule.bhkRadius, capsule.radius1, capsule.radius2 = 0.01, 0.02, 0.03
+            bundle.add_shape(capsule)
+        nif.filepath = str(source)
+        nif.save()
+        return source
+
+    def test_flat_list_preserves_native_fields_of_retained_capsules(self):
+        source = self._flat_source()
+        before = self._native_shape(source)
+        layout = NifPatch(source)
+        sibling = before.children[1]
+        offset = layout.offsets[sibling.id]
+        layout.raw[offset + 8:offset + 16] = b"reserved"
+        source.write_bytes(layout.raw)
+        self.bench.open_skeleton(source)
+        self.bench.collider_set("A", 0, {"p1": [4, 5, 6]})
+        output = self.bench.collider_save(Path(self.tmp.name) / "edited-flat-list.nif")
+        after = self._native_shape(output)
+        self.assertEqual(bytes(before.properties), bytes(after.properties))
+        edited_before, edited_after = before.children[0].properties, after.children[0].properties
+        for key in ("bhkMaterial", "bhkRadius", "radius1", "radius2"):
+            self.assertEqual(getattr(edited_before, key), getattr(edited_after, key))
+        self.assertEqual(edited_before.point2[:], edited_after.point2[:])
+        np.testing.assert_allclose(np.asarray(edited_after.point1) * HAVOK_SCALE,
+                                   [4, 5, 6], atol=1e-6)
+        self.assertEqual(bytes(sibling.properties), bytes(after.children[1].properties))
+        output_layout = NifPatch(output)
+        offset = output_layout.offsets[after.children[1].id]
+        self.assertEqual(output_layout.raw[offset + 8:offset + 16], b"reserved")
+
+        self.bench.collider_remove("A", 0)
+        reduced = self.bench.collider_save(Path(self.tmp.name) / "reduced-flat-list.nif")
+        reduced_list = self._native_shape(reduced)
+        self.assertEqual(len(reduced_list.children), 1)
+        self.assertEqual(bytes(sibling.properties), bytes(reduced_list.children[0].properties))
+        reduced_layout = NifPatch(reduced)
+        offset = reduced_layout.offsets[reduced_list.children[0].id]
+        self.assertEqual(reduced_layout.raw[offset + 8:offset + 16], b"reserved")
+
+    def test_direct_capsule_retains_raw_radii_on_an_endpoint_edit(self):
+        source = self._flat_source()
+        nif = self.pynifly.NifFile(str(source))
+        target = nif.nodes["A"].collision_object.body
+        raw = target.shape.children[0].properties
+        target.add_shape(raw)
+        source = Path(self.tmp.name) / "direct.nif"
+        nif.filepath = str(source)
+        nif.save()
+        self.bench.open_skeleton(source)
+        self.bench.collider_translate("A", 0, [1, 2, 3])
+        output = self.bench.collider_save(Path(self.tmp.name) / "direct-edited.nif")
+        reopened = self._native_shape(output).properties
+        self.assertEqual((reopened.bhkMaterial, reopened.bhkRadius, reopened.radius1, reopened.radius2),
+                         (raw.bhkMaterial, raw.bhkRadius, raw.radius1, raw.radius2))
+
+    def test_fit_recipe_replaces_the_old_native_capsule_even_at_the_same_radius(self):
+        source = self._flat_source()
+        self.bench.open_skeleton(source)
+        original = self.bench.rig.body("A").capsules[0]
+        expected_radius = self._native_shape(source).children[0].properties.radius1
+        self.bench.rig.apply_fit("A", cap("A", p1=(4, 5, 6), radius=original.radius))
+        replay = MorphBench(self.cfg)
+        replay.open_skeleton(source)
+        replay.workspace_replay(self.bench.rig.edit_actions)
+        for editor, name in ((self.bench, "direct-fit.nif"), (replay, "replayed-fit.nif")):
+            output = editor.collider_save(Path(self.tmp.name) / name)
+            bundle = self._native_shape(output)
+            self.assertEqual(len(bundle.children), 1)
+            props = bundle.children[0].properties
+            self.assertEqual((props.bhkRadius, props.radius1, props.radius2), (expected_radius,) * 3)
 
     def _nested_source(self):
         from pyn.nifdefs import bhkCapsuleShapeProps, bhkListShapeProps
@@ -383,9 +469,16 @@ class TestColliderEditorSave(unittest.TestCase):
             self.bench.collider_save(refused)
         self.assertFalse(refused.exists())
 
-    def test_nested_list_with_native_filter_is_read_only(self):
-        source = self._nested_source()
-        shape = self._native_shape(source).children[1]
+    def test_flat_and_nested_lists_with_native_filters_are_read_only(self):
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                self._check_list_native_filter(nested)
+
+    def _check_list_native_filter(self, nested):
+        source = self._nested_source() if nested else self._flat_source()
+        shape = self._native_shape(source)
+        if nested:
+            shape = shape.children[1]
         layout = NifPatch(source)
         size = layout.sizes[shape.id]
         filter_count = layout.offsets[shape.id] + size - 4
@@ -401,8 +494,10 @@ class TestColliderEditorSave(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported"):
             self.bench.collider_set("A", 1, {"radius": 5})
         self.bench.collider_set("B", 0, {"radius": 5})
-        output = self.bench.collider_save(Path(self.tmp.name) / "unrelated-edit.nif")
-        reopened = self._native_shape(output).children[1]
+        output = self.bench.collider_save(Path(self.tmp.name) / f"unrelated-edit-{nested}.nif")
+        reopened = self._native_shape(output)
+        if nested:
+            reopened = reopened.children[1]
         out_layout = NifPatch(output)
         filter_count = out_layout.offsets[reopened.id] + size - 4
         self.assertEqual(out_layout.raw[filter_count:filter_count + 8], native_filter)

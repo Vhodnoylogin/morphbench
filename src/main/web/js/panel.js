@@ -340,9 +340,16 @@ class Panel {
   // without morphs; picking one goes back to the same server with a different query.
   buildModel() {
     const bench = this.bench, names = bench.names, srv = bench.server;
+    const morphSource = bench.summary?.morphSource;
+    const sourceLabel = {bodytri: T.morphSourceBodyTri, detached: T.morphSourceDetached,
+      sibling: T.morphSourceSibling, explicit: T.morphSourceExplicit, missing: T.morphSourceMissing,
+      unreadable: T.morphSourceUnreadable, invalid: T.morphSourceInvalid,
+      ambiguous: T.morphSourceAmbiguous}[morphSource?.status];
     const current = el("div", { class: "current" }, [
       el("span", { text: names.nif || T.noMesh }),
-      names.tri ? el("span", { class: "muted", text: T.morphsOf + names.tri + " (" + bench.summary.triKind + ")" }) : null]);
+      names.tri ? el("span", { class: "muted", text: T.morphsOf + names.tri + " (" + bench.summary.triKind + ")" }) : null,
+      sourceLabel ? el("span", {class: "muted", text: sourceLabel,
+        title: (morphSource.bodyTri || []).join("\n")}) : null]);
     if (!srv) {
       return el("section", null, [el("h2", { text: T.secModel }), current,
         el("div", { class: "muted", text: T.modelInServe })]);
@@ -552,7 +559,7 @@ class Panel {
     const parts = ["python", "mb.py", "render", q(bench.summary.nif), "--out", "frame.png"];
     if (bench.summary.tri) parts.push("--tri", q(bench.summary.tri));
     if (preset) parts.push("--view", preset); else parts.push("--look=" + state.yaw + "," + state.pitch);
-    for (const name in sliders) parts.push("--slider", q(name + "=" + fmt(sliders[name])));
+    for (const [name, value] of Object.entries(sliders)) parts.push("--slider", q(name + "=" + String(value)));
     if (state.colouring !== "shade") parts.push("--colour", state.colouring);
     if (state.highlightMorph) parts.push("--morph", q(state.highlightMorph));
     if (state.visible !== null) parts.push("--only", q(state.visible.join(",")));

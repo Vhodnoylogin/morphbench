@@ -17,30 +17,28 @@ class Shape {
 }
 
 class Deltas {
-  // The offsets of one morph on one shape: vertex numbers and int16 vectors with one shared
-  // multiplier.
+  // Prefer exact Float32 data. The compact stream reconstructs the same values when exact.
   constructor(raw) {
     this.indices = Codec.index(raw.indices, raw.indexType);
-    this.q = Codec.i16(raw.offsets);
-    this.scale = raw.scale;
+    this.offsets = raw.exactOffsets ? Codec.f32(raw.exactOffsets) :
+      Float32Array.from(Codec.i16(raw.offsets), (value) => raw.scale * value);
     this.count = raw.count;
   }
   applyTo(pos, amount) {
-    const k = Math.fround(amount), idx = this.indices, q = this.q;
+    const k = Math.fround(amount), idx = this.indices, offsets = this.offsets;
     for (let i = 0, n = idx.length; i < n; i++) {
       const v = idx[i] * 3, j = i * 3;
-      // Match the core's Float32 deltas, then round the sum when writing to pos.
+      // Match the core's Float32 multiplication, then round the sum when writing to pos.
       for (let axis = 0; axis < 3; axis++) {
-        const delta = Math.fround(this.scale * q[j + axis]);
-        pos[v + axis] += Math.fround(k * delta);
+        pos[v + axis] += Math.fround(k * offsets[j + axis]);
       }
     }
   }
   lengthsInto(out) {
-    const idx = this.indices, q = this.q, k = this.scale;
+    const idx = this.indices, offsets = this.offsets;
     for (let i = 0, n = idx.length; i < n; i++) {
       const j = i * 3;
-      out[idx[i]] = k * Math.sqrt(q[j] * q[j] + q[j + 1] * q[j + 1] + q[j + 2] * q[j + 2]);
+      out[idx[i]] = Math.hypot(offsets[j], offsets[j + 1], offsets[j + 2]);
     }
   }
 }

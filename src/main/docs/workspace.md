@@ -145,8 +145,9 @@ in Float32. A lower limit above its upper
 limit means an unconstrained axis; equal limits mean a locked axis. Missing limits, unresolved
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
 affected preview. Patterns that require expansion withhold the ranges. An explicit
-center-of-mass transform on either body keeps its range table and withholds the spatial guide.
-A suitable skeleton node frame is required for world geometry.
+center-of-mass transform on the body selected by the authored frame keeps its range
+table and withholds the spatial guide. A transform on the partner body leaves the
+nominal guide at the authored anchor. World geometry requires a suitable skeleton node frame.
 
 `declared_linear_stiffness`, `declared_linear_damping` and `declared_linear_equilibrium`
 show the authored XYZ vectors. The matching `declared_angular_*` fields show the angular

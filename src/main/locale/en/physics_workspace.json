@@ -18,7 +18,7 @@
   "physicsw.xml": "Malformed XML: %(error)s",
   "physicsw.inheritance": "Defaults or inheritance are present. Their effective values are unresolved, so ranges are withheld.",
   "physicsw.patternExpansion": "FSMP expands this pattern before loading the configuration. Its effective ranges are unavailable here.",
-  "physicsw.bodyOffset": "A joint body declares a center-of-mass transform. Its limits are listed below, with the spatial preview unavailable for this joint.",
+  "physicsw.bodyOffset": "The body selected by the joint frame declares a center-of-mass transform. Its limits are listed below. The spatial preview is unavailable.",
   "physicsw.nominal": "Nominal configured limits at supplied rest node frames. The source reference flag does not identify the effective provider projection. This is no solver or motion prediction; angular arcs are visual glyphs in radians.",
   "physicsw.lastWins": "Repeated limit or frame tags use the last source occurrence.",
   "physicsw.unsupportedFrame": "This joint frame uses unsupported semantics; world geometry is withheld.",

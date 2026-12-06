@@ -554,7 +554,7 @@ class TestConfiguredGeometry(unittest.TestCase):
 
     def test_fsmp_pattern_and_body_offset_do_not_claim_a_verified_spatial_preview(self):
         pattern = XML.replace("<system>", '<system><pattern name="author.tail"/>')
-        offset = XML.replace('<bone name="Tip">', '<bone name="Tip"><centerOfMassTransform>'
+        offset = XML.replace('<bone name="Anchor">', '<bone name="Anchor"><centerOfMassTransform>'
                              '<origin x="9" y="0" z="0"/></centerOfMassTransform>')
         for source, warning, expected_kind in ((pattern, "pattern_expansion", None), (offset, "body_offset", "limited")):
             with self.subTest(warning=warning):
@@ -566,6 +566,25 @@ class TestConfiguredGeometry(unittest.TestCase):
                 self.assertEqual(linear[0]["status"] if linear else None, expected_kind)
                 self.assertIn(warning, {row["code"] for row in result["warnings"]})
                 self.assertEqual(workspace.export_text(), source)
+
+    def test_only_the_selected_fsmp_body_offset_can_withhold_a_rest_guide(self):
+        frame_a = XML.replace('bodyA="Tip" bodyB="Anchor"', 'bodyA="Anchor" bodyB="Tip"').replace(
+            "frameInB", "frameInA")
+        default_b = XML.replace(
+            '<frameInB><origin x="1" y="2" z="3"/><basis x="0" y="0" z="0" w="2"/></frameInB>', "")
+        for label, source in (("A", frame_a), ("B", XML), ("default B", default_b)):
+            with self.subTest(frame=label):
+                expected = PhysicsWorkspace(parse_document("fsmp", source)).envelopes({"Anchor": FRAME})
+                offset = source.replace('<bone name="Tip">', '<bone name="Tip"><centerOfMassTransform>'
+                                        '<origin x="9" y="0" z="0"/></centerOfMassTransform>')
+                workspace = PhysicsWorkspace(parse_document("fsmp", offset))
+                actual = workspace.envelopes({"Anchor": FRAME})
+                self.assertTrue(expected["lines"])
+                self.assertEqual(actual["lines"], expected["lines"])
+                self.assertTrue(actual["records"][0]["frame_supported"])
+                self.assertEqual(actual["records"][0]["world_origin"], expected["records"][0]["world_origin"])
+                self.assertNotIn("body_offset", {row["code"] for row in actual["warnings"]})
+                self.assertEqual(workspace.export_text(), offset)
 
     def test_missing_sheared_reflected_and_nonfinite_frames_are_withheld(self):
         bad_frames = ({}, {"Anchor": [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},

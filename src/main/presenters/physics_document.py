@@ -240,8 +240,8 @@ def _xml(text, result, group, field):
             record["frame_supported"] = False
         if any("ref" in name.lower() for name in element.attrib if name not in ("bodyA", "bodyB")):
             record["frame_supported"] = False
-        if offset_bodies.intersection((record["body_a"], record["body_b"])):
-            # A skeleton node frame omits the provider's separate rigid-body transform.
+        if record["frame"]["body"] in offset_bodies:
+            # The nominal guide uses the authored anchor; a partner offset does not move it.
             record["frame_supported"] = False
             result["warnings"].append({"code": "body_offset", "message": t("physicsw.bodyOffset"),
                                        "group": node["group"]})

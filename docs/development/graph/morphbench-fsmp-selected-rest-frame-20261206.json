@@ -1,0 +1,54 @@
+{
+  "base": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+  "features": [
+    "morphbench-fsmp-source-workspace"
+  ],
+  "graph": {
+    "edges": [
+      {
+        "relation": "belongs-to",
+        "source_id": "morphbench-fsmp-selected-rest-guide-20261206",
+        "target_id": "morphbench"
+      },
+      {
+        "relation": "provides",
+        "source_id": "morphbench-fsmp-source-workspace",
+        "target_id": "morphbench-fsmp-selected-rest-guide-20261206"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "morphbench",
+        "kind": "product"
+      },
+      {
+        "id": "morphbench-fsmp-selected-rest-guide-20261206",
+        "kind": "capability"
+      },
+      {
+        "id": "morphbench-fsmp-source-workspace",
+        "kind": "feature"
+      }
+    ],
+    "removeEdges": []
+  },
+  "id": "morphbench-fsmp-selected-rest-frame-20261206",
+  "implementationPaths": [
+    "src/main/docs/workspace.md",
+    "src/main/docs/workspace.ru.md",
+    "src/main/locale/en/physics_workspace.json",
+    "src/main/locale/ru/physics_workspace.json",
+    "src/main/presenters/physics_document.py",
+    "src/test/test_physics_workspace.py"
+  ],
+  "obligations": [
+    "morphbench-fsmp-selected-rest-frame-check"
+  ],
+  "planSha256": "9b5b7f3275b3095003210e0556e62a4f440eda55ade657bd8b674a86ff20e381",
+  "product": "morphbench",
+  "proofSha256": "8555c052851b964277a997cd6a33a81a5e522175bf78b728ee6fdbd9e9cae994",
+  "requirements": [
+    "morphbench-offline-output-correspondence"
+  ],
+  "version": 1
+}

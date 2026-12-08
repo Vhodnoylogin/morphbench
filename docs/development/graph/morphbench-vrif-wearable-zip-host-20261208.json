@@ -1,0 +1,56 @@
+{
+  "base": "6fd489268e920011f63baf1ee0f0a5a80b848d25",
+  "features": [
+    "morphbench-scoped-addon-preview"
+  ],
+  "graph": {
+    "edges": [
+      {
+        "relation": "belongs-to",
+        "source_id": "morphbench-scoped-zip-export-api1-20261206",
+        "target_id": "morphbench"
+      },
+      {
+        "relation": "provides",
+        "source_id": "morphbench-scoped-addon-preview",
+        "target_id": "morphbench-scoped-zip-export-api1-20261206"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "morphbench",
+        "kind": "product"
+      },
+      {
+        "id": "morphbench-scoped-addon-preview",
+        "kind": "feature"
+      },
+      {
+        "id": "morphbench-scoped-zip-export-api1-20261206",
+        "kind": "capability"
+      }
+    ],
+    "removeEdges": []
+  },
+  "id": "morphbench-vrif-wearable-zip-host-20261208",
+  "implementationPaths": [
+    "src/main/docs/addons.md",
+    "src/main/docs/addons.ru.md",
+    "src/main/locale/en/addons.json",
+    "src/main/locale/ru/addons.json",
+    "src/main/web/js/addon_exports.js",
+    "src/main/web/js/addons.js",
+    "src/test/test_addon_exports.py",
+    "src/test/test_addon_large_exports.py"
+  ],
+  "obligations": [
+    "morphbench-vrif-wearable-bundle-download-check"
+  ],
+  "planSha256": "b0749d8c2eefd344ecbf3d4198414a56b5971b9d359e8611d1e7f39d45c36393",
+  "product": "morphbench",
+  "proofSha256": "5c717b949497a1d25ae3af17d67a1f5cf8a9d3f7ccbcff7823fea7d760474788",
+  "requirements": [
+    "morphbench-vrif-wearable-bundle-download"
+  ],
+  "version": 1
+}

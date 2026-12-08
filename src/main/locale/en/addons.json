@@ -42,7 +42,7 @@
   "page.addonPreviewConfig": "Invalid preview limits in Morphbench settings.",
   "page.addonPreviewMesh": "This preview requires a mesh with triangle geometry.",
   "page.addonExportTitle": "Prepared plugin export",
-  "page.addonExportReady": "Ready to download %(filename)s (%(bytes)s UTF-8 bytes). Click Download to save this snapshot.",
+  "page.addonExportReady": "Ready to download %(filename)s (%(bytes)s bytes). Click Download to save this snapshot.",
   "page.addonExportDownload": "Download prepared file",
   "page.addonExportCancel": "Discard prepared file",
   "page.addonExportChecking": "Checking the active plugin before downloading…",

@@ -549,14 +549,15 @@ through an explicit file workflow.
 
 ## Prepared file exports
 
-This additive API v1 extension lets an add-on offer an edited JSON or XML preset for download.
-Check `host.info.capabilities` for `exports.prepare` and `exports.cancel`. The sandbox stays
+This API v1 extension lets an add-on offer a JSON or XML preset or a ZIP archive for download.
+Check `host.info.capabilities` for the relevant method. The sandbox stays
 `sandbox="allow-scripts"`: it is not granted `allow-downloads`, filesystem access or arbitrary
 URL navigation. An SDK request never starts a download on its own.
 
 | Method | Parameters | Result |
 |---|---|---|
 | `exports.prepare` | `{filename:string,format:"json"\|"xml",text:string}` | `{prepared:true,filename,format,bytes}` |
+| `exports.prepareZip` | `{filename:string,entries:[{path:string,data:ArrayBuffer}]}` | `{prepared:true,filename,format:"zip",bytes}` |
 | `exports.cancel` | `{}` | `{cancelled:boolean}` |
 
 ```javascript
@@ -576,6 +577,13 @@ await MorphbenchAddon.request("exports.prepare", {
 // A person clicks Download to request the browser's ordinary file download.
 ```
 
+For ZIP export, check for `exports.prepareZip` and pass a portable `.zip` filename and an ordered
+list of files. Supply a fixed `ArrayBuffer` for each file, such as `new TextEncoder().encode(json).buffer`.
+The host writes a stored ZIP with UTF-8 names and copies the file bytes unchanged. Use `/` between
+portable path components. Absolute paths, traversal, device names, ambiguous case or Unicode aliases,
+and file/directory collisions are rejected. Each component allows up to 255 UTF-8 bytes. ZIPs accept
+1 to 1024 files and paths up to 1024 UTF-8 bytes, with payload and archive headers sharing the byte budget.
+
 The host keeps one immutable pending snapshot per active frame. Preparing another valid
 file replaces the previous one; a rejected preparation preserves it. Later edits in the
 add-on do not alter the prepared bytes: prepare again to export those changes. Cancel removes
@@ -583,8 +591,9 @@ the pending control without changing the model, session data or installed add-on
 to the inspector, changing add-ons or closing the frame clears pending exports.
 
 `host.info.exportLimits` returns `{maxBytes,authorizeTimeoutMs,pendingTtlMs,urlTtlMs,
-maxSupportedBytes:33554432,formats:["json","xml"],maxFilenameBytes:255,pendingFiles:1,retainedUrls:1}`.
-`addonExportMaxBytes` defaults to **1048576** UTF-8 bytes; this is a default, not a fixed SDK
+maxSupportedBytes:33554432,formats:["json","xml","zip"],maxFilenameBytes:255,maxZipEntries:1024,maxZipPathBytes:1024,
+pendingFiles:1,retainedUrls:1}`.
+`addonExportMaxBytes` defaults to **1048576** bytes; this is a default, not a fixed SDK
 transport limit. For a large geometry export, explicitly configure the host before startup:
 
 ```json
@@ -620,11 +629,10 @@ separate from the content limit.
 Download requires a real click on the host-owned button. Before creating a Blob, the host
 rechecks the sending frame, enabled/compatible installed package, generation and exact pending
 snapshot, including after asynchronous registry authorization. A timeout, cancellation,
-replacement or late authorization cannot trigger a download for an old snapshot. The Blob is
-inert `text/plain;charset=utf-8` with the supplied download filename; the browser chooses its
-destination and may ask, block or cancel. The host retains at most one object URL and revokes
+replacement or late authorization cannot trigger a download for an old snapshot. The Blob uses `application/zip` for ZIP and `text/plain;charset=utf-8` for text. The browser
+uses the supplied filename and handles the download destination and prompts. The host retains at most one object URL and revokes
 it on the next download, its TTL, or frame teardown. The host bounds retained resources to one
-pending text and one object URL, each within the configured byte limit. This is not a peak-heap
+pending file and one object URL, each within the configured byte limit. This is not a peak-heap
 guarantee: the producer, `postMessage` copy, UTF-8 encoder, JSON/XML parser and Blob can coexist.
 Validation is synchronous; checks before and after validation/allocation prevent publishing or
 downloading after a deadline, but cannot preempt a parser already running. Large export text

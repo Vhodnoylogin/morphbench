@@ -42,7 +42,7 @@
   "page.addonPreviewConfig": "Некорректные ограничения представлений в настройках Morphbench.",
   "page.addonPreviewMesh": "Для этого представления нужен меш с геометрией из треугольников.",
   "page.addonExportTitle": "Подготовленный экспорт плагина",
-  "page.addonExportReady": "Готов к скачиванию файл %(filename)s (%(bytes)s байт UTF-8). Нажмите «Скачать», чтобы сохранить этот снимок.",
+  "page.addonExportReady": "Готов к скачиванию файл %(filename)s (%(bytes)s байт). Нажмите «Скачать», чтобы сохранить этот снимок.",
   "page.addonExportDownload": "Скачать подготовленный файл",
   "page.addonExportCancel": "Отменить подготовленный экспорт",
   "page.addonExportChecking": "Проверка активного плагина перед скачиванием…",

@@ -4,11 +4,14 @@ These tests exercise user-action gating, snapshots, authorization races and URL
 cleanup. DOMParser is a double here; actual XML/browser download qualification is
 separate and is not inferred from these synthetic checks.
 """
+import base64
+import io
 import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
@@ -228,12 +231,13 @@ const wrong=await c.request('exports.prepare',{},c.source,{apiVersion:2}),extra=
 console.log(JSON.stringify({info,spoof:spoof??null,wrong,extra,downloads:downloads.length}));
 """)
         info = result["info"]["result"]
-        self.assertTrue({"exports.prepare", "exports.cancel"}.issubset(info["capabilities"]))
-        self.assertEqual(info["exportLimits"], {"maxBytes": 1048576, "authorizeTimeoutMs": 100,
-                         "pendingTtlMs": 300000, "urlTtlMs": 60000, "maxSupportedBytes": 33554432,
-                         "retainedUrls": 1,
-                                                "formats": ["json", "xml"], "maxFilenameBytes": 255,
-                                                "pendingFiles": 1})
+        self.assertTrue({"exports.prepare", "exports.prepareZip", "exports.cancel"}
+                        .issubset(info["capabilities"]))
+        self.assertEqual(info["exportLimits"], {
+            "maxBytes": 1048576, "authorizeTimeoutMs": 100, "pendingTtlMs": 300000,
+            "urlTtlMs": 60000, "maxSupportedBytes": 33554432, "retainedUrls": 1,
+            "formats": ["json", "xml", "zip"], "maxFilenameBytes": 255,
+            "maxZipEntries": 1024, "maxZipPathBytes": 1024, "pendingFiles": 1})
         self.assertIsNone(result["spoof"])
         self.assertEqual(result["wrong"]["error"]["code"], "incompatibleApi")
         self.assertEqual(result["extra"]["error"]["code"], "invalidParams")
@@ -255,6 +259,132 @@ console.log(JSON.stringify({delayed,empty,downloads:downloads.length,newFrameRet
         self.assertEqual(result["downloads"], 0)
         self.assertTrue(result["newFrameRetained"])
         self.assertEqual(result["urls"], 0)
+
+
+    def test_zip_download_contains_the_exact_validated_member_snapshots(self):
+        result = self.run_js(r"""
+const c=setup(),foreign=require('node:vm').runInNewContext('Uint8Array.from([0,127,255]).buffer');
+if(foreign instanceof ArrayBuffer)throw Error('expected foreign realm');
+const json=new TextEncoder().encode('{"name":"Русский 😀"}\n');
+const response=await c.request('exports.prepareZip',{filename:'wearable.zip',entries:[
+ {path:'BodyPouches.esp',data:foreign},
+ {path:'SKSE/Plugins/настройки.json',data:json.buffer},
+ {path:'empty.dat',data:new ArrayBuffer(0)}
+]});
+const record=c.manager.record,before={downloads:downloads.length,urls:urls.size};
+new Uint8Array(foreign).fill(9);json.fill(0);
+await c.manager.download(record,{isTrusted:false});
+const synthetic=downloads.length;
+await c.manager.download(record,{isTrusted:true});
+const item=downloads[0];
+console.log(JSON.stringify({response,before,synthetic,filename:item.filename,type:item.blob.type,
+ archive:Buffer.from(await item.blob.arrayBuffer()).toString('base64'),
+ events:c.events,pending:c.manager.record,retainedURLs:urls.size}));
+""")
+        archive_bytes = base64.b64decode(result["archive"])
+        expected_response = {"prepared": True, "filename": "wearable.zip",
+                             "format": "zip", "bytes": len(archive_bytes)}
+        self.assertEqual(result["response"]["result"], expected_response)
+        self.assertEqual(result["before"], {"downloads": 0, "urls": 0})
+        self.assertEqual(result["synthetic"], 0)
+        self.assertEqual(result["filename"], "wearable.zip")
+        self.assertEqual(result["type"], "application/zip")
+        self.assertIsNone(result["pending"])
+        self.assertEqual(result["retainedURLs"], 1)
+        self.assertEqual(result["events"][0]["event"], "exports.requested")
+        self.assertEqual(result["events"][0]["data"],
+                         {key: value for key, value in expected_response.items() if key != "prepared"})
+        members = {"BodyPouches.esp": b"\x00\x7f\xff",
+                   "SKSE/Plugins/настройки.json": '{"name":"Русский 😀"}\n'.encode("utf-8"),
+                   "empty.dat": b""}
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.namelist(), list(members))
+            self.assertTrue(all(info.compress_type == zipfile.ZIP_STORED for info in archive.infolist()))
+            self.assertEqual({name: archive.read(name) for name in archive.namelist()}, members)
+
+    def test_zip_rejects_unsafe_paths_and_non_buffer_members_without_replacing_pending_file(self):
+        result = self.run_js(r"""
+const c=setup(),file=(path,data=new ArrayBuffer(0))=>({path,data});
+const prepare=(entries,filename='usable.zip')=>c.request('exports.prepareZip',{filename,entries});
+await c.prepare();
+const original=c.manager.record,invalid=[];
+async function reject(result) {
+ invalid.push((await result).error?.code);
+ if(c.manager.record!==original)throw Error('lost previous file');
+}
+for(const filename of ['nested/p.zip','../p.zip','p.ZIP','p.json','LPT².zip']) {
+ await reject(prepare([file('ordinary.bin')],filename));
+}
+for(const path of ['/absolute','C:/drive','SKSE\\path','a//b','a/../b','./a','a/',
+ 'a/CON.txt','COM¹/ordinary.bin','a/trailing.','a/trailing ','a/stream:alt',
+ 'a/b\u0000.bin','a/b\u202E.txt','a/b\ud800']) {
+ await reject(prepare([file(path)]));
+}
+for(const paths of [['data.bin','DATA.BIN'],['data','data/other.bin'],['data/other.bin','DATA'],
+ ['Data/a.bin','data/b.bin']]) {
+ await reject(prepare(paths.map(path=>file(path))));
+}
+const detached=new ArrayBuffer(0);structuredClone(detached,{transfer:[detached]});
+const wrongBuffers=[new Uint8Array(0),new DataView(new ArrayBuffer(0)),new SharedArrayBuffer(0),
+ detached,{byteLength:0,[Symbol.toStringTag]:'ArrayBuffer'},null];
+if('resizable' in ArrayBuffer.prototype)wrongBuffers.push(new ArrayBuffer(0,{maxByteLength:1}));
+for(const data of wrongBuffers) {
+ await reject(prepare([file('ordinary.bin',data)]));
+}
+await reject(prepare([{...file('ordinary.bin'),unexpected:true}]));
+await reject(prepare([]));
+console.log(JSON.stringify({invalid,wrongBuffers:wrongBuffers.length,downloads:downloads.length}));
+""")
+        self.assertEqual(result["invalid"], ["invalidParams"] * (26 + result["wrongBuffers"]))
+        self.assertEqual(result["downloads"], 0)
+
+    def test_zip_limit_counts_headers_utf8_paths_and_number_of_entries(self):
+        result = self.run_js(r"""
+const c=setup(),empty=new ArrayBuffer(0),file=(path,data=empty)=>({path,data});
+const prepare=entries=>c.request('exports.prepareZip',{filename:'bundle.zip',entries});
+c.bench.settings.addonExportMaxBytes=104; // 22 + 76 + 2*2 UTF-8 path bytes + 2 member bytes.
+const exact=await prepare([file('é',new ArrayBuffer(2))]);
+const original=c.manager.record;
+const oneOver=await prepare([file('é',new ArrayBuffer(3))]);
+const payloadOnly=await prepare([file('é',new ArrayBuffer(104))]);
+const retained=c.manager.record===original;
+c.bench.settings.addonExportMaxBytes=1048576;
+const path=['é'.repeat(127),'b'.repeat(255),'c'.repeat(255),'d'.repeat(255),'x'].join('/');
+const pathExact=await prepare([file(path)]),pathOver=await prepare([file(path+'x')]);
+const many=Array.from({length:1024},(_,index)=>file('data/'+index+'.bin'));
+const countExact=await prepare(many);
+const maxCountRecord=c.manager.record;
+const countOver=await prepare([...many,file('data/extra.bin')]);
+console.log(JSON.stringify({exact,oneOver,payloadOnly,retained,pathExact,pathOver,countExact,countOver,
+ countRetained:c.manager.record===maxCountRecord,downloads:downloads.length}));
+""")
+        self.assertEqual(result["exact"]["result"]["bytes"], 104)
+        self.assertEqual(result["oneOver"]["error"]["code"], "limitExceeded")
+        self.assertEqual(result["payloadOnly"]["error"]["code"], "limitExceeded")
+        self.assertTrue(result["retained"])
+        self.assertEqual(result["pathExact"]["result"]["bytes"], 22 + 76 + 2 * 1024)
+        self.assertEqual(result["pathOver"]["error"]["code"], "invalidParams")
+        self.assertTrue(result["countExact"]["result"]["prepared"])
+        self.assertEqual(result["countOver"]["error"]["code"], "limitExceeded")
+        self.assertTrue(result["countRetained"])
+        self.assertEqual(result["downloads"], 0)
+
+    def test_zip_replacement_and_revoked_generation_prevent_late_downloads(self):
+        result = self.run_js(r"""
+const c=setup(),data=new ArrayBuffer(0);
+const prepare=filename=>c.request('exports.prepareZip',{filename,entries:[{path:'leaf.bin',data}]});
+await prepare('old.zip');const old=c.manager.record,gate=deferred();c.hook=()=>gate.promise;
+const late=c.manager.download(old,{isTrusted:true});await delay(0);
+c.hook=null;await prepare('new.zip');const next=c.manager.record;gate.resolve();await late;
+await c.manager.download(old,{isTrusted:true});
+const replacement={pending:c.manager.record?.filename,downloads:downloads.length};
+c.generation='g2';await c.manager.download(next,{isTrusted:true});
+console.log(JSON.stringify({replacement,closed:c.host.frame===null,pending:c.manager.record,
+ urls:urls.size,downloads:downloads.length}));
+""")
+        self.assertEqual(result, {"replacement": {"pending": "new.zip", "downloads": 0},
+                                  "closed": True, "pending": None, "urls": 0, "downloads": 0})
 
 
 if __name__ == "__main__":

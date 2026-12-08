@@ -283,7 +283,7 @@ class AddonHost {
           reply.result={apiVersion:1,addon:{id:entry.id,name:entry.name,version:entry.version},language:document.documentElement.lang,
             capabilities:["host.info","models.list","models.open","models.selection.subscribe","morphs.get","morphs.set","morphs.reset","scene.get","scene.geometry","view.get","view.set","state.get","state.set","state.reset",...ADDON_PREVIEW_METHODS,"previews.create.before",...ADDON_EXPORT_METHODS],previewLimits:this.previewManager().limits(),exportLimits:this.exportManager().limits(),scope:"browser-session",
             stateScope:"tab-session",stateLimits:bench.addon_state_limits()};break;
-        case "exports.prepare":case "exports.cancel":
+        case "exports.prepare":case "exports.cancel":case "exports.prepareZip":
           reply.result=this.exportManager().request(request.method,params,
             {frame:this.frame,source,identifier:this.active,generation:this.generation},receivedAt);break;
         case "state.get":case "state.set":case "state.reset":

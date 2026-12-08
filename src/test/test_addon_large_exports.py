@@ -78,15 +78,18 @@ console.log(JSON.stringify({twenty:twenty.result?.bytes,exact:exact.result?.byte
 
     def test_validation_crossing_request_deadline_preserves_previous_snapshot(self):
         result = self.run_js(r"""
-const c=setup();await c.prepare();const old=c.manager.record;
 let now=Date.now();Date.now=()=>now;
-const validate=c.manager.validate.bind(c.manager);
-c.manager.validate=params=>{const result=validate(params);now+=101;return result;};
-const reply=await c.prepare('{"next":2}','next.json');
-console.log(JSON.stringify({code:reply.error?.code,retained:c.manager.record===old,
- downloads:downloads.length,urls:urls.size}));c.host.destroyFrame();
+const replies=[];
+for(const method of ['validateText','validateZip']){
+ const c=setup();await c.prepare();const old=c.manager.record,validate=c.manager[method].bind(c.manager);
+ c.manager[method]=(params,limits)=>{const value=validate(params,limits);now+=101;return value;};
+ const reply=method==='validateText'?await c.prepare('{"next":2}','next.json'):
+  await c.request('exports.prepareZip',{filename:'next.zip',entries:[{path:'file.bin',data:new ArrayBuffer(0)}]});
+ replies.push({code:reply.error?.code,retained:c.manager.record===old});c.host.destroyFrame();
+}
+console.log(JSON.stringify({replies,downloads:downloads.length,urls:urls.size}));
 """)
-        self.assertEqual(result, {"code": "exportTimeout", "retained": True,
+        self.assertEqual(result, {"replies": [{"code": "exportTimeout", "retained": True}] * 2,
                                   "downloads": 0, "urls": 0})
 
     def test_wall_clock_expiry_and_late_authorization_do_not_depend_on_timer_dispatch(self):

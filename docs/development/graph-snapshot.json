@@ -1,0 +1,506 @@
+{
+  "edges": [
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-default-bodytri-and-norm-090-contract-entrypoint",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-selected-rest-guide-20261206",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-cli-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-compute-envelopes-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-export-text-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-parse-document-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-set-field-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-xml-edit-v089",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-xml-edit-v090-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-xml-edit-v090-d9c951b",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-morph-preset-browser-deltas-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-morph-preset-cli-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-morph-preset-load-bodytri-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-morph-preset-restore-morphs-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-morph-preset-set-sliders-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-offline-morph-cli",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-offline-morph-cli-v088",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-offline-morph-cli-v090-2da25f2",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-offline-morph-cli-v090-d4d8191",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-offline-morph-cli-v090-d9c951b",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-paired-preview-handles-v090-d9c951b",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-physics-authoring-evidence",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-scoped-preview-addon-v089",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-scoped-preview-addon-v090-d9c951b",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-scoped-zip-export-api1-20261206",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-fsmp-source-cli-2da25f2",
+      "target_id": "morphbench-fsmp-source-compute-envelopes-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-fsmp-source-cli-2da25f2",
+      "target_id": "morphbench-fsmp-source-export-text-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-fsmp-source-cli-2da25f2",
+      "target_id": "morphbench-fsmp-source-parse-document-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-fsmp-source-cli-2da25f2",
+      "target_id": "morphbench-fsmp-source-set-field-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-morph-preset-cli-2da25f2",
+      "target_id": "morphbench-morph-preset-browser-deltas-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-morph-preset-cli-2da25f2",
+      "target_id": "morphbench-morph-preset-load-bodytri-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-morph-preset-cli-2da25f2",
+      "target_id": "morphbench-morph-preset-restore-morphs-2da25f2"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "morphbench-morph-preset-cli-2da25f2",
+      "target_id": "morphbench-morph-preset-set-sliders-2da25f2"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench-fsmp-selected-rest-guide-20261206"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench-fsmp-xml-edit-v089"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench-fsmp-xml-edit-v090-2da25f2"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench-fsmp-xml-edit-v090-d9c951b"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-offline-morph-cli",
+      "target_id": "morphbench-offline-morph-cli-v088"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-offline-morph-cli",
+      "target_id": "morphbench-offline-morph-cli-v090-2da25f2"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-offline-morph-cli",
+      "target_id": "morphbench-offline-morph-cli-v090-d4d8191"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-offline-morph-cli",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-paired-preview-handles-v090-d9c951b"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-scoped-preview-addon-v089"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-scoped-preview-addon-v090-d9c951b"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-scoped-zip-export-api1-20261206"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "morphbench-default-bodytri-and-norm-090-contract-entrypoint",
+      "kind": "interface",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "src/main/mb.py:cmd_catalog",
+        "title": "Default BODYTRI discovery and finite displacement norms"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-selected-rest-guide-20261206",
+      "kind": "capability",
+      "payload": {
+        "commit": "6fd489268e920011f63baf1ee0f0a5a80b848d25",
+        "contract": "e5ddd111a2ef7f7395424cbff3d34463f62572a663a63a906bea92a03d4e4fb3",
+        "key": "fsmp-selected-rest-guide",
+        "title": "Nominal FSMP rest guide survives a center-of-mass offset on the partner body",
+        "version": "development-20261206"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-cli-2da25f2",
+      "kind": "interface",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/mb.py:cmd_workspace",
+        "title": "Lossless bounded FSMP XML export public workspace CLI"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-compute-envelopes-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.envelopes",
+        "title": "compute envelopes"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-export-text-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.export_text",
+        "title": "export text"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-parse-document-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/presenters/physics_document.py:parse_document",
+        "title": "parse document"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-set-field-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.set",
+        "title": "set field"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-workspace",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Edit an FSMP numeric source span and export XML"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-xml-edit-v089",
+      "kind": "capability",
+      "payload": {
+        "commit": "623c2e28144ad8d4251601e187e51f20aa047fde",
+        "contract": "f3b5ab7f60a5586d007b69c8cc7f7ab9eb895c68260d5ee834b977d31eba3c21",
+        "key": "fsmp-lossless-xml-edit",
+        "title": "Morphbench lossless FSMP XML edit and export",
+        "version": "v0.8.9"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-xml-edit-v090-2da25f2",
+      "kind": "capability",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "contract": "3384c0f7212d2a3ec3928e972e564a77b5db4e7cd0da000c35e9f6acaccbc05a",
+        "key": "fsmp-lossless-xml-edit",
+        "title": "Lossless bounded FSMP XML export in the local Application candidate",
+        "version": "0.9.0-candidate-2da25f2"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-xml-edit-v090-d9c951b",
+      "kind": "capability",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "contract": "3384c0f7212d2a3ec3928e972e564a77b5db4e7cd0da000c35e9f6acaccbc05a",
+        "key": "fsmp-lossless-xml-edit",
+        "title": "Lossless bounded FSMP XML editing and export in Application 0.9.0",
+        "version": "v0.9.0"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-browser-deltas-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/presenters/web.py:WebPage._deltas",
+        "title": "browser deltas"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-cli-2da25f2",
+      "kind": "interface",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/mb.py:cmd_workspace",
+        "title": "Offline NIF/TRI morph CLI and asset-bound preset public workspace CLI"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-load-bodytri-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/catalog.py:resolve_morph_source",
+        "title": "load bodytri"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-restore-morphs-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/workspace.py:WorkspaceMixin.morph_restore",
+        "title": "restore morphs"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-set-sliders-2da25f2",
+      "kind": "symbol",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "src/main/morphbench/api.py:MorphBench.set_sliders",
+        "title": "set sliders"
+      }
+    },
+    {
+      "id": "morphbench-offline-morph-cli",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Inspect NIF geometry and TRI morphs with the offline CLI"
+      }
+    },
+    {
+      "id": "morphbench-offline-morph-cli-v088",
+      "kind": "capability",
+      "payload": {
+        "commit": "c6ccedb823096b4d28af6079766e767b2397b676",
+        "contract": "f7b27b2728e875a6e63f3294db7a688548998517001d9dbe7ccfaf53ca14b1c8",
+        "key": "offline-morph-cli",
+        "title": "Morphbench offline NIF and TRI CLI with public Application 0.8.8",
+        "version": "v0.8.8"
+      }
+    },
+    {
+      "id": "morphbench-offline-morph-cli-v090-2da25f2",
+      "kind": "capability",
+      "payload": {
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "contract": "e96084c806d026e21c427dfdb96f6d770d1b9ce605ad0b093d99930de671c7e4",
+        "key": "offline-morph-cli",
+        "title": "Offline NIF/TRI morph CLI and asset-bound preset in the local Application candidate",
+        "version": "0.9.0-candidate-2da25f2"
+      }
+    },
+    {
+      "id": "morphbench-offline-morph-cli-v090-d4d8191",
+      "kind": "capability",
+      "payload": {
+        "commit": "d4d819116009e0c307031cf4e29e094065c30952",
+        "contract": "7ea4825f3481795ab607a88ec7f0ae7c1b420e01f585e43450e3efd9b052a2e8",
+        "key": "offline-morph-cli",
+        "title": "Morphbench offline NIF and TRI CLI with the isolated Application 0.9.0 candidate",
+        "version": "0.9.0-candidate-d4d8191"
+      }
+    },
+    {
+      "id": "morphbench-offline-morph-cli-v090-d9c951b",
+      "kind": "capability",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "contract": "d8d0c0a938c527b165bbfd5f844c8e3df0917a25035df5ec9182f50ccc61bae0",
+        "key": "offline-morph-cli",
+        "title": "Offline NIF/TRI catalogue and morph CLI in Application 0.9.0",
+        "version": "v0.9.0"
+      }
+    },
+    {
+      "id": "morphbench-paired-preview-handles-v090-d9c951b",
+      "kind": "capability",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "contract": "b2e88ee80e3dd62a5821e465a71e2492dfb5be453f4555c01dfe1f5b2eacf611",
+        "key": "paired-preview-handles",
+        "title": "Scoped independent preview handles exercised together on Morphbench Application 0.9.0",
+        "version": "v0.9.0-api1"
+      }
+    },
+    {
+      "id": "morphbench-physics-authoring-evidence",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Export pinned offline authoring evidence and optional trace reference"
+      }
+    },
+    {
+      "id": "morphbench-scoped-addon-preview",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Scoped preview and export SDK API 1"
+      }
+    },
+    {
+      "id": "morphbench-scoped-preview-addon-v089",
+      "kind": "capability",
+      "payload": {
+        "commit": "623c2e28144ad8d4251601e187e51f20aa047fde",
+        "contract": "c72e6deacc77135aca82e54caed65ae1a2990387d7851c7d09e1c234266ac92a",
+        "key": "scoped-preview-addon-sdk",
+        "title": "Scoped preview and export SDK API 1",
+        "version": "v0.8.9-api1"
+      }
+    },
+    {
+      "id": "morphbench-scoped-preview-addon-v090-d9c951b",
+      "kind": "capability",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "contract": "b2e88ee80e3dd62a5821e465a71e2492dfb5be453f4555c01dfe1f5b2eacf611",
+        "key": "scoped-preview-addon-sdk",
+        "title": "Scoped preview and text export SDK API 1 in Application 0.9.0",
+        "version": "v0.9.0-api1"
+      }
+    },
+    {
+      "id": "morphbench-scoped-zip-export-api1-20261206",
+      "kind": "capability",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "contract": "5783e99ef163c343134b1d204694e702f9fc4d93d590f5a5fdb9a87df3c4d4cf",
+        "key": "scoped-addon-zip-export",
+        "title": "Prepared ZIP download through the trusted Morphbench add-on host",
+        "version": "v0.9.1-rc.1-api1"
+      }
+    }
+  ],
+  "product": "morphbench",
+  "version": 1
+}

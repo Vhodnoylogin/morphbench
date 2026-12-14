@@ -87,6 +87,21 @@
     },
     {
       "relation": "belongs-to",
+      "source_id": "change-16e593d6bc07e003954627c99c2f086e",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "change-264de70f72bdb0c0d1d4ebb95eeec0af",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "change-4f168425edb67d7fe774cc61386a44cb",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
       "source_id": "morphbench-cbpc-source-authoring",
       "target_id": "morphbench"
     },
@@ -276,6 +291,71 @@
       "target_id": "morphbench"
     },
     {
+      "relation": "changed",
+      "source_id": "change-16e593d6bc07e003954627c99c2f086e",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "changed",
+      "source_id": "change-264de70f72bdb0c0d1d4ebb95eeec0af",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "changed",
+      "source_id": "change-4f168425edb67d7fe774cc61386a44cb",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-default-bodytri-and-norm-090-contract",
+      "target_id": "morphbench-default-bodytri-and-norm-090-check"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-fsmp-selected-rest-frame-contract",
+      "target_id": "morphbench-fsmp-selected-rest-frame-check"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-fsmp-source-contract",
+      "target_id": "morphbench-fsmp-source-replay"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-morph-preset-contract",
+      "target_id": "morphbench-morph-preset-replay"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-vrif-wearable-bundle-download-contract",
+      "target_id": "morphbench-vrif-wearable-bundle-download-check"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-default-bodytri-and-norm-090-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-fsmp-selected-rest-frame-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-fsmp-source-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-morph-preset-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-vrif-wearable-bundle-download",
+      "target_id": "morphbench-vrif-wearable-bundle-download-contract"
+    },
+    {
       "relation": "delegates-to",
       "source_id": "morphbench-fsmp-source-cli-2da25f2",
       "target_id": "morphbench-fsmp-source-compute-envelopes-2da25f2"
@@ -314,6 +394,36 @@
       "relation": "delegates-to",
       "source_id": "morphbench-morph-preset-cli-2da25f2",
       "target_id": "morphbench-morph-preset-set-sliders-2da25f2"
+    },
+    {
+      "relation": "exercised-via",
+      "source_id": "morphbench-default-bodytri-and-norm-090-contract",
+      "target_id": "morphbench-default-bodytri-and-norm-090-contract-entrypoint"
+    },
+    {
+      "relation": "exercised-via",
+      "source_id": "morphbench-fsmp-source-contract",
+      "target_id": "morphbench-fsmp-source-cli-2da25f2"
+    },
+    {
+      "relation": "exercised-via",
+      "source_id": "morphbench-morph-preset-contract",
+      "target_id": "morphbench-morph-preset-cli-2da25f2"
+    },
+    {
+      "relation": "introduces",
+      "source_id": "change-16e593d6bc07e003954627c99c2f086e",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "introduces",
+      "source_id": "change-264de70f72bdb0c0d1d4ebb95eeec0af",
+      "target_id": "morphbench-scoped-zip-export-api1-20261206"
+    },
+    {
+      "relation": "introduces",
+      "source_id": "change-4f168425edb67d7fe774cc61386a44cb",
+      "target_id": "morphbench-fsmp-selected-rest-guide-20261206"
     },
     {
       "relation": "observed-on",
@@ -487,6 +597,11 @@
     },
     {
       "relation": "observed-on",
+      "source_id": "morphbench-reported-checkpoint-20261214",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
       "source_id": "morphbench-v090-pouch-zip-transport-gap-20261206",
       "target_id": "morphbench-scoped-addon-preview"
     },
@@ -503,6 +618,16 @@
     {
       "relation": "observed-on",
       "source_id": "morphbench-vrif-wearable-mesh-identity-source-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "vrif-pouch-zip-morphbench-browser-checkpoint-a784528",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "vrif-pouch-zip-morphbench-browser-download-20261206",
       "target_id": "morphbench-scoped-addon-preview"
     },
     {
@@ -558,6 +683,11 @@
     {
       "relation": "observed-with",
       "source_id": "morphbench-rc1-installed-browser-20261208",
+      "target_id": "morphbench-scoped-zip-export-api1-20261206"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "vrif-pouch-zip-morphbench-browser-download-20261206",
       "target_id": "morphbench-scoped-zip-export-api1-20261206"
     },
     {
@@ -671,6 +801,46 @@
       "target_id": "morphbench-vrif-wearable-mesh-identity-gap"
     },
     {
+      "relation": "reports",
+      "source_id": "vrif-pouch-zip-morphbench-browser-checkpoint-a784528",
+      "target_id": "morphbench-vrif-wearable-bundle-download-gap"
+    },
+    {
+      "relation": "reports",
+      "source_id": "vrif-pouch-zip-morphbench-browser-download-20261206",
+      "target_id": "morphbench-vrif-wearable-bundle-download-gap"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-claw-adaptive-contact-preview",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-claw-paired-preview-host",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-vrif-authoring-source-correspondence",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-vrif-wearable-bundle-download",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
       "relation": "supersedes",
       "source_id": "morphbench-fsmp-xml-edit-v090-d9c951b",
       "target_id": "morphbench-fsmp-xml-edit-v089"
@@ -696,9 +866,34 @@
       "target_id": "morphbench-scoped-preview-addon-v089"
     },
     {
-      "relation": "observed-on",
-      "source_id": "morphbench-reported-checkpoint-20261214",
-      "target_id": "morphbench-fsmp-source-workspace"
+      "relation": "supports",
+      "source_id": "morphbench-090-exact-archive-regression-receipt",
+      "target_id": "morphbench-default-bodytri-and-norm-090-check"
+    },
+    {
+      "relation": "supports",
+      "source_id": "morphbench-fsmp-selected-rest-frame-acceptance-20261206",
+      "target_id": "morphbench-fsmp-selected-rest-frame-check"
+    },
+    {
+      "relation": "supports",
+      "source_id": "morphbench-fsmp-source-replay-2da25f2",
+      "target_id": "morphbench-fsmp-source-replay"
+    },
+    {
+      "relation": "supports",
+      "source_id": "morphbench-morph-preset-replay-2da25f2",
+      "target_id": "morphbench-morph-preset-replay"
+    },
+    {
+      "relation": "supports",
+      "source_id": "morphbench-vrif-zip-browser-acceptance-20261206",
+      "target_id": "morphbench-vrif-wearable-bundle-download-check"
+    },
+    {
+      "relation": "supports",
+      "source_id": "morphbench-vrif-zip-browser-checkpoint-a784528",
+      "target_id": "morphbench-vrif-wearable-bundle-download-check"
     }
   ],
   "nodes": [
@@ -1456,6 +1651,222 @@
         "artifact": "e851fdc5228a75f76ee8382a7eb8498eb90af806dd5bc44c587599342f552e56",
         "locator": "owner-relayed-chat-summary/2026-12-14/sha256-of-summary",
         "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc"
+      }
+    },
+    {
+      "id": "change-16e593d6bc07e003954627c99c2f086e",
+      "kind": "change",
+      "payload": {
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "path": "knowledge/product-changes/morphbench-090-20261202.json",
+        "record": "54f78ff81b76cea020f95d7e97a6db4734d42660555496a36921fca2ca36e944",
+        "title": "Application 0.9.0 corrects default BODYTRI discovery and displacement norms at Float32 extremes. Offline and installer checks cover the exact public archive."
+      }
+    },
+    {
+      "id": "change-264de70f72bdb0c0d1d4ebb95eeec0af",
+      "kind": "change",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "path": "knowledge/product-changes/morphbench-vrif-wearable-zip-host-20261208.json",
+        "record": "1466ef063a5d7a9e27ae7818eec51b28e71d910abd9ae4a63d057b107b965f78",
+        "title": "Add bounded ZIP snapshots to the Morphbench API 1 export host and qualify the actual VRIF wearable download."
+      }
+    },
+    {
+      "id": "change-4f168425edb67d7fe774cc61386a44cb",
+      "kind": "change",
+      "payload": {
+        "commit": "6fd489268e920011f63baf1ee0f0a5a80b848d25",
+        "path": "knowledge/product-changes/morphbench-fsmp-selected-rest-frame-20261206.json",
+        "record": "4b32faf2f056afb1926bd26fa698ac9da571f0ee6d9d96966e1aa1fa2e6c8a7e",
+        "title": "Keep the nominal FSMP rest guide for the selected unoffset body when the partner body has a center-of-mass transform."
+      }
+    },
+    {
+      "id": "morphbench-090-exact-archive-regression-receipt",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/product-evidence/morphbench-090-public-offline-replay.md",
+        "title": "Default catalogue and displacement-norm regressions replayed on the public archive"
+      }
+    },
+    {
+      "id": "morphbench-claw-adaptive-contact-preview",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-claw-adaptive-contact-preview"
+      }
+    },
+    {
+      "id": "morphbench-claw-paired-preview-host",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-claw-paired-preview-host"
+      }
+    },
+    {
+      "id": "morphbench-default-bodytri-and-norm-090-check",
+      "kind": "obligation",
+      "payload": {
+        "entry": "morphbench-default-bodytri-and-norm-090-check"
+      }
+    },
+    {
+      "id": "morphbench-default-bodytri-and-norm-090-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/product-evidence/morphbench-default-bodytri-and-norm-090-contract.json",
+        "title": "Default BODYTRI discovery and finite displacement norms"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-selected-rest-frame-acceptance-20261206",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/product-evidence/morphbench-fsmp-selected-rest-frame-acceptance-20261206.json",
+        "title": "Exact male and female CLAW source replay on the corrected Morphbench development tree"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-selected-rest-frame-check",
+      "kind": "obligation",
+      "payload": {
+        "entry": "morphbench-fsmp-selected-rest-frame-check"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-selected-rest-frame-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/morphbench-fsmp-selected-rest-frame-contract.json",
+        "title": "FSMP authored rest guide independent of an unselected body offset"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/morphbench-fsmp-source-contract.json",
+        "title": "Lossless bounded FSMP XML export"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-replay",
+      "kind": "obligation",
+      "payload": {
+        "candidate": "knowledge/functional/morphbench-fsmp-source-candidate.smt2",
+        "entry": "morphbench-fsmp-source-replay"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-source-replay-2da25f2",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/functional/morphbench-fsmp-source-replay-2da25f2.md",
+        "title": "Candidate offline replay for Lossless bounded FSMP XML export"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/morphbench-morph-preset-contract.json",
+        "title": "Offline NIF/TRI morph CLI and asset-bound preset"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-replay",
+      "kind": "obligation",
+      "payload": {
+        "candidate": "knowledge/functional/morphbench-morph-preset-candidate.smt2",
+        "entry": "morphbench-morph-preset-replay"
+      }
+    },
+    {
+      "id": "morphbench-morph-preset-replay-2da25f2",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/functional/morphbench-morph-preset-replay-2da25f2.md",
+        "title": "Candidate offline replay for Offline NIF/TRI morph CLI and asset-bound preset"
+      }
+    },
+    {
+      "id": "morphbench-offline-output-correspondence",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-offline-output-correspondence"
+      }
+    },
+    {
+      "id": "morphbench-vrif-authoring-source-correspondence",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-vrif-authoring-source-correspondence"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-bundle-download",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-vrif-wearable-bundle-download"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-bundle-download-check",
+      "kind": "obligation",
+      "payload": {
+        "entry": "morphbench-vrif-wearable-bundle-download-check"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-bundle-download-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/morphbench-vrif-wearable-bundle-download-contract.json",
+        "title": "Scoped ZIP admission and trusted host download"
+      }
+    },
+    {
+      "id": "morphbench-vrif-zip-browser-acceptance-20261206",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/product-evidence/morphbench-vrif-zip-rc1-acceptance-20261208.json",
+        "title": "Installed candidate update and trusted VRIF two-member ZIP download"
+      }
+    },
+    {
+      "id": "morphbench-vrif-zip-browser-checkpoint-a784528",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/product-evidence/morphbench-vrif-zip-browser-checkpoint-20261206.json",
+        "title": "Trusted browser ZIP delivery and byte-for-byte pouch fixture comparison"
+      }
+    },
+    {
+      "id": "vrif-pouch-zip-morphbench-browser-checkpoint-a784528",
+      "kind": "observation",
+      "payload": {
+        "artifact": "7dcaa1a2f78cf279454e67b66fd6b52535e83ec9ee949661e02b755e771c4580",
+        "commit": "a784528baa65dcc1bbe2449af728545e5fad252b",
+        "locator": "knowledge/product-evidence/morphbench-vrif-zip-browser-checkpoint-20261206.json",
+        "title": "VRIF Model Zones prototype downloads the verified pouch ZIP through Morphbench API 1 in Chrome"
+      }
+    },
+    {
+      "id": "vrif-pouch-zip-morphbench-browser-download-20261206",
+      "kind": "observation",
+      "payload": {
+        "artifact": "bd3d1a5bdade5721f68ed6ed24a8b767ce53cfb3d856e164e5ad1e68cefb4611",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-vrif-zip-rc1-acceptance-20261208.json",
+        "title": "VRIF Model Zones 0.3.0-dev downloads the correct pouch archive through installed Morphbench 0.9.1-rc.1"
       }
     }
   ],

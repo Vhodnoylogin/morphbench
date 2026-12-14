@@ -197,6 +197,11 @@ class PhysicsWorkspaceMirror {
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
     if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
+    const source=state.document?.sourceMesh;
+    if(options.meshFrames && state.kind==="fsmp" && (!source ||
+       (source.id===options.meshIdentity?.id && source.name===options.meshIdentity?.name))) {
+      frames={...options.meshFrames,...frames};
+    }
     const contactWeight = Math.fround(weight), contactMix = Math.fround(contactWeight * Math.fround(0.01));
     const contactContexts=new Map(state.records.filter((row)=>row.type==="contact").map((row)=>[row.node,row.contact_context]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
@@ -255,6 +260,8 @@ class PhysicsWorkspaceMirror {
       if(axes.flat().concat(centre).some((value)=>!Number.isFinite(value))){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const world=(point)=>[0,1,2].map((rowno)=>centre[rowno]+[0,1,2].reduce((total,k)=>total+axes[rowno][k]*point[k],0));
       row.world_origin=centre;row.world_axes=[0,1,2].map((col)=>[0,1,2].map((rowno)=>axes[rowno][col]));
+      const driver=frames[frame.body];
+      if(driver.source==="mesh" && Object.hasOwn(driver,"block"))row.mesh_driver_block=driver.block;
       const localJoint=(frame)=>{
         const node=this._matrix(frame);if(!node)return null;
         const columns=[0,1,2].map((col)=>[0,1,2].map((rowno)=>node[rowno][col]));

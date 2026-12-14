@@ -25,8 +25,11 @@ from presenters import ppb
 
 def rig(*bodies: CollisionBody, matrices: dict | None = None,
         bumper: CollisionBody | None = None) -> ColliderSet:
-    return ColliderSet(Path("memory.nif"), {b.bone: b for b in bodies},
-                       matrices or {}, bumper)
+    if matrices is None:
+        matrices = {item.bone: shift() for item in bodies}
+        if bumper is not None:
+            matrices[bumper.bone] = shift()
+    return ColliderSet(Path("memory.nif"), {b.bone: b for b in bodies}, matrices, bumper)
 
 
 def body(name: str, *capsules: Capsule, physics: dict | None = None,

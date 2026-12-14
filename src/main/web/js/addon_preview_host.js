@@ -5,7 +5,7 @@
 // their original target and schemas.
 const ADDON_PREVIEW_METHODS = Object.freeze([
   "previews.create", "previews.list", "previews.close", "previews.scene.get",
-  "previews.geometry", "previews.morphs.get", "previews.morphs.set",
+  "previews.geometry", "previews.morphs.get", "previews.morphs.set", "previews.morphs.batch",
   "previews.morphs.reset", "previews.view.get", "previews.view.set",
   "previews.link", "previews.unlink"
 ]);
@@ -104,7 +104,7 @@ class AddonPreviewHost {
     const root=this.host.app.bench.server?.root;
     if(typeof root!=="string"||!root)throw this.host.failure("noMesh",T.addonNoMesh);
     const scope={...identity,epoch:this.epoch};this.requireCurrent(scope);
-    const item={id:"preview-"+(++this.serial),name:params.name,scope,revision:0,surface:null};
+    const item={id:"preview-"+(++this.serial),name:params.name,scope,revision:0,morphRevision:0,surface:null};
     const controller=new AbortController();let timer,rejectCancellation;
     const cancellation=new Promise((resolve,reject)=>{rejectCancellation=reject;});
     const token={cancel:()=>{rejectCancellation(this.host.failure("staleGeneration",T.addonDisabled));controller.abort();}};
@@ -155,6 +155,36 @@ class AddonPreviewHost {
     for(const item of this.items.values())item.surface.dispose();this.items.clear();this.links.clear();
     if(this.stage)this.restoreStage();
   }
+  applyMorphPair({inputRevision,updates}) {
+    if(!Number.isSafeInteger(inputRevision) || inputRevision<=0 || !Array.isArray(updates) ||
+       updates.length!==2 || !Object.hasOwn(updates,0) || !Object.hasOwn(updates,1))
+      throw this.host.failure("invalidParams");
+    const items=updates.map(update=>{
+      this.host.params(update,["preview","values"],["preview","values"]);
+      return this.target(update.preview);
+    });
+    if(items[0]===items[1])throw this.host.failure("invalidParams");
+    if(items.some(item=>inputRevision<=item.morphRevision))throw this.host.failure("staleRevision",T.addonStaleRevision);
+    // Stage every vertex first. No await or event can expose a partially committed pair.
+    const staged=items.map((item,index)=>item.surface.bench._addonStageMorphs(updates[index].values));
+    const previous=items.map((item,index)=>item.surface.bench._swapSliderState(staged[index]));
+    try {
+      for(const {surface} of items)surface.refreshPositions();
+      for(const {surface} of items)surface.requestDraw();
+    } catch(error) {
+      items.forEach((item,index)=>item.surface.bench._swapSliderState(previous[index]));
+      for(const {surface} of items) {
+        try {surface.refreshPositions();surface.requestDraw();}
+        catch { /* Preserve the original upload failure even on a lost GPU context. */ }
+      }
+      throw error;
+    }
+    for(const item of items)item.morphRevision=inputRevision;
+    for(const item of items)this.notify(item,"previews.changed",{
+      preview:item.id,method:"previews.morphs.batch",revision:inputRevision
+    });
+    return {revision:inputRevision,updates:items.map(item=>({preview:item.id,...item.surface.bench.addon_morphs()}))};
+  }
   async request(method,params,identity,receivedAt) {
     const check=(keys,required=keys)=>this.host.params(params,keys,required);
     switch(method) {
@@ -180,6 +210,7 @@ class AddonPreviewHost {
         return bench.addon_geometry(params.shape);
       }
       case "previews.morphs.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_morphs();
+      case "previews.morphs.batch":check(["inputRevision","updates"]);return this.applyMorphPair(params);
       case "previews.morphs.set":case "previews.morphs.reset": {
         check(method==="previews.morphs.set"?["preview","values"]:["preview"]);
         const item=this.target(params.preview),before=JSON.stringify(item.surface.bench.addon_morphs());

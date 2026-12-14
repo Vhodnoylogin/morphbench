@@ -256,8 +256,33 @@ class WorkspaceMixin:
     def physics_export(self):
         return self._physics_owner().export_text()
 
+    def fsmp_driver_frames(self):
+        """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
+        from collections import Counter
+        from .physics_workspace import node_matrix
+
+        model = self.model
+        if model is None or model.scene_graph_issues:
+            return {}
+        names = Counter(node.name.casefold() for node in model.rest_nodes.values())
+        reserved = {name.casefold() for name in model.shapes}
+        if self.rig is not None:
+            reserved.update(name.casefold() for name in self.rig.matrices)
+            reserved.update(name.casefold() for name in self.rig.bodies)
+        result = {}
+        for block, node in model.rest_nodes.items():
+            key = node.name.casefold()
+            if not key or key in reserved or names[key] != 1 or node.world is None:
+                continue
+            matrix = node_matrix(node.world.tolist())
+            if matrix is not None:
+                result[node.name] = {"source": "mesh", "block": block, "matrix": matrix}
+        return result
+
     def physics_envelopes(self):
-        return self._physics_owner().envelopes(self.slots_anchors(), weight=getattr(self, "_physics_weight", 0.0))
+        return self._physics_owner().envelopes(self.slots_anchors(), mesh_frames=self.fsmp_driver_frames(),
+                                               mesh_identity=self._physics_nif_identity(),
+                                               weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):
         """Export authoring inputs and optionally cite a separately captured runtime trace."""

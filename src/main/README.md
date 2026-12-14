@@ -15,7 +15,7 @@ to load. Seconds, not a play session.
 ## Repository
 
 The authoritative source is [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench),
-branch `main`, with unfinished work on `experimental/body-slots`. Production source and
+branch `main`, with unfinished work on `develop`. Production source and
 authored resources live in `src/main/`; tests and reusable fixtures live in `src/test/`.
 From the checkout root, `python mb.py` and `python release.py` delegate to the maintained
 entry points. This source guide links to the installed application documentation under `docs/`.

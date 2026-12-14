@@ -8,7 +8,7 @@ in a user archive; report browser checks separately from package validation.
 Run commands from the repository root. Maintained production code lives in `src/main/`,
 tests and fixtures in `src/test/`, generated output in ignored `target/` or an explicit
 build folder. Released source belongs on `main`; unfinished Application work remains on
-`experimental/body-slots`. Never include that unfinished work in a Launcher release.
+`develop`. Never include that unfinished work in a Launcher release.
 
 ## Native host and compatibility
 

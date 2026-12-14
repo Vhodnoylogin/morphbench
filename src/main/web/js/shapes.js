@@ -4,6 +4,7 @@
 class Shape {
   constructor(raw) {
     this.name = raw.name;
+    this.addonFrame = raw.addonFrame;
     this.base = Codec.f32(raw.vertices);          // the vertices as they came, never touched
     this.pos = new Float32Array(this.base);        // the vertices with the sliders applied
     this.nrm = new Float32Array(this.base.length); // vertex normals over the deformed positions

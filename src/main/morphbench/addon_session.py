@@ -14,6 +14,7 @@ import numpy as np
 
 from .addons import state_limits, validate_state, decode_state
 from .i18n import t
+from .physics_workspace import node_matrix
 
 
 class AddonSessionMixin:
@@ -83,11 +84,39 @@ class AddonSessionMixin:
                 "colliders": self.collider_editor_payload(),
                 "fileVisibility": self.file_visibility()}
 
+    def addon_geometry_frame(self, shape: str) -> dict | None:
+        """A rigid shape uses its unique authored ancestry including the file root.
+
+        Skinned input keeps the original pre-skin convention. Applying a rigid node
+        transform to it would apply part of the bind pose twice.
+        """
+        mesh = self.model.shape(shape)
+        if shape in self.model.duplicate_shape_names:
+            return None
+        info = {"nifSha256": self.model.source_sha256, "shapeBlock": mesh.block}
+        if mesh.has_skin or mesh.skin_bones or mesh.block < 0:
+            return info
+        node = self.model.rest_nodes.get(mesh.block)
+        if self.model.scene_graph_issues or node is None or node.name != shape or node.world is None:
+            return None
+        matrix = node_matrix(node.world.tolist())
+        if matrix is None:
+            return None
+        return {**info, "shapeToModel": matrix, "rootPolicy": "include-authored-root"}
+
     def addon_geometry(self, shape: str) -> dict:
         self._require()
         mesh = self.model.shape(shape)
-        return {"name": shape, "space": "model", "vertices": self.deformed(shape).reshape(-1).tolist(),
-                "baseVertices": mesh.verts.reshape(-1).tolist(),
+        frame = self.addon_geometry_frame(shape)
+        if frame is None:
+            raise ValueError(t("page.addonFrame"))
+        base, current = mesh.verts, self.deformed(shape)
+        if "shapeToModel" in frame:
+            matrix = np.asarray(frame["shapeToModel"])
+            base = base @ matrix[:3, :3].T + matrix[:3, 3]
+            current = current @ matrix[:3, :3].T + matrix[:3, 3]
+        return {"name": shape, "space": "model", **frame, "vertices": current.reshape(-1).tolist(),
+                "baseVertices": base.reshape(-1).tolist(),
                 "triangles": mesh.tris.reshape(-1).tolist(), "boneNames": self.shape_bone_names(shape)}
 
     def addon_morphs(self) -> dict:

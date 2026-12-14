@@ -357,6 +357,12 @@ different, explicitly body-local frame; do not compare their endpoints directly 
 vertices. Use the appropriate snapshot matrices when converting frames. Geometry uses the
 Float32 morph deltas read by Morphbench. It describes the model before runtime skinning.
 
+For a file-backed shape, `nifSha256` and `shapeBlock` identify the geometry in the open file.
+Rigid shapes include `shapeToModel`, a row-major matrix acting on column vectors, and
+`rootPolicy: "include-authored-root"`. Both returned arrays already include that transform.
+An ambiguous name or unresolved rigid path returns `unavailableFrame`. Skinned shapes retain
+the pre-skin convention. The digest describes the loaded bytes. Verify the game asset separately.
+
 Host error codes include `invalidParams`, `unknownMethod`, `serverRequired`, `noMesh`,
 `unknownShape`, `incompatibleApi` and `staleGeneration`. Session-data errors are described below.
 Registry/disabled-package failures can supply additional
@@ -385,11 +391,20 @@ published previews, not pending loads. Limits are per active add-on frame.
 | `previews.geometry` | `{preview,shape:existingShapeName}` | The `scene.geometry` schema for this preview |
 | `previews.morphs.get` | `{preview}` | The `morphs.get` schema for this preview |
 | `previews.morphs.set` | `{preview,values:{name:finiteNumber,...}}` | The `morphs.get` schema after merging this preview's complete batch |
+| `previews.morphs.batch` | `{inputRevision,updates:[{preview,values},{preview,values}]}` | `{revision,updates:[{preview,names,values},...]}` in request order |
 | `previews.morphs.reset` | `{preview}` | The `morphs.get` schema with `values:{}` for this preview |
 | `previews.view.get` | `{preview}` | The `view.get` schema for this preview |
 | `previews.view.set` | `{preview,preset?,yaw?,pitch?,zoom?,pan?,visibleShapes?}` | The `view.get` schema after validated changes |
 | `previews.link` | `{previews:[preview,...],properties:["orientation"]}` | The same link object |
 | `previews.unlink` | `{}` | `{previews:[],properties:[]}` |
+
+Check for `previews.morphs.batch` in `host.info.capabilities` before using it. Submit two
+distinct live handles with **complete** morph maps. An empty map resets that preview.
+Use a positive safe integer greater than both previews' previous batch revisions.
+On success, both models have the same revision as the input and redraw together on the
+next browser frame. Each `previews.changed` event carries that revision. Invalid geometry,
+a closed handle or `staleRevision` leaves the prior pair intact. Older hosts support the
+individual merge and reset methods.
 
 `previews.create` accepts the exact `name` from `models.list`, not an arbitrary filesystem path.
 The optional `before` parameter is available only when `host.info.capabilities` includes

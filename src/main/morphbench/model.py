@@ -346,6 +346,7 @@ class Shape:
         self.uvs = uvs
         self.bones = bones
         self.skin_bones: dict[int, Bone] = {}
+        self.has_skin = bool(bones)
         self.textures = textures or []
         # How the shape is written in the file: the bounding sphere and the block number -
         # for checking it and for patching it.
@@ -504,6 +505,8 @@ class BodyModel:
                 shape = Shape(s.name, verts, tris, normals, uvs, bones, textures)
                 shape.skin_bones = skin_bones
                 pr = getattr(s, "properties", None)
+                if getattr(pr, "skinInstanceID", 0xFFFFFFFF) not in (-1, 0xFFFFFFFF):
+                    shape.has_skin = True
                 if pr is not None and hasattr(pr, "boundingSphereRadius"):
                     shape.bound = Sphere(list(pr.boundingSphereCenter),
                                          float(pr.boundingSphereRadius))

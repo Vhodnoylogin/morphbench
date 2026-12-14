@@ -15,7 +15,7 @@ English version of this file — [README.md](README.md).
 ## Репозиторий
 
 Основной источник — [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench),
-ветка `main`; незавершённая работа продолжается в `experimental/body-slots`. Рабочие исходники
+ветка `main`; незавершённая работа продолжается в `develop`. Рабочие исходники
 и авторские ресурсы находятся в `src/main/`, проверки и повторно используемые фикстуры —
 в `src/test/`. Из корня рабочей копии `python mb.py` и `python release.py` передают запуск
 основным точкам входа. Это руководство исходников ссылается на документацию установки в `docs/`.

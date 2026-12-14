@@ -61,6 +61,8 @@ without Shift. An empty Shift-drag leaves the scene unchanged. Change the camera
 along another plane. Edit endpoint coordinates and radius in the inspector, then apply.
 The numeric endpoints and translation actions use the
 Havok body's local frame, in game units; that frame can differ from the skeleton node frame.
+If a placement frame is missing or degenerate, the numeric fields still edit the local
+capsule. The editor withholds world placement, fitting and clearance for that body.
 
 Duplicate a supported capsule, remove a bundle member, or reset the capsule edits. A body must
 retain at least one shape. Unsupported shapes remain read-only. The view shows the selected
@@ -147,7 +149,10 @@ defaults/inheritance (including external `template` references) and unsupported 
 affected preview. Patterns that require expansion withhold the ranges. An explicit
 center-of-mass transform on the body selected by the authored frame keeps its range
 table and withholds the spatial guide. A transform on the partner body leaves the
-nominal guide at the authored anchor. World geometry requires a suitable skeleton node frame.
+nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
+only in the selected mesh, its unique rest transform including the authored file root can
+supply the guide. `mesh_driver_block` identifies that source. A conflicting source mesh,
+ambiguous node or invalid transform withholds the guide. CBPC continues to use skeleton nodes.
 
 `declared_linear_stiffness`, `declared_linear_damping` and `declared_linear_equilibrium`
 show the authored XYZ vectors. The matching `declared_angular_*` fields show the angular

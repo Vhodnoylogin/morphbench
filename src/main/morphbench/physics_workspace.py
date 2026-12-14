@@ -74,7 +74,7 @@ def _number_text(value):
     return result[:-2] if result.endswith(".0") else result
 
 
-def _matrix(frame):
+def node_matrix(frame):
     """A finite affine row-major 4x4 node frame (never a Havok body frame)."""
     if isinstance(frame, dict):
         if frame.get("source", "node") in ("ragdoll", "havok", "body"):
@@ -122,7 +122,7 @@ def _rest_node_joint_frame(frame, axes, centre):
     These are affine node coordinates, not observed provider/Havok body frames. Inversion
     uses the same supported positive uniform-scale, orthogonal frames as the rest glyph.
     """
-    node = _matrix(frame)
+    node = node_matrix(frame)
     if node is None:
         return None
     columns = [[node[row][col] for row in range(3)] for col in range(3)]
@@ -443,7 +443,8 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, angular_radius=1.0, angular_segments=24, weight=0.0, contact_segments=24):
+    def envelopes(self, frames=None, *, mesh_frames=None, mesh_identity=None, angular_radius=1.0, angular_segments=24,
+                  weight=0.0, contact_segments=24):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
         Angular arcs are a unit glyph in radians; their radius is visual only. An unconstrained
@@ -466,6 +467,9 @@ class PhysicsWorkspace:
         result = {"mode": "configured_limits", "weight": weight, "records": [], "lines": [],
                   "warnings": copy.deepcopy(state["warnings"])}
         frames = frames or {}
+        if (mesh_frames and state["kind"] == "fsmp"
+                and state["document"].get("sourceMesh") in (None, mesh_identity)):
+            frames = {**mesh_frames, **frames}
 
         def vector(items, size):
             if not isinstance(items, list) or len(items) != size:
@@ -507,7 +511,7 @@ class PhysicsWorkspace:
                     row.update(status="withheld_configured_context", contact_context=context)
                     warning("contact_context_withheld", t("physicsw.contactContextWithheld"), record.get("id"))
                     continue
-                node = _matrix(frames.get(name))
+                node = node_matrix(frames.get(name))
                 if node is None:
                     row["status"] = "unresolved_node" if name not in frames else "unsupported_frame"
                     warning("missing_frame", t("physicsw.unresolvedContact", name=name), record.get("id"))
@@ -550,7 +554,8 @@ class PhysicsWorkspace:
                               "status": "unconstrained" if lo > hi else "locked" if lo == hi else "limited"}
                              for axis, lo, hi in zip(_AXES, lower, upper)]
             frame = record.get("frame") or {}
-            node = _matrix(frames.get(frame.get("body")))
+            driver = frames.get(frame.get("body"))
+            node = node_matrix(driver)
             origin, basis = vector(frame.get("origin"), 3), vector(frame.get("basis"), 4)
             origin = list(map(_float32, origin)) if origin is not None else None
             rotation = _rotate(list(map(_float32, basis))) if basis is not None else None
@@ -570,6 +575,8 @@ class PhysicsWorkspace:
                         for rowno in range(3)]
 
             row["world_origin"] = centre
+            if isinstance(driver, dict) and driver.get("source") == "mesh" and "block" in driver:
+                row["mesh_driver_block"] = driver["block"]
             row["world_axes"] = [[axes[rowno][col] for rowno in range(3)] for col in range(3)]
             row["rest_node_joint_frames"] = {
                 side: {"body": record.get("body_" + side, ""),

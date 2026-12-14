@@ -150,7 +150,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
 
     def slots_anchors(self) -> dict:
         """True skeleton NODE frames only; no ragdoll frames or identity fallback."""
-        return {} if self.rig is None else {name: matrix.tolist() for name, matrix in self.rig.matrices.items()}
+        return {} if self.rig is None else {name: matrix.tolist() for name, matrix in self.rig.matrices.items()
+                                            if np.isfinite(matrix).all()}
 
     def slots_preview(self) -> list:
         return self._placements.preview(self.slots_anchors())
@@ -786,10 +787,13 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         out = []
         for bone in self.collider_bones(needle):
             body = self.rig.body(bone)
-            caps = [c.transformed(self.rig.body_matrix(bone)) for c in body.capsules]
+            frame = self.rig.projection_frame(bone)
+            caps = [] if frame is None else [c.transformed(frame) for c in body.capsules]
             out.append({"bone": bone, "kind": body.kind, "physics": body.physics,
                         "ragdoll": self.rig.departure(bone),
                         "capsules": [c.as_dict() for c in caps]})
+            if frame is None:
+                out[-1]["frame"] = "unavailable"
         return out
 
     def collider_local(self, needle: str | None = None) -> list[dict]:

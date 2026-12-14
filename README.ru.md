@@ -10,7 +10,7 @@
 [Установка](src/main/docs/install-layout.ru.md) · [Первый запуск](src/main/docs/quickstart.ru.md)
 
 Это основной репозиторий исходников — [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
-Исходники выпущенных версий находятся в `main`; активная ветка разработки — `experimental/body-slots`.
+Исходники выпущенных версий находятся в `main`; активная ветка разработки — `develop`.
 
 | Путь | Назначение |
 |---|---|

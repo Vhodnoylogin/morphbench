@@ -371,6 +371,13 @@ if (host.capabilities.includes("models.selection.subscribe")) {
 Для преобразования используйте соответствующие матрицы снимка. Геометрия использует дельты
 морфов Float32, прочитанные Morphbench, и описывает модель до игрового скиннинга.
 
+Поля `nifSha256` и `shapeBlock` указывают на файл и блок геометрии открытой модели.
+Для жёсткой части возвращаются матрица `shapeToModel` по строкам для векторов-столбцов
+и `rootPolicy: "include-authored-root"`. Оба массива вершин уже учитывают это преобразование.
+При неоднозначном имени или неизвестном пути к жёсткой части возвращается `unavailableFrame`.
+Для частей с весами сохраняются координаты до скиннинга. Хеш относится к загруженному
+файлу. Совпадение с файлом игры проверяйте отдельно.
+
 Коды ошибок хоста включают `invalidParams`, `unknownMethod`, `serverRequired`, `noMesh`,
 `unknownShape`, `incompatibleApi` и `staleGeneration`. Ошибки данных сеанса описаны ниже.
 Ошибки реестра/отключённого пакета могут иметь другие коды.
@@ -401,11 +408,20 @@ if (host.capabilities.includes("models.selection.subscribe")) {
 | `previews.geometry` | `{preview,shape:existingShapeName}` | Схема `scene.geometry` для этого предпросмотра |
 | `previews.morphs.get` | `{preview}` | Схема `morphs.get` для этого предпросмотра |
 | `previews.morphs.set` | `{preview,values:{name:finiteNumber,...}}` | Схема `morphs.get` после слияния всего пакета изменений этого предпросмотра |
+| `previews.morphs.batch` | `{inputRevision,updates:[{preview,values},{preview,values}]}` | `{revision,updates:[{preview,names,values},...]}` в порядке запроса |
 | `previews.morphs.reset` | `{preview}` | Схема `morphs.get` со значением `values:{}` для этого предпросмотра |
 | `previews.view.get` | `{preview}` | Схема `view.get` для этого предпросмотра |
 | `previews.view.set` | `{preview,preset?,yaw?,pitch?,zoom?,pan?,visibleShapes?}` | Схема `view.get` после проверенных изменений |
 | `previews.link` | `{previews:[preview,...],properties:["orientation"]}` | Тот же объект связи |
 | `previews.unlink` | `{}` | `{previews:[],properties:[]}` |
+
+Сначала убедитесь, что в `host.info.capabilities` есть `previews.morphs.batch`. Передайте
+два разных открытых окна и **полный** набор значений для каждого. Пустой набор
+сбрасывает морфы окна. Номер ревизии должен быть положительным безопасным целым числом
+и превышать обе предыдущие ревизии пары. При успехе оба окна получают номер запроса
+и перерисовываются в следующем кадре браузера. Этот же номер приходит в событиях
+`previews.changed`. При ошибке геометрии, закрытом окне или `staleRevision` обе модели
+сохраняют прошлые значения. В старых версиях доступны отдельные операции изменения и сброса.
 
 `previews.create` принимает точное `name` из `models.list`, а не произвольный путь файловой
 системы. Необязательный параметр `before` доступен, только если в `host.info.capabilities`

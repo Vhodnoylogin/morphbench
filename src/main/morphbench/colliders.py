@@ -39,6 +39,7 @@ from .environment import file_exists, same_file
 from .model import load_nifly, open_nif, reading_nif
 from .i18n import t
 from .nifpatch import NifPatch
+from .physics_workspace import node_matrix
 from .ragdoll import RagdollMap
 
 #: Havok measures lengths in its own units; the game in its own. This is a property of the
@@ -146,7 +147,9 @@ class Capsule:
         return (self.p1 + self.p2) * 0.5
 
     def transformed(self, matrix: np.ndarray) -> "Capsule":
-        scale = float(np.cbrt(abs(np.linalg.det(matrix[:3, :3])))) or 1.0
+        if node_matrix(matrix.tolist()) is None:
+            raise ValueError(t("colliders.invalidFrame", bone=self.bone))
+        scale = float(np.linalg.norm(matrix[:3, 0].astype(np.float64)))
         return Capsule(self.bone, self.index,
                        _apply(matrix, self.p1), _apply(matrix, self.p2),
                        self.radius * scale, self.block, self.material)
@@ -510,7 +513,7 @@ class ColliderSet:
         unmatched = []
         for bone in self.bodies:
             offset = ragdoll.offset(bone)
-            if offset is None:
+            if offset is None or self.projection_frame(bone, node_only=True) is None:
                 unmatched.append(bone)
                 continue
             node = self.matrix(bone).astype(np.float64)
@@ -691,17 +694,30 @@ class ColliderSet:
     def capsule_count(self) -> int:
         return sum(len(b.capsules) for b in self.bodies.values())
 
+    def projection_frame(self, bone: str, *, node_only=False) -> np.ndarray | None:
+        """Keep an unknown or degenerate transform distinct from an actual identity."""
+        matrix = self.matrices.get(bone)
+        if not node_only:
+            matrix = self.body_matrices.get(bone, matrix)
+        if matrix is None or node_matrix(matrix.tolist()) is None:
+            return None
+        return matrix
+
     def matrix(self, bone: str) -> np.ndarray:
-        """Where the node of the bone stands in world coordinates - the frame the skin and the
-        swinging physics hang on. The identity when the skeleton has no such bone."""
-        return self.matrices.get(bone, np.eye(4, dtype=np.float32))
+        """World frame of a skeleton node, independent of ragdoll placement."""
+        frame = self.projection_frame(bone, node_only=True)
+        if frame is None:
+            raise ValueError(t("colliders.invalidFrame", bone=bone))
+        return frame
 
     def body_matrix(self, bone: str) -> np.ndarray:
         """Where the game stands the body of this bone: on its ragdoll bone when skeleton.hkx
         was read and names one, otherwise on the node. The capsules of the file are numbers in
         this frame."""
-        m = self.body_matrices.get(bone)
-        return m if m is not None else self.matrix(bone)
+        frame = self.projection_frame(bone)
+        if frame is None:
+            raise ValueError(t("colliders.invalidFrame", bone=bone))
+        return frame
 
     def departure(self, bone: str) -> dict | None:
         """How far the body of this bone stands from its node: the turn in degrees and the
@@ -715,11 +731,13 @@ class ColliderSet:
         for name, body in self.bodies.items():
             if want is not None and name not in want:
                 continue
-            m = self.body_matrix(name)
-            out.extend(c.transformed(m) for c in body.capsules)
+            m = self.projection_frame(name)
+            if m is not None:
+                out.extend(c.transformed(m) for c in body.capsules)
         if bumper and self.bumper is not None:
-            m = self.matrix(self.bumper.bone)
-            out.extend(c.transformed(m) for c in self.bumper.capsules)
+            m = self.projection_frame(self.bumper.bone, node_only=True)
+            if m is not None:
+                out.extend(c.transformed(m) for c in self.bumper.capsules)
         return out
 
     def local_capsules(self, bones=None) -> list[dict]:
@@ -824,8 +842,10 @@ class ColliderSet:
                 "editActions": copy.deepcopy(self.edit_actions),
                 "originalCapsules": [{**self._editor_row(cap), "changed": False}
                                      for body in self.bodies.values() for cap in body._original_capsules],
-                "bodyMatrices": {bone: self.body_matrix(bone).tolist() for bone in self.bodies},
-                "nodeMatrices": {bone: self.matrix(bone).tolist() for bone in self.bodies}}
+                "bodyMatrices": {bone: frame.tolist() for bone in self.bodies
+                                 if (frame := self.projection_frame(bone)) is not None},
+                "nodeMatrices": {bone: frame.tolist() for bone in self.bodies
+                                 if (frame := self.projection_frame(bone, node_only=True)) is not None}}
 
     def select(self, bone: str | None, index: int = 0) -> dict:
         if bone is None:
@@ -934,7 +954,9 @@ class ColliderSet:
         """Triangles of the movement cylinder; empty when the skeleton has none."""
         if self.bumper is None:
             return self._join([], segments)
-        m = self.matrix(self.bumper.bone)
+        m = self.projection_frame(self.bumper.bone, node_only=True)
+        if m is None:
+            return self._join([], segments)
         return self._join([c.transformed(m) for c in self.bumper.capsules], segments)
 
     # ---- fitting ----------------------------------------------------------------------
@@ -975,6 +997,8 @@ class ColliderSet:
         if pts.shape[0] < 4:
             return None
         frame = self.body_matrix(bone) if matrix is None else matrix
+        if matrix is not None and node_matrix(matrix.tolist()) is None:
+            raise ValueError(t("colliders.invalidFrame", bone=bone))
         return Capsule.fit(self._local(pts, frame), bone, 0, percentile)
 
     @staticmethod

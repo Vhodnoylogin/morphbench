@@ -10,7 +10,7 @@ CBPC spheres and capsules on the loaded skeleton at rest. Body Slots has no buil
 [Installation](src/main/docs/install-layout.md) · [Quick start](src/main/docs/quickstart.md)
 
 This is the canonical source repository, [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
-Released source belongs on `main`; the active development branch is `experimental/body-slots`.
+Released source belongs on `main`; the active development branch is `develop`.
 
 | Path | Purpose |
 |---|---|

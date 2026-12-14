@@ -33,6 +33,8 @@
   "page.addonFailure": "Plugin operation failed.",
   "page.addonParams": "Invalid plugin operation parameters.",
   "page.addonNoMesh": "Open a model first.",
+  "page.addonFrame": "The selected shape has no unique usable model frame.",
+  "page.addonStaleRevision": "A preview already has this revision or a newer one.",
   "page.addonApi": "This plugin API version is incompatible.",
   "page.addonDisabled": "The plugin has been disabled.",
   "page.addonMethod": "Unknown plugin API method.",

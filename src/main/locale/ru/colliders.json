@@ -1,6 +1,7 @@
 {
   "#": "Колайдеры: чтение капсул из скелета, посадка по коже, запись обратно.",
   "colliders.badSplit": "способ разбиения бывает %(have)s",
+  "colliders.invalidFrame": "нет корректного преобразования координат для кости %(bone)r",
   "colliders.noBodyOnBone": "нет тела на кости %(bone)r%(near)s",
   "colliders.noOverwriteSkeleton": "записывать поверх исходного скелета нельзя: назовите новый файл",
   "colliders.noSkeletonFile": "нет файла скелета: %(path)s",

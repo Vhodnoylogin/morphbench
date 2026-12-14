@@ -134,6 +134,12 @@ class BenchMirror {
     return this._applySliderEntries(entries, new Map(this._sliders));
   }
   _applySliderEntries(entries, candidate) {
+    const next = this._stageSliderEntries(entries, candidate);
+    for (const [shape, positions] of next.positions) shape.pos.set(positions);
+    this._sliders = next.sliders;
+    return this.sliders();
+  }
+  _stageSliderEntries(entries, candidate) {
     for (const [name, value] of entries) {
       if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
       const amount = Number(value);
@@ -141,7 +147,6 @@ class BenchMirror {
       if (!Number.isFinite(Math.fround(amount))) throw new RangeError(say(T.errSliderFloat, { name }));
       if (amount === 0) candidate.delete(name); else candidate.set(name, amount);
     }
-    if (!candidate.size) return this.reset_sliders();
     const positions = new Map();
     for (const [name, shape] of this.shapes) {
       const next = new Float32Array(shape.base);
@@ -152,10 +157,17 @@ class BenchMirror {
       if (next.some((value) => !Number.isFinite(value))) throw new RangeError(T.errSliderGeometry);
       positions.set(shape, next);
     }
-    // Draw and export the same positions that passed validation, including hidden shapes.
-    for (const [shape, next] of positions) shape.pos.set(next);
-    this._sliders = candidate;
-    return this.sliders();
+    return {sliders:candidate, positions};
+  }
+  _swapSliderState(next) {
+    // A paired preview can roll back by swapping in the untouched buffers.
+    const previous = {sliders:this._sliders, positions:new Map()};
+    for (const [shape, positions] of next.positions) {
+      previous.positions.set(shape, shape.pos);
+      shape.pos = positions;
+    }
+    this._sliders = next.sliders;
+    return previous;
   }
   sliders() { return Object.fromEntries(this._sliders); }
   reset_sliders() {

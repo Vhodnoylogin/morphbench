@@ -54,21 +54,40 @@ Object.assign(BenchMirror.prototype, {
   addon_geometry(name) {
     if(!this.is_open()) throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
     const shape=this.shape(name);
-    return {name,space:"model",vertices:Array.from(this.deformed(name)),baseVertices:Array.from(shape.base),
+    if(shape.addonFrame===null)throw Object.assign(Error(T.addonFrame),{code:"unavailableFrame"});
+    const frame=JSON.parse(JSON.stringify(shape.addonFrame || {}));
+    const points=(raw)=>{
+      const result=Array.from(raw);
+      if(frame.shapeToModel) {
+        for(let i=0;i<raw.length;i+=3) {
+          for(let j=0;j<3;j++) {
+            const row=frame.shapeToModel[j];
+            result[i+j]=row[0]*raw[i]+row[1]*raw[i+1]+row[2]*raw[i+2]+row[3];
+          }
+        }
+      }
+      return result;
+    };
+    return {name,space:"model",...frame,vertices:points(this.deformed(name)),baseVertices:points(shape.base),
       triangles:Array.from(shape.tris),boneNames:shape.boneNames.slice()};
   },
   addon_morphs() { return {names:this.morphs(),values:this.sliders()}; },
-  addon_set_morphs(values) {
+  _addonStageMorphs(values, candidate=new Map()) {
     if(!this.is_open())throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
     const names=new Set(this.morphs());
-    if(!values||typeof values!=="object"||Array.isArray(values)||Object.entries(values).some(
-      ([name,value])=>!names.has(name)||typeof value!=="number"||!Number.isFinite(value)))throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
+    const entries=values && typeof values==="object" && !Array.isArray(values) &&
+      [null,Object.prototype].includes(Object.getPrototypeOf(values)) ? Object.entries(values) : null;
+    if(!entries || entries.some(([name,value])=>!names.has(name)||typeof value!=="number"||!Number.isFinite(value)))
+      throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
     try {
-      this.set_sliders(values);
+      return this._stageSliderEntries(entries,candidate);
     } catch(error) {
       if (!(error instanceof RangeError)) throw error;
       throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
     }
+  },
+  addon_set_morphs(values) {
+    this._swapSliderState(this._addonStageMorphs(values,new Map(this._sliders)));
     return this.addon_morphs();
   },
   addon_reset_morphs() {this.reset_sliders();return this.addon_morphs();},

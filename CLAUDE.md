@@ -9,6 +9,6 @@ live in `src/test/`. Root `mb.py` and `release.py` delegate to the maintained so
 points. Run `python src/test/run.py` from the checkout root. Generated output belongs in
 ignored `target/` or an explicitly configured external directory.
 
-Released source belongs on `main`; unfinished work continues on `experimental/body-slots`.
+Released source belongs on `main`; unfinished work continues on `develop`.
 The source-tree migration does not enable Physics or Body Slots, change SDK/API contracts,
 or change the installed `root/Morphbench/{launcher,app,plugins}` layout.

@@ -92,6 +92,7 @@ class WebPage:
         return {
             "name": name,
             "vertexCount": count,
+            "addonFrame": self.bench.addon_geometry_frame(name),
             "vertices": self._b64(shape.verts, "<f4"),
             "indexType": self._index_type(count),
             "triangles": self._indices(shape.tris, count),
@@ -323,6 +324,7 @@ class WebPage:
             "workspaceModes": bench.workspace_modes(),
             "colliderEditor": bench.collider_editor_payload(),
             "physics": bench.physics_state(),
+            "fsmpDriverFrames": bench.fsmp_driver_frames(),
             "ppb": bench.ppb_state(),
             "fileVisibility": bench.file_visibility(),
             "physicsTexts": {"physicsw." + key: value for key, value in section("physicsw.").items()},

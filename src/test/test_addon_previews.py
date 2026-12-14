@@ -42,6 +42,8 @@ class AddonPreviewSurface {
   cameraKey(state){return JSON.stringify([state.yaw,state.pitch,state.zoom,state.pan,state.preset,state.focus]);}
   invoke(method,...args){return this.perform(method,args,true);}
   invokeSilent(method,...args){return this.perform(method,args,false);}
+  refreshPositions(){this.uploadCount=(this.uploadCount||0)+1;}
+  requestDraw(){this.drawCount=(this.drawCount||0)+1;}
   perform(method,args,notify){
     if(this.disposed)throw Object.assign(Error('disposed test surface'),{code:'closedPreview'});
     const before=this.bench.addon_view().state,result=this.bench[method](...args),after=this.bench.addon_view().state;
@@ -120,6 +122,67 @@ class TestAddonPreviews(unittest.TestCase):
         program = sources + "\n" + PLATFORM + "\n(async()=>{\n" + code
         program += "\n})().catch(error=>{console.error(error);process.exitCode=1;});\n"
         return run_browser(self, self.tmp.name, self.payload, program, other=self.other)
+
+    def test_atomic_replacement_binds_revision_and_rolls_back_either_error(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF);
+const method='previews.morphs.batch';
+const supported=(await c.request('host.info',{})).result.capabilities.includes(method);
+const pair=(inputRevision,left,right,second=b)=>c.request(method,{inputRevision,
+  updates:[{preview:a,values:left},{preview:second,values:right}]});
+const snapshot=()=>JSON.stringify([...c.manager.items.values()].map(item=>
+  [item.morphRevision,item.surface.bench.addon_morphs(),item.surface.bench.addon_geometry('body')]));
+const first=await pair(4,{Wide:.25,Up:.5},{WolfOnly:.25});
+if(first.error)throw Error(JSON.stringify(first.error));
+const initial=snapshot(),eventCount=c.events('previews.changed').length;
+const errors=[];
+const reversed=await c.request(method,{inputRevision:3,updates:[{preview:b,values:{}},{preview:a,values:{}}]});
+if(reversed.error?.code!=="staleRevision")throw Error("Swapping previews lost revision");
+for(const args of [[5,{Wide:1},{Up:1}],[5,{Wide:1},{Wide:1e300}],[5,{Wide:1},{Wide:3e38}],
+                   [5,{Wide:NaN},{}],[5,{},{},a],[4,{},{}],[3,{},{}],[0,{},{}]]) {
+  errors.push((await pair(...args)).error?.code);
+  if(snapshot()!==initial)throw Error('Invalid pair was partially published');
+}
+const target=c.manager.items.get(b).surface;
+const refresh=target.refreshPositions;
+target.refreshPositions=()=>{target.refreshPositions=refresh;throw Error("Cannot upload");};
+errors.push((await pair(5,{Wide:1},{Wide:.5})).error?.code);
+const rolledBack=snapshot()===initial && c.events('previews.changed').length===eventCount;
+const next=await pair(5,{Wide:.75},{});
+const fresh=c.events('previews.changed').slice(eventCount);
+const changed=c.manager.items.get(a).surface.bench.addon_geometry('body').vertices[0];
+const kept=snapshot();
+await c.request('previews.close',{preview:b});
+const closed=await pair(6,{Wide:1},{});
+console.log(JSON.stringify({supported,first:first.result,next:next.result,errors,rolledBack,
+  closed:closed.error?.code,kept:JSON.parse(kept)[0][0]===5 && JSON.stringify(JSON.parse(kept)[0])===JSON.stringify(JSON.parse(snapshot())[0]),
+  fresh:fresh.map(row=>row.data.revision),changed,main:c.snapshot()===c.before}));
+""")
+        self.assertTrue(result["supported"] and result["rolledBack"] and result["kept"] and result["main"])
+        self.assertEqual(result["errors"], ["invalidParams"] * 5 +
+                         ["staleRevision", "staleRevision", "invalidParams", "operationFailed"])
+        self.assertEqual(result["closed"], "unknownPreview")
+        self.assertEqual(result["first"]["revision"], 4)
+        self.assertEqual(result["next"]["revision"], 5)
+        self.assertEqual(result["fresh"], [5, 5])
+        self.assertEqual([row["values"] for row in result["next"]["updates"]], [{"Wide": .75}, {}])
+        self.assertEqual(result["changed"], self.bench.addon_geometry("body")["vertices"][0] + .75)
+
+    def test_authorization_reordering_does_not_overwrite_a_new_pair(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF),gate=deferred();
+const send=(n)=>c.request('previews.morphs.batch',{inputRevision:n,updates:[
+  {preview:a,values:{Wide:n}},{preview:b,values:{WolfOnly:n}}]});
+c.registryHook=()=>{c.registryHook=null;return gate.promise;};
+const older=send(1);
+const fresh=await send(2);
+gate.resolve();
+const stale=await older;
+console.log(JSON.stringify({error:stale.error?.code,revision:fresh.result?.revision,
+  pair:[...c.manager.items.values()].map(({surface})=>surface.bench.sliders())}));
+""")
+        self.assertEqual(result, {"error": "staleRevision", "revision": 2,
+                                  "pair": [{"Wide": 2}, {"WolfOnly": 2}]})
 
     def test_model_targeting_geometry_and_reset_keep_other_and_main_unchanged(self):
         result = self.run_js(r"""

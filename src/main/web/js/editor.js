@@ -107,7 +107,9 @@ class EditorState {
     this.state.changed=this.state.bodies.filter((body)=>body.changed).map((body)=>body.bone).sort();
     const bodies=new Set(this.state.bodies.filter((b)=>b.editable).map((b)=>b.bone));
     const untouched=this.bench._colliderMeshes.filter((mesh)=>!bodies.has(mesh.bone));
-    this.bench._colliderMeshes=untouched.concat(this.state.capsules.filter((cap)=>cap.editable).map((cap)=>editorCapsuleMesh(cap,this.state.bodyMatrices[cap.bone],this.bench.settings.colliderSegments)));
+    const placed=this.state.capsules.filter(cap=>cap.editable && Object.hasOwn(this.state.bodyMatrices,cap.bone));
+    this.bench._colliderMeshes=untouched.concat(placed.map(cap=>
+      editorCapsuleMesh(cap,this.state.bodyMatrices[cap.bone],this.bench.settings.colliderSegments)));
   }
   recipe() {
     this.checkRecipeSize();
@@ -201,7 +203,12 @@ Object.assign(BenchMirror.prototype,{
     try{owner.checkRecipeSize();}catch(error){owner.physicsWeight=before;throw error;}return value;
   },
   physics_export() {return editorOwner(this).physics.export_text();},
-  physics_envelopes() {const owner=editorOwner(this);return owner.physics.envelopes(this.slots_anchors(),{weight:owner.physicsWeight});},
+  physics_envelopes() {
+    const owner=editorOwner(this);
+    return owner.physics.envelopes(this.slots_anchors(),{
+      weight:owner.physicsWeight,meshFrames:this._payload.fsmpDriverFrames,meshIdentity:this._payload.physics?.nifIdentity
+    });
+  },
   ppb_replace(document) {
     if(!document||document.kind!=="ppb")editorError("document");
     const candidate=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},{max_chars:this.settings.physicsMaxChars,max_fields:this.settings.physicsMaxFields});

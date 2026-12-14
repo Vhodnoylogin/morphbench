@@ -1,6 +1,101 @@
 {
   "edges": [
     {
+      "relation": "affects",
+      "source_id": "morphbench-090-claw-0125-breast-preview-frame-withheld",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-090-claw-0125-breast-preview-frame-withheld",
+      "target_id": "morphbench-fsmp-xml-edit-v090-d9c951b"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-090-claw-0125-breast-preview-frame-withheld",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-catalog-bodytri-visibility",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-catalog-bodytri-visibility",
+      "target_id": "morphbench-offline-morph-cli-v090-2da25f2"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-claw-adaptive-contact-preview-request",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-claw-paired-preview-host-request",
+      "target_id": "morphbench-paired-preview-handles-v090-d9c951b"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-claw-paired-preview-host-request",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-external-trace-correlation",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-fsmp-mesh-authored-driver-frames-request",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-fsmp-mesh-authored-driver-frames-request",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-fsmp-world-gravity-posed-surface-request",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-fsmp-world-gravity-posed-surface-request",
+      "target_id": "morphbench-fsmp-xml-edit-v090-d9c951b"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-physics-evidence-float32-norm",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-vrif-authoring-source-correspondence-gap",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-vrif-wearable-bundle-download-gap",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "affects",
+      "source_id": "morphbench-vrif-wearable-mesh-identity-gap",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-cbpc-source-authoring",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-chat-work-results",
+      "target_id": "morphbench"
+    },
+    {
       "relation": "belongs-to",
       "source_id": "morphbench-default-bodytri-and-norm-090-contract-entrypoint",
       "target_id": "morphbench"
@@ -53,6 +148,11 @@
     {
       "relation": "belongs-to",
       "source_id": "morphbench-fsmp-xml-edit-v090-d9c951b",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-havok-collider-authoring",
       "target_id": "morphbench"
     },
     {
@@ -117,6 +217,41 @@
     },
     {
       "relation": "belongs-to",
+      "source_id": "morphbench-rc1-cbpc-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-distribution-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-evidence-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-fsmp-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-havok-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-morphs-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rc1-sdk-implementation",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
       "source_id": "morphbench-scoped-addon-preview",
       "target_id": "morphbench"
     },
@@ -133,6 +268,11 @@
     {
       "relation": "belongs-to",
       "source_id": "morphbench-scoped-zip-export-api1-20261206",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-split-application-distribution",
       "target_id": "morphbench"
     },
     {
@@ -174,6 +314,251 @@
       "relation": "delegates-to",
       "source_id": "morphbench-morph-preset-cli-2da25f2",
       "target_id": "morphbench-morph-preset-set-sliders-2da25f2"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "chat-result-c4cb4ac0634a06843d70841f19731861ae9060aa2fe91fc8b17267d9682f13c5",
+      "target_id": "morphbench-chat-work-results"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-claw-0125-fsmp-source-readback-20261206",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-d4d8191-cli-overflow-20261130",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-installed-regression-20261202",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-lp-scoped-sdk-readback-20261206",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-two-regressions-resolution-20261206",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-090-two-regressions-resolution-20261206",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261206-claw-0125-fsmp-rest-frame-replay",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-cbpc",
+      "target_id": "morphbench-cbpc-source-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-distribution",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-evidence",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-fsmp",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-havok",
+      "target_id": "morphbench-havok-collider-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-morphs",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-20261214-handoff-sdk",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-2da25f2-catalog-bodytri-visibility",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-2da25f2-external-trace-correlation",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-2da25f2-physics-evidence-float32-norm",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-cbpc-test-source",
+      "target_id": "morphbench-cbpc-source-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-distribution-test-source",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-evidence-test-source",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-fsmp-test-source",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-havok-test-source",
+      "target_id": "morphbench-havok-collider-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-installed-browser-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-installed-browser-20261208",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-morphs-test-source",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-sdk-test-source",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-cbpc-source-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-havok-collider-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-rc1-source-suite-20261208",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-v090-pouch-zip-transport-gap-20261206",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-vrif-model-identity-routed-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-vrif-rigid-attachment-frame-gap-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-vrif-wearable-mesh-identity-source-20261208",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-090-claw-0125-fsmp-source-readback-20261206",
+      "target_id": "morphbench-fsmp-xml-edit-v090-d9c951b"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-090-d4d8191-cli-overflow-20261130",
+      "target_id": "morphbench-offline-morph-cli-v090-d4d8191"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-090-installed-regression-20261202",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-090-lp-scoped-sdk-readback-20261206",
+      "target_id": "morphbench-scoped-preview-addon-v090-d9c951b"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-090-two-regressions-resolution-20261206",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-20261206-claw-0125-fsmp-rest-frame-replay",
+      "target_id": "morphbench-fsmp-selected-rest-guide-20261206"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-20261214-handoff-fsmp",
+      "target_id": "morphbench-fsmp-selected-rest-guide-20261206"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-20261214-handoff-morphs",
+      "target_id": "morphbench-offline-morph-cli-v090-d9c951b"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-20261214-handoff-sdk",
+      "target_id": "morphbench-scoped-zip-export-api1-20261206"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-2da25f2-catalog-bodytri-visibility",
+      "target_id": "morphbench-offline-morph-cli-v090-2da25f2"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-rc1-installed-browser-20261208",
+      "target_id": "morphbench-scoped-zip-export-api1-20261206"
     },
     {
       "relation": "provides",
@@ -234,9 +619,307 @@
       "relation": "provides",
       "source_id": "morphbench-scoped-addon-preview",
       "target_id": "morphbench-scoped-zip-export-api1-20261206"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-090-two-regressions-resolution-20261206",
+      "target_id": "morphbench-catalog-bodytri-visibility"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-090-two-regressions-resolution-20261206",
+      "target_id": "morphbench-physics-evidence-float32-norm"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-20261206-claw-0125-fsmp-rest-frame-replay",
+      "target_id": "morphbench-090-claw-0125-breast-preview-frame-withheld"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-2da25f2-catalog-bodytri-visibility",
+      "target_id": "morphbench-catalog-bodytri-visibility"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-2da25f2-external-trace-correlation",
+      "target_id": "morphbench-external-trace-correlation"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-2da25f2-physics-evidence-float32-norm",
+      "target_id": "morphbench-physics-evidence-float32-norm"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-v090-pouch-zip-transport-gap-20261206",
+      "target_id": "morphbench-vrif-wearable-bundle-download-gap"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-vrif-model-identity-routed-20261208",
+      "target_id": "morphbench-vrif-authoring-source-correspondence-gap"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-vrif-rigid-attachment-frame-gap-20261208",
+      "target_id": "morphbench-vrif-authoring-source-correspondence-gap"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-vrif-wearable-mesh-identity-source-20261208",
+      "target_id": "morphbench-vrif-wearable-mesh-identity-gap"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "morphbench-fsmp-xml-edit-v090-d9c951b",
+      "target_id": "morphbench-fsmp-xml-edit-v089"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "morphbench-fsmp-xml-edit-v090-d9c951b",
+      "target_id": "morphbench-fsmp-xml-edit-v090-2da25f2"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "morphbench-offline-morph-cli-v090-d9c951b",
+      "target_id": "morphbench-offline-morph-cli-v090-2da25f2"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "morphbench-offline-morph-cli-v090-d9c951b",
+      "target_id": "morphbench-offline-morph-cli-v090-d4d8191"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "morphbench-scoped-preview-addon-v090-d9c951b",
+      "target_id": "morphbench-scoped-preview-addon-v089"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-reported-checkpoint-20261214",
+      "target_id": "morphbench-fsmp-source-workspace"
     }
   ],
   "nodes": [
+    {
+      "id": "chat-result-c4cb4ac0634a06843d70841f19731861ae9060aa2fe91fc8b17267d9682f13c5",
+      "kind": "observation",
+      "payload": {
+        "artifact": "c4cb4ac0634a06843d70841f19731861ae9060aa2fe91fc8b17267d9682f13c5",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "chat-graph-result/1/chat-result-c4cb4ac0634a06843d70841f19731861ae9060aa2fe91fc8b17267d9682f13c5",
+        "title": "Verified GitHub develop at the exact 0.9.1-rc.1 source. Recorded seven feature scopes, source and test anchors, installed Launcher v3 update and VRIF ZIP evidence, retained consumer pins, and open game-correlation work."
+      }
+    },
+    {
+      "id": "morphbench-090-claw-0125-breast-preview-frame-withheld",
+      "kind": "issue",
+      "payload": {
+        "state": "resolved",
+        "title": "Morphbench 0.9.0 withholds two CLAW 0.12.5 female breast joint world frames"
+      }
+    },
+    {
+      "id": "morphbench-090-claw-0125-fsmp-source-readback-20261206",
+      "kind": "observation",
+      "payload": {
+        "artifact": "23cbe0609180f84fc0f4262a372ff0bd0fff0df0448027745015cb6fe3cee940",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "Worktrees/skyrim-product-graph-20261203/morphbench-claw-release/RESULT.json",
+        "title": "CLAW 0.12.5 RC1 XML readback on the exact public Morphbench archive"
+      }
+    },
+    {
+      "id": "morphbench-090-d4d8191-cli-overflow-20261130",
+      "kind": "observation",
+      "payload": {
+        "artifact": "e4abe775eaac6503a8350ad4247c3dba4aaad9e37b33c7a31ea6ec6446f72649",
+        "commit": "d4d819116009e0c307031cf4e29e094065c30952",
+        "locator": "Builds/morphbench-090-audit-fixes-20261130/autotest-recheck-morph/run-62bbea36/RESULT.json",
+        "title": "Independent isolated 0.9.0 CLI and facade overflow regression"
+      }
+    },
+    {
+      "id": "morphbench-090-installed-regression-20261202",
+      "kind": "observation",
+      "payload": {
+        "artifact": "8602709e7fca6c13af4e0f4de6168462ae347bf112c6c558e33e29f15a5272ce",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "Builds/morphbench-090-release-handoff-20261202/RELEASE-REGRESSION-REPLAY.json",
+        "title": "Exact Application 0.9.0 replay passed two regressions"
+      }
+    },
+    {
+      "id": "morphbench-090-lp-scoped-sdk-readback-20261206",
+      "kind": "observation",
+      "payload": {
+        "artifact": "9174e383a596940838df1d3b7acd88e31f989214bb53b6fc12e946e316e19ddb",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "Builds/living-physique-rc-20261206/final-v090/host-receipt.json",
+        "title": "Living Physique ordered interactions through the public Morphbench 0.9.0 SDK"
+      }
+    },
+    {
+      "id": "morphbench-090-two-regressions-resolution-20261206",
+      "kind": "observation",
+      "payload": {
+        "artifact": "8602709e7fca6c13af4e0f4de6168462ae347bf112c6c558e33e29f15a5272ce",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "Builds/morphbench-090-release-handoff-20261202/RELEASE-REGRESSION-REPLAY.json",
+        "title": "Exact release regression evidence closes default BODYTRI and Float32 norm issues"
+      }
+    },
+    {
+      "id": "morphbench-20261206-claw-0125-fsmp-rest-frame-replay",
+      "kind": "observation",
+      "payload": {
+        "artifact": "1166dcdda836711d912a85fcfd00680df190b8a6329c3dcf083931d5949be9f2",
+        "commit": "6fd489268e920011f63baf1ee0f0a5a80b848d25",
+        "locator": "knowledge/product-evidence/morphbench-fsmp-selected-rest-frame-acceptance-20261206.json",
+        "title": "The two CLAW 0.12.5 PreBreast authored rest guides match the baseline origins"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-cbpc",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "CBPC authoring regression checks edit, export, Float32 interpolation, invalid inputs and rest-preview parity"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-distribution",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Installed 0.9.0 to 0.9.1-rc.1 update retained plugin and settings and all 1003 Launcher v3 inventory files"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-evidence",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Offline evidence and game-correlation boundary with exact asset, frame and actor provenance"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-fsmp",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Development includes the corrected selected-body FSMP rest-guide behavior and retains the exact CLAW replay"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-havok",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Nested Havok radius-edit regression preserves hierarchy, order, materials and shared leaves in the tested NIF"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-morphs",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Pinned NIF/TRI morph, catalogue and finite displacement behavior with source and replay routes"
+      }
+    },
+    {
+      "id": "morphbench-20261214-handoff-sdk",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ee4417528abcc5b8c4757cb458a61bdabd116823fa102957a4336c09f10f79ce",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/product-evidence/morphbench-development-handoff-20261214.md",
+        "title": "Exact development pairs scoped ZIP export with trusted browser confirmation and two compiler-matched VRIF members"
+      }
+    },
+    {
+      "id": "morphbench-2da25f2-catalog-bodytri-visibility",
+      "kind": "observation",
+      "payload": {
+        "artifact": "bedb9fc52fb66f679e1f1191751c0df336df920da564804a1bf5c68d57bff96c",
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "local/skyrim-rollout-6746dd3-20261202/chat-reviews/morphbench-release/receipts/REPLAY.json",
+        "title": "Morph-only catalog hides NIFs with valid cross-name BODYTRI"
+      }
+    },
+    {
+      "id": "morphbench-2da25f2-external-trace-correlation",
+      "kind": "observation",
+      "payload": {
+        "artifact": "bedb9fc52fb66f679e1f1191751c0df336df920da564804a1bf5c68d57bff96c",
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "local/skyrim-rollout-6746dd3-20261202/chat-reviews/morphbench-release/receipts/REPLAY.json",
+        "title": "Type and correlate game observation references before assessing correspondence"
+      }
+    },
+    {
+      "id": "morphbench-2da25f2-physics-evidence-float32-norm",
+      "kind": "observation",
+      "payload": {
+        "artifact": "bedb9fc52fb66f679e1f1191751c0df336df920da564804a1bf5c68d57bff96c",
+        "commit": "2da25f2bbb3049757452944b9105570a19cbc559",
+        "locator": "local/skyrim-rollout-6746dd3-20261202/chat-reviews/morphbench-release/receipts/REPLAY.json",
+        "title": "Finite morph values can overflow or underflow physics evidence norms"
+      }
+    },
+    {
+      "id": "morphbench-catalog-bodytri-visibility",
+      "kind": "issue",
+      "payload": {
+        "state": "resolved",
+        "title": "Morph-only catalog hides NIFs with valid cross-name BODYTRI"
+      }
+    },
+    {
+      "id": "morphbench-cbpc-source-authoring",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Edit CBPC source and preview weight-dependent spheres and capsules at rest"
+      }
+    },
+    {
+      "id": "morphbench-chat-work-results",
+      "kind": "feature",
+      "payload": {
+        "state": "declared",
+        "title": "Recorded chat work results"
+      }
+    },
+    {
+      "id": "morphbench-claw-adaptive-contact-preview-request",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Update the pinned CLAW capsule overlay when the morph vector changes"
+      }
+    },
+    {
+      "id": "morphbench-claw-paired-preview-host-request",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Expose an atomic two-preview morph update with one render revision and all-or-none rollback"
+      }
+    },
     {
       "id": "morphbench-default-bodytri-and-norm-090-contract-entrypoint",
       "kind": "interface",
@@ -244,6 +927,22 @@
         "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
         "locator": "src/main/mb.py:cmd_catalog",
         "title": "Default BODYTRI discovery and finite displacement norms"
+      }
+    },
+    {
+      "id": "morphbench-external-trace-correlation",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Type and correlate game observation references before assessing correspondence"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-mesh-authored-driver-frames-request",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Resolve unambiguous mesh-authored FSMP driver frames on CLAW belly joints while retaining rest guide and export scope"
       }
     },
     {
@@ -311,6 +1010,14 @@
       }
     },
     {
+      "id": "morphbench-fsmp-world-gravity-posed-surface-request",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Provide WORLD gravity controls and preview posed skin and fur displacement"
+      }
+    },
+    {
       "id": "morphbench-fsmp-xml-edit-v089",
       "kind": "capability",
       "payload": {
@@ -341,6 +1048,14 @@
         "key": "fsmp-lossless-xml-edit",
         "title": "Lossless bounded FSMP XML editing and export in Application 0.9.0",
         "version": "v0.9.0"
+      }
+    },
+    {
+      "id": "morphbench-havok-collider-authoring",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Fit and edit Havok skeleton capsules and export a separate NIF"
       }
     },
     {
@@ -460,6 +1175,167 @@
       }
     },
     {
+      "id": "morphbench-physics-evidence-float32-norm",
+      "kind": "issue",
+      "payload": {
+        "state": "resolved",
+        "title": "Finite morph values can overflow or underflow physics evidence norms"
+      }
+    },
+    {
+      "id": "morphbench-rc1-cbpc-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/morphbench/physics_workspace.py:_cbpc_component",
+        "title": "_cbpc_component"
+      }
+    },
+    {
+      "id": "morphbench-rc1-cbpc-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "ac3fd5860ff9d074021ddc68244d38a8abc21532392ca7bd0aa9982f45382053",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_physics_cbpc_interpolation.py:test_edited_source_preserves_float32_interpolation_after_reopen",
+        "title": "Source audit at 4bed360. test_edited_source_preserves_float32_interpolation_after_reopen covers src/main/morphbench/physics_workspace.py:_cbpc_component. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-distribution-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/update.py:main",
+        "title": "main"
+      }
+    },
+    {
+      "id": "morphbench-rc1-distribution-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "707c0f41691765ad1da7dfe791f3e885f91e1518ffb142d32a8aecee5bb3653b",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_structured_distribution.py:test_two_updates_preserve_all_native_settings_and_plugin_files",
+        "title": "Source audit at 4bed360. test_two_updates_preserve_all_native_settings_and_plugin_files covers src/main/update.py:main. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-evidence-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/morphbench/physics_evidence.py:report",
+        "title": "report"
+      }
+    },
+    {
+      "id": "morphbench-rc1-evidence-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "773705c650dc46770f6c245035920769d0866a177d2ce8edb8ace63c74705b3e",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_physics_workspace.py:test_records_exact_xml_and_rest_frames_independently_of_a_paused_trace",
+        "title": "Source audit at 4bed360. test_records_exact_xml_and_rest_frames_independently_of_a_paused_trace covers src/main/morphbench/physics_evidence.py:report. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-fsmp-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.envelopes",
+        "title": "PhysicsWorkspace.envelopes"
+      }
+    },
+    {
+      "id": "morphbench-rc1-fsmp-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "773705c650dc46770f6c245035920769d0866a177d2ce8edb8ace63c74705b3e",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_physics_workspace.py:test_only_the_selected_fsmp_body_offset_can_withhold_a_rest_guide",
+        "title": "Source audit at 4bed360. test_only_the_selected_fsmp_body_offset_can_withhold_a_rest_guide covers src/main/morphbench/physics_workspace.py:PhysicsWorkspace.envelopes. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-havok-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/morphbench/colliders.py:ColliderSet.save_as",
+        "title": "ColliderSet.save_as"
+      }
+    },
+    {
+      "id": "morphbench-rc1-havok-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "f0c6e940984c86431fac37aba56aff66fb81684920415567e748595319ee72fe",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_collider_editor.py:test_nested_list_edit_preserves_groups_materials_and_shared_leaves",
+        "title": "Source audit at 4bed360. test_nested_list_edit_preserves_groups_materials_and_shared_leaves covers src/main/morphbench/colliders.py:ColliderSet.save_as. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-installed-browser-20261208",
+      "kind": "observation",
+      "payload": {
+        "artifact": "bd3d1a5bdade5721f68ed6ed24a8b767ce53cfb3d856e164e5ad1e68cefb4611",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "ai-project-meta@26122889d89131c0c8c548fa679e92a73be21632:projects/skyrim-modding/knowledge/product-evidence/morphbench-vrif-zip-rc1-acceptance-20261208.json",
+        "title": "Installed 0.9.1-rc.1 preserved Launcher v3 and the plugin. The browser downloaded a verified 989-byte ZIP with BodyPouches.esp and SKSE/Plugins/bodypouches/bodypouches2.json. In-game behavior remains open."
+      }
+    },
+    {
+      "id": "morphbench-rc1-morphs-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/morphbench/catalog.py:Catalog.rescan",
+        "title": "Catalog.rescan"
+      }
+    },
+    {
+      "id": "morphbench-rc1-morphs-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "090cda76d9d95ba35679953a1358b3687570ab752556ea29db5763c727125238",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_catalog.py:test_with_morphs",
+        "title": "Source audit at 4bed360. test_with_morphs covers src/main/morphbench/catalog.py:Catalog.rescan. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-sdk-implementation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/main/web/js/addon_exports.js:AddonExportHost.request",
+        "title": "AddonExportHost.request"
+      }
+    },
+    {
+      "id": "morphbench-rc1-sdk-test-source",
+      "kind": "observation",
+      "payload": {
+        "artifact": "74c1f0357902ec4fad719410a7e23802999c28ddff04d7c72a2af1caf8f03aa7",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "src/test/test_addon_exports.py:test_zip_download_contains_the_exact_validated_member_snapshots",
+        "title": "Source audit at 4bed360. test_zip_download_contains_the_exact_validated_member_snapshots covers src/main/web/js/addon_exports.js:AddonExportHost.request. Execution scope is recorded separately."
+      }
+    },
+    {
+      "id": "morphbench-rc1-source-suite-20261208",
+      "kind": "observation",
+      "payload": {
+        "artifact": "79210eeffa796c2bb427c36b194a7d6f20246f74c863f88086a2ec3a3e61ce87",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "ai-project-meta@26122889d89131c0c8c548fa679e92a73be21632:projects/skyrim-modding/knowledge/product-evidence/morphbench-vrif-zip-rc1-source-test-20261208.json",
+        "title": "python src/test/run.py exited successfully at 4bed360. The handoff records 1,024 passed checks and one Windows symbolic link privilege skip. Gameplay remains open."
+      }
+    },
+    {
       "id": "morphbench-scoped-addon-preview",
       "kind": "feature",
       "payload": {
@@ -498,6 +1374,88 @@
         "key": "scoped-addon-zip-export",
         "title": "Prepared ZIP download through the trusted Morphbench add-on host",
         "version": "v0.9.1-rc.1-api1"
+      }
+    },
+    {
+      "id": "morphbench-split-application-distribution",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Install or update Application independently of the pinned Launcher"
+      }
+    },
+    {
+      "id": "morphbench-v090-pouch-zip-transport-gap-20261206",
+      "kind": "observation",
+      "payload": {
+        "artifact": "8b0070a125b29d84736e7fa8d11ad79df464488c8e815df498f68bcd16054d16",
+        "commit": "d9c951bc3343cefb2cf5a110421d50b13350c3c8",
+        "locator": "src/main/web/js/addon_exports.js",
+        "title": "Morphbench 0.9.0 export host accepts JSON/XML only; the pouch needs an explicit ZIP capability"
+      }
+    },
+    {
+      "id": "morphbench-vrif-authoring-source-correspondence-gap",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Expose selected NIF identity and model-root frame to wearable zone authoring"
+      }
+    },
+    {
+      "id": "morphbench-vrif-model-identity-routed-20261208",
+      "kind": "observation",
+      "payload": {
+        "artifact": "59a1fd9c0fd9e1cb5ec8fa1f5f1ad97334e4c50b19043e0c1567bda288352f3c",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/functional/trinity-synergy-audit/morphbench-wearable-model-identity.md",
+        "title": "Installed host asset-mapping evidence for the existing authoring-source correspondence issue"
+      }
+    },
+    {
+      "id": "morphbench-vrif-rigid-attachment-frame-gap-20261208",
+      "kind": "observation",
+      "payload": {
+        "artifact": "22d5ab32e8f21a1cc2de089129608ff300a8958eba6b93326bab08e0d55673d5",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/functional/trinity-synergy-audit/morphbench-wearable-attachment-frame-20261208.md",
+        "title": "Pinned Morphbench shape-space vertices omit rigid child transforms required by Framework wearable placement"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-bundle-download-gap",
+      "kind": "issue",
+      "payload": {
+        "state": "resolved",
+        "title": "Add opt-in exports.prepareZip to the scoped Morphbench download flow for wearable pouches"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-mesh-identity-gap",
+      "kind": "issue",
+      "payload": {
+        "state": "resolved",
+        "title": "Consolidated into morphbench-vrif-authoring-source-correspondence-gap; see that open issue"
+      }
+    },
+    {
+      "id": "morphbench-vrif-wearable-mesh-identity-source-20261208",
+      "kind": "observation",
+      "payload": {
+        "artifact": "59a1fd9c0fd9e1cb5ec8fa1f5f1ad97334e4c50b19043e0c1567bda288352f3c",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
+        "locator": "knowledge/functional/trinity-synergy-audit/morphbench-wearable-model-identity.md",
+        "title": "Installed Morphbench scene output has paths but no attestation of the resolved wearable NIF"
+      }
+    },
+    {
+      "id": "morphbench-reported-checkpoint-20261214",
+      "kind": "observation",
+      "payload": {
+        "title": "Chat reports 1024 passing checks and one Windows symlink skip. Browser ZIP contained two expected files. Game acceptance remains open.",
+        "artifact": "e851fdc5228a75f76ee8382a7eb8498eb90af806dd5bc44c587599342f552e56",
+        "locator": "owner-relayed-chat-summary/2026-12-14/sha256-of-summary",
+        "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc"
       }
     }
   ],

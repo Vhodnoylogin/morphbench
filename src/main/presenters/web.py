@@ -324,7 +324,7 @@ class WebPage:
             "workspaceModes": bench.workspace_modes(),
             "colliderEditor": bench.collider_editor_payload(),
             "physics": bench.physics_state(),
-            "fsmpDriverFrames": bench.fsmp_driver_frames(),
+            "fsmpMeshSource": bench.fsmp_mesh_source(),
             "ppb": bench.ppb_state(),
             "fileVisibility": bench.file_visibility(),
             "physicsTexts": {"physicsw." + key: value for key, value in section("physicsw.").items()},

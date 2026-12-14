@@ -205,6 +205,8 @@ class WorkspaceMixin:
             raise ValueError(t("physicsw.document"))
         if document["kind"] == "fsmp" and "sourceMesh" not in document and self.model is not None:
             document = dict(document, sourceMesh=self._physics_nif_identity())
+            if self.model.source_sha256:
+                document["sourceMeshSha256"] = self.model.source_sha256
         return self._physics_owner().replace(document)
 
     @workspace_edit
@@ -256,14 +258,21 @@ class WorkspaceMixin:
     def physics_export(self):
         return self._physics_owner().export_text()
 
-    def fsmp_driver_frames(self):
+    def fsmp_mesh_source(self):
         """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
         from collections import Counter
         from .physics_workspace import node_matrix
 
         model = self.model
-        if model is None or model.scene_graph_issues:
-            return {}
+        if model is None or not model.source_sha256 or not model.fsmp_bindings or model.scene_graph_issues:
+            return None
+        declarations = {}
+        for path in model.fsmp_bindings:
+            normalized = path.replace("\\", "/").lower()
+            name = normalized.rsplit("/", 1)[-1]
+            declarations.setdefault(name, {})[normalized] = path
+        bindings = {name: next(iter(paths.values())) for name, paths in declarations.items()
+                    if name and len(paths) == 1}
         names = Counter(node.name.casefold() for node in model.rest_nodes.values())
         reserved = {name.casefold() for name in model.shapes}
         if self.rig is not None:
@@ -277,11 +286,11 @@ class WorkspaceMixin:
             matrix = node_matrix(node.world.tolist())
             if matrix is not None:
                 result[node.name] = {"source": "mesh", "block": block, "matrix": matrix}
-        return result
+        return {"frames": result, "bindings": bindings, "sha256": model.source_sha256,
+                "identity": self._physics_nif_identity()}
 
     def physics_envelopes(self):
-        return self._physics_owner().envelopes(self.slots_anchors(), mesh_frames=self.fsmp_driver_frames(),
-                                               mesh_identity=self._physics_nif_identity(),
+        return self._physics_owner().envelopes(self.slots_anchors(), mesh_source=self.fsmp_mesh_source(),
                                                weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):

@@ -42,6 +42,8 @@ class PhysicsWorkspaceMirror {
     const candidate=this._clone(document),source=Array.from(candidate.text),ids=new Set(),spans=[];
     if(source.length>this._maxChars||candidate.fields.length>this._maxFields)this._fail("physicsw.size");
     if ("sourceName" in candidate && !validPhysicsSourceName(candidate.sourceName)) this._fail("physicsw.document");
+    if ("sourceMeshSha256" in candidate && (typeof candidate.sourceMeshSha256!=="string" ||
+        !/^[a-f0-9]{64}$/.test(candidate.sourceMeshSha256)))this._fail("physicsw.document");
     if ("sourceMesh" in candidate && candidate.sourceMesh !== null) {
       const mesh = candidate.sourceMesh;
       if (!mesh || typeof mesh !== "object" || Array.isArray(mesh) || Object.keys(mesh).length !== 2 ||
@@ -192,16 +194,16 @@ class PhysicsWorkspaceMirror {
     return lines;
   }
   envelopes(frames={},options={}) {
+    frames=frames||{};
     const radius=this._finite(options.angular_radius===undefined?1:options.angular_radius),segments=options.angular_segments===undefined?24:options.angular_segments;
     const weight=this._finite(options.weight===undefined?0:options.weight),contactSegments=options.contact_segments===undefined?24:options.contact_segments;
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
     if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
     const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
-    const source=state.document?.sourceMesh;
-    if(options.meshFrames && state.kind==="fsmp" && (!source ||
-       (source.id===options.meshIdentity?.id && source.name===options.meshIdentity?.name))) {
-      frames={...options.meshFrames,...frames};
-    }
+    const source=state.document?.sourceMesh,mesh=options.meshSource;
+    let meshBinding;
+    if(mesh && state.kind==="fsmp" && source?.id===mesh.identity.id && source.name===mesh.identity.name &&
+       state.sourceMeshSha256===mesh.sha256 && state.sourceName)meshBinding=mesh.bindings[state.sourceName.toLowerCase()];
     const contactWeight = Math.fround(weight), contactMix = Math.fround(contactWeight * Math.fround(0.01));
     const contactContexts=new Map(state.records.filter((row)=>row.type==="contact").map((row)=>[row.node,row.contact_context]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
@@ -253,15 +255,16 @@ class PhysicsWorkspaceMirror {
         if(!lower||!upper){warning("missing_limits","physicsw.missingLimits",record,{kind});continue;}
         row[kind]=["x","y","z"].map((axis,index)=>({axis,lower:lower[index],upper:upper[index],status:lower[index]>upper[index]?"unconstrained":lower[index]===upper[index]?"locked":"limited"}));
       }
-      const frame=record.frame||{},node=this._matrix(frames&&frames[frame.body]),origin=vector(frame.origin,3)?.map(Math.fround),basis=vector(frame.basis,4)?.map(Math.fround),rotation=basis?this._rotate(basis):null;
+      const frame=record.frame||{};
+      const driver=typeof meshBinding==="string" && !Object.hasOwn(frames,frame.body) && Object.hasOwn(mesh.frames,frame.body)
+        ? mesh.frames[frame.body] : null;
+      const node=this._matrix(driver||frames[frame.body]),origin=vector(frame.origin,3)?.map(Math.fround),basis=vector(frame.basis,4)?.map(Math.fround),rotation=basis?this._rotate(basis):null;
       if(!record.frame_supported||!node||!origin||!rotation){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const axes=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((total,k)=>total+node[rowno][k]*rotation[k][col],0)));
       const centre=[0,1,2].map((rowno)=>node[rowno][3]+[0,1,2].reduce((total,k)=>total+node[rowno][k]*origin[k],0));
       if(axes.flat().concat(centre).some((value)=>!Number.isFinite(value))){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const world=(point)=>[0,1,2].map((rowno)=>centre[rowno]+[0,1,2].reduce((total,k)=>total+axes[rowno][k]*point[k],0));
-      row.world_origin=centre;row.world_axes=[0,1,2].map((col)=>[0,1,2].map((rowno)=>axes[rowno][col]));
-      const driver=frames[frame.body];
-      if(driver.source==="mesh" && Object.hasOwn(driver,"block"))row.mesh_driver_block=driver.block;
+      const axisVectors=[0,1,2].map((col)=>[0,1,2].map((rowno)=>axes[rowno][col]));
       const localJoint=(frame)=>{
         const node=this._matrix(frame);if(!node)return null;
         const columns=[0,1,2].map((col)=>[0,1,2].map((rowno)=>node[rowno][col]));
@@ -274,8 +277,18 @@ class PhysicsWorkspaceMirror {
           .concat([0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*(centre[k]-node[k][3]),0)));
         matrix.push([0,0,0,1]);return matrix.flat().every(Number.isFinite)?matrix:null;
       };
-      row.rest_node_joint_frames=Object.fromEntries(["a","b"].map((side)=>[side,{body:record["body_"+side]||"",matrix:localJoint(frames&&frames[record["body_"+side]])}]));
-      const line=(kind,axis,a,b)=>{const points=[world(a),world(b)];if(points.flat().every(Number.isFinite))result.lines.push({kind,record:record.id,axis,a:points[0],b:points[1]});};
+      let lines=result.lines;
+      if(driver) {
+        row.mesh_guide={block:driver.block,nifSha256:mesh.sha256,binding:meshBinding,origin:centre,axes:axisVectors};
+        warning("missing_frame","physicsw.meshGuide",record,{name:frame.body});
+        result.mesh_lines??=[];
+        lines=result.mesh_lines;
+      } else {
+        row.world_origin=centre;
+        row.world_axes=axisVectors;
+        row.rest_node_joint_frames=Object.fromEntries(["a","b"].map((side)=>[side,{body:record["body_"+side]||"",matrix:localJoint(frames[record["body_"+side]])}]));
+      }
+      const line=(kind,axis,a,b)=>{const points=[world(a),world(b)];if(points.flat().every(Number.isFinite))lines.push({kind,record:record.id,axis,a:points[0],b:points[1]});};
       if(row.linear) {
         row.linear.forEach((limit,index)=>{if(limit.status==="unconstrained")return;const a=[0,0,0],b=[0,0,0];a[index]=limit.lower;b[index]=limit.upper;line("linear_axis",["x","y","z"][index],a,b);});
         if(row.linear.every((limit)=>limit.status!=="unconstrained")) {

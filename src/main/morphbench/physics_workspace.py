@@ -260,6 +260,10 @@ class PhysicsWorkspace:
         if "sourceName" in candidate:
             validate_source_name(candidate["sourceName"])
         source_mesh = candidate.get("sourceMesh")
+        if "sourceMeshSha256" in candidate and (
+                not isinstance(candidate["sourceMeshSha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", candidate["sourceMeshSha256"])):
+            raise ValueError(t("physicsw.document"))
         if source_mesh is not None:
             if (not isinstance(source_mesh, dict) or set(source_mesh) != {"id", "name"}
                     or type(source_mesh["id"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", source_mesh["id"])):
@@ -443,7 +447,7 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, mesh_frames=None, mesh_identity=None, angular_radius=1.0, angular_segments=24,
+    def envelopes(self, frames=None, *, mesh_source=None, angular_radius=1.0, angular_segments=24,
                   weight=0.0, contact_segments=24):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
@@ -467,9 +471,10 @@ class PhysicsWorkspace:
         result = {"mode": "configured_limits", "weight": weight, "records": [], "lines": [],
                   "warnings": copy.deepcopy(state["warnings"])}
         frames = frames or {}
-        if (mesh_frames and state["kind"] == "fsmp"
-                and state["document"].get("sourceMesh") in (None, mesh_identity)):
-            frames = {**mesh_frames, **frames}
+        mesh_binding = None
+        if (mesh_source and state["kind"] == "fsmp" and state.get("sourceMesh") == mesh_source["identity"]
+                and state.get("sourceMeshSha256") == mesh_source["sha256"]):
+            mesh_binding = mesh_source["bindings"].get(state.get("sourceName", "").lower())
 
         def vector(items, size):
             if not isinstance(items, list) or len(items) != size:
@@ -554,8 +559,9 @@ class PhysicsWorkspace:
                               "status": "unconstrained" if lo > hi else "locked" if lo == hi else "limited"}
                              for axis, lo, hi in zip(_AXES, lower, upper)]
             frame = record.get("frame") or {}
-            driver = frames.get(frame.get("body"))
-            node = node_matrix(driver)
+            name = frame.get("body")
+            driver = mesh_source["frames"].get(name) if mesh_binding and name not in frames else None
+            node = node_matrix(driver or frames.get(name))
             origin, basis = vector(frame.get("origin"), 3), vector(frame.get("basis"), 4)
             origin = list(map(_float32, origin)) if origin is not None else None
             rotation = _rotate(list(map(_float32, basis))) if basis is not None else None
@@ -574,20 +580,28 @@ class PhysicsWorkspace:
                 return [centre[rowno] + sum(axes[rowno][k] * point[k] for k in range(3))
                         for rowno in range(3)]
 
-            row["world_origin"] = centre
-            if isinstance(driver, dict) and driver.get("source") == "mesh" and "block" in driver:
-                row["mesh_driver_block"] = driver["block"]
-            row["world_axes"] = [[axes[rowno][col] for rowno in range(3)] for col in range(3)]
-            row["rest_node_joint_frames"] = {
-                side: {"body": record.get("body_" + side, ""),
-                       "matrix": _rest_node_joint_frame(frames.get(record.get("body_" + side)), axes, centre)}
-                for side in ("a", "b")}
+            axis_vectors = [[axes[rowno][col] for rowno in range(3)] for col in range(3)]
+            if driver:
+                # A mesh node can have a different bind pose from the skeleton.
+                # Keep its guide out of the skeleton WORLD and joint-frame arrays.
+                row["mesh_guide"] = {"block": driver["block"], "nifSha256": mesh_source["sha256"],
+                                     "binding": mesh_binding, "origin": centre, "axes": axis_vectors}
+                warning("missing_frame", t("physicsw.meshGuide", name=name), record["id"])
+                lines = result.setdefault("mesh_lines", [])
+            else:
+                row["world_origin"] = centre
+                row["world_axes"] = axis_vectors
+                row["rest_node_joint_frames"] = {
+                    side: {"body": record.get("body_" + side, ""),
+                           "matrix": _rest_node_joint_frame(frames.get(record.get("body_" + side)), axes, centre)}
+                    for side in ("a", "b")}
+                lines = result["lines"]
 
             def line(kind, axis, a, b):
                 points = world(a), world(b)
                 if all(math.isfinite(value) for point in points for value in point):
-                    result["lines"].append({"kind": kind, "record": record.get("id"), "axis": axis,
-                                            "a": points[0], "b": points[1]})
+                    lines.append({"kind": kind, "record": record.get("id"), "axis": axis,
+                                  "a": points[0], "b": points[1]})
 
             if row["linear"] is not None:
                 for index, limit in enumerate(row["linear"]):

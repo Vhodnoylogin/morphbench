@@ -21,6 +21,7 @@ class AuthoredFrameTests(unittest.TestCase):
         self.bench = common.bench(self.folder, common.model(common.grid("body", 2, 2)))
         model = self.bench.model
         model.source_sha256 = "e" * 64
+        model.fsmp_bindings = ("SKSE/Plugins/Physics.xml",)
         model.scene_root = 0
         model.shape("body").block = 3
         self.root = shift(dx=40)
@@ -41,46 +42,69 @@ class AuthoredFrameTests(unittest.TestCase):
                            "\nconst bench=new BenchMirror(DATA);\n" + code)
 
     def test_mesh_only_driver_is_static_and_does_not_become_a_cbpc_node(self):
-        self.bench.physics_replace(parse_document("fsmp", XML))
-        row = self.bench.physics_envelopes()["records"][0]
-        self.assertEqual(row["world_origin"], [42, 22, 36])
-        self.assertEqual(row["mesh_driver_block"], 2)
+        self.bench.physics_replace(parse_document("fsmp", XML, source_name="Physics.xml"))
+        envelopes = self.bench.physics_envelopes()
+        row = envelopes["records"][0]
+        self.assertNotIn("world_origin", row)
+        self.assertNotIn("rest_node_joint_frames", row)
+        self.assertEqual(envelopes["lines"], [])
+        self.assertTrue(envelopes["mesh_lines"])
+        self.assertEqual(row["mesh_guide"]["origin"], [42, 22, 36])
+        self.assertEqual(row["mesh_guide"]["block"], 2)
+        self.assertEqual(row["mesh_guide"]["binding"], "SKSE/Plugins/Physics.xml")
+        self.assertEqual(row["mesh_guide"]["nifSha256"], "e" * 64)
         self.assertNotIn("Anchor", self.bench.slots_anchors())
         self.assertEqual(self.bench.physics_export(), XML)
-        mirror = self.browser("console.log(JSON.stringify(bench.physics_envelopes().records[0]));")
-        self.assertEqual(mirror["world_origin"], row["world_origin"])
-        self.assertEqual(mirror["mesh_driver_block"], 2)
+        mirror = self.browser("console.log(JSON.stringify(bench.physics_envelopes()));")
+        self.assertEqual(mirror["records"][0]["mesh_guide"], row["mesh_guide"])
+        self.assertNotIn("world_origin", mirror["records"][0])
+        self.assertEqual(mirror["lines"], [])
+        self.assertEqual(len(mirror["mesh_lines"]), len(envelopes["mesh_lines"]))
         self.bench.physics_replace(parse_document("cbpc", "[Anchor]\n0,0,0,1\n"))
         self.assertEqual(self.bench.physics_envelopes()["records"][0]["status"], "unresolved_node")
         self.assertEqual(self.browser("console.log(JSON.stringify(bench.physics_envelopes().records[0].status));"),
                          "unresolved_node")
 
     def test_skeleton_precedence_duplicate_name_and_bad_frame(self):
-        self.bench.physics_replace(parse_document("fsmp", XML))
+        self.bench.physics_replace(parse_document("fsmp", XML, source_name="Physics.xml"))
         nodes = self.bench.model.rest_nodes
         nodes[99] = nodes[2]._replace(name="anchor")
-        self.assertNotIn("world_origin", self.bench.physics_envelopes()["records"][0])
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
         del nodes[99]
         for bad in (None, shift(scale=0), np.full((4, 4), np.nan)):
             nodes[2] = nodes[2]._replace(world=bad)
-            self.assertNotIn("world_origin", self.bench.physics_envelopes()["records"][0])
+            self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
         nodes[2] = nodes[2]._replace(world=self.frame)
         self.bench.rig.matrices["Anchor"] = shift(dx=100)
         row = self.bench.physics_envelopes()["records"][0]
         self.assertEqual(row["world_origin"], [101, 2, 3])
-        self.assertNotIn("mesh_driver_block", row)
+        self.assertNotIn("mesh_guide", row)
 
     def test_wrong_mesh_and_shape_named_like_driver_cannot_supply_a_frame(self):
         other = {"id": "a" * 64, "name": "other.nif"}
-        document = parse_document("fsmp", XML)
-        self.bench.physics_replace(dict(document, sourceMesh=other))
-        self.assertNotIn("world_origin", self.bench.physics_envelopes()["records"][0])
-        self.assertNotIn("world_origin", self.browser("console.log(JSON.stringify(bench.physics_envelopes().records[0]));"))
-        self.bench.physics_replace(parse_document("fsmp", XML.replace("Anchor", "body")))
-        self.assertNotIn("world_origin", self.bench.physics_envelopes()["records"][0])
+        document = parse_document("fsmp", XML, source_name="Physics.xml")
+        self.bench.physics_replace(dict(document, sourceMesh=other, sourceMeshSha256="e"*64))
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
+        self.assertNotIn("mesh_guide", self.browser("console.log(JSON.stringify(bench.physics_envelopes().records[0]));"))
+        self.bench.physics_replace(parse_document("fsmp", XML.replace("Anchor", "body"), source_name="Physics.xml"))
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
         self.bench.physics_replace(document)
         self.bench.model.scene_graph_issues = ("ambiguous-parent",)
-        self.assertNotIn("world_origin", self.bench.physics_envelopes()["records"][0])
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
+
+    def test_mesh_only_requires_one_matching_declaration_and_unchanged_bytes(self):
+        model = self.bench.model
+        self.bench.physics_replace(parse_document("fsmp", XML, source_name="Physics.xml"))
+        for links in ((), ("other.xml",), ("a/physics.xml", "b/Physics.xml")):
+            model.fsmp_bindings = links
+            self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
+        model.fsmp_bindings = ("other.xml", r"folder\physics.xml")
+        self.assertEqual(self.bench.physics_envelopes()["records"][0]["mesh_guide"]["block"], 2)
+        model.source_sha256 = "f" * 64
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
+        self.assertNotIn("mesh_guide", self.browser("console.log(JSON.stringify(bench.physics_envelopes().records[0]));"))
+        self.bench.physics_replace(parse_document("fsmp", XML))
+        self.assertNotIn("mesh_guide", self.bench.physics_envelopes()["records"][0])
 
     def test_rigid_child_including_root_is_applied_to_both_arrays_once(self):
         self.bench.model.shape("body").verts[0] = [1, 2, 3]

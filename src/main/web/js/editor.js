@@ -183,7 +183,11 @@ Object.assign(BenchMirror.prototype,{
     if(!document||!["fsmp","cbpc"].includes(document.kind))editorError("document");
     const owner=editorOwner(this),candidate=new PhysicsWorkspaceMirror(null,this._payload.physicsTexts||{},{max_chars:this.settings.physicsMaxChars,max_fields:this.settings.physicsMaxFields});
     const identity=this._payload.physics?.nifIdentity;
-    if(document.kind==="fsmp"&&identity&&!Object.hasOwn(document,"sourceMesh"))document={...document,sourceMesh:identity};
+    if(document.kind==="fsmp"&&identity&&!Object.hasOwn(document,"sourceMesh")) {
+      document={...document,sourceMesh:identity};
+      const digest=this._payload.morphBinding?.nifSha256;
+      if(digest)document.sourceMeshSha256=digest;
+    }
     const state=candidate.replace(document);owner.checkRecipeSize({physics:state});owner.physics=candidate;return state;
   },
   physics_set(id,value) {
@@ -206,7 +210,7 @@ Object.assign(BenchMirror.prototype,{
   physics_envelopes() {
     const owner=editorOwner(this);
     return owner.physics.envelopes(this.slots_anchors(),{
-      weight:owner.physicsWeight,meshFrames:this._payload.fsmpDriverFrames,meshIdentity:this._payload.physics?.nifIdentity
+      weight:owner.physicsWeight,meshSource:this._payload.fsmpMeshSource
     });
   },
   ppb_replace(document) {

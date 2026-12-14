@@ -151,8 +151,11 @@ center-of-mass transform on the body selected by the authored frame keeps its ra
 table and withholds the spatial guide. A transform on the partner body leaves the
 nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
 only in the selected mesh, its unique rest transform including the authored file root can
-supply the guide. `mesh_driver_block` identifies that source. A conflicting source mesh,
-ambiguous node or invalid transform withholds the guide. CBPC continues to use skeleton nodes.
+supply a blue guide. `mesh_guide` gives the source block, NIF digest, XML declaration,
+origin and axes. Its `mesh_lines` overlay is separate from skeleton `world_origin` and
+`lines`. This requires the original mesh path and bytes, one matching XML declaration
+by filename, and a unique valid driver. Reimport old XML documents to bind the digest.
+CBPC continues to use skeleton nodes.
 
 `declared_linear_stiffness`, `declared_linear_damping` and `declared_linear_equilibrium`
 show the authored XYZ vectors. The matching `declared_angular_*` fields show the angular

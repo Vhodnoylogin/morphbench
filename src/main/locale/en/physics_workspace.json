@@ -10,6 +10,7 @@
   "physicsw.geometry": "Invalid angular glyph settings.",
   "physicsw.missingLimits": "The %(kind)s limits are incomplete; no range was inferred.",
   "physicsw.missingFrame": "A supported node frame is unavailable for %(name)s; world geometry is withheld.",
+  "physicsw.meshGuide": "No skeleton frame for %(name)s. The blue guide uses the mesh rest pose.",
   "physicsw.angularRevolution": "An angular range exceeds one revolution; its arc is withheld.",
   "physicsw.kind": "Choose FSMP XML or CBPC TXT.",
   "physicsw.size": "The physics document exceeds the configured input or numeric-field limit.",

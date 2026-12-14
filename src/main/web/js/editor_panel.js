@@ -277,7 +277,10 @@ class EditorPanel {
       const text=this.rawDirty?this.source.value:this.bench.physics_export();
       const prior=this.bench.physics_state().document,kind=this.kind.value;
       const document=await this._importDocument(kind,text,prior?.kind===kind?prior.sourceName:undefined);
-      if(kind==="fsmp"&&prior?.kind===kind)document.sourceMesh=prior.sourceMesh??null;
+      if(kind==="fsmp"&&prior?.kind===kind) {
+        document.sourceMesh=prior.sourceMesh??null;
+        if(prior.sourceMeshSha256)document.sourceMeshSha256=prior.sourceMeshSha256;
+      }
       this.rawDirty=false;this.app.invoke("physics_replace",document);
     }catch(error){this.fail(error);}
   }
@@ -406,9 +409,10 @@ class EditorPanel {
         const group=this.bench.workspace_state().tab==="configuration"?this.groups.value:"";
         const wanted=new Set((result.records||[]).filter((record)=>!group||record.group===group).map((record)=>record.id));
         const paths=new Map();
-        for(const line of result.lines||[]) {
+        for(const [lines,meshOnly] of [[result.lines,false],[result.mesh_lines,true]])for(const line of lines||[]) {
           if(!wanted.has(line.record))continue;
-          const a=project(line.a),b=project(line.b),colour=line.kind==="angular_glyph"?"#d6b47b":line.kind.startsWith("contact_")?"#ef93db":"#5ce1ce";
+          const a=project(line.a),b=project(line.b);
+          const colour=meshOnly?"#83aaff":line.kind==="angular_glyph"?"#d6b47b":line.kind.startsWith("contact_")?"#ef93db":"#5ce1ce";
           if(!paths.has(colour))paths.set(colour,[]);
           paths.get(colour).push(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`);
         }

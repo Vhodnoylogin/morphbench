@@ -838,13 +838,13 @@ process.stdout.write(JSON.stringify({rejected}));
         for ident, value in edits:
             owner.set(ident, value)
         payload = json.dumps({"document": document, "edits": edits, "frames": {"Anchor": FRAME}, "texts": texts})
-        code = script + "\nconst data=JSON.parse(process.argv[1]);const owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
+        code = script + "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));const owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
                "for(const [id,value] of data.edits)owner.set(id,value);" \
                "const before=JSON.stringify(owner.state());let rejected=0;" \
                "for(const value of [NaN,Infinity,'2',true,null]){try{owner.set('f0',value);}catch(error){rejected++;}}" \
                "if(rejected!==5||JSON.stringify(owner.state())!==before)throw new Error('atomicity');" \
                "process.stdout.write(JSON.stringify({state:owner.state(),text:owner.export_text(),envelopes:owner.envelopes(data.frames,{angular_segments:4})}));"
-        completed = subprocess.run([node, "-e", code, payload], text=True, encoding="utf-8", capture_output=True)
+        completed = subprocess.run([node, "-e", code], input=payload, text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         result = json.loads(completed.stdout)
         self.assertEqual(result["state"], owner.state())

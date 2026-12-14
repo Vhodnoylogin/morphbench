@@ -1,6 +1,201 @@
 {
   "edges": [
     {
+      "relation": "belongs-to",
+      "source_id": "morphbench-paired-preview-batch-6427655",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-paired-preview-batch-6427655"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-rigid-addon-frame-6427655",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-scoped-addon-preview",
+      "target_id": "morphbench-rigid-addon-frame-6427655"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-havok-placement-6427655",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-havok-collider-authoring",
+      "target_id": "morphbench-havok-placement-6427655"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-fsmp-mesh-drivers-23cc6cf",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-fsmp-source-workspace",
+      "target_id": "morphbench-fsmp-mesh-drivers-23cc6cf"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "morphbench-application-091rc3-23cc6cf",
+      "target_id": "morphbench"
+    },
+    {
+      "relation": "provides",
+      "source_id": "morphbench-split-application-distribution",
+      "target_id": "morphbench-application-091rc3-23cc6cf"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-6427655-claw-pair-20261215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-6427655-claw-pair-20261215",
+      "target_id": "morphbench-paired-preview-batch-6427655"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-6427655-claw-pair-20261215",
+      "target_id": "morphbench-claw-paired-preview-host-request"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-havok-collider-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-rigid-addon-frame-6427655"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-havok-placement-6427655"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-fsmp-mesh-drivers-23cc6cf"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-fsmp-mesh-authored-driver-frames-request"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-23cc6cf-authored-frames-20261215",
+      "target_id": "morphbench-vrif-authoring-source-correspondence-gap"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-claw0125-rest-20261215",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-claw0125-rest-20261215",
+      "target_id": "morphbench-fsmp-mesh-drivers-23cc6cf"
+    },
+    {
+      "relation": "reports",
+      "source_id": "morphbench-23cc6cf-claw0125-rest-20261215",
+      "target_id": "morphbench-fsmp-mesh-authored-driver-frames-request"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-disposable-install-20261215",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-disposable-install-20261215",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-disposable-install-20261215",
+      "target_id": "morphbench-fsmp-mesh-drivers-23cc6cf"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-disposable-install-20261215",
+      "target_id": "morphbench-application-091rc3-23cc6cf"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-app-zip-20261215",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-app-zip-20261215",
+      "target_id": "morphbench-application-091rc3-23cc6cf"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-havok-collider-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-fsmp-source-workspace"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-split-application-distribution"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-paired-preview-batch-6427655"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-rigid-addon-frame-6427655"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-havok-placement-6427655"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-fsmp-mesh-drivers-23cc6cf"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "morphbench-23cc6cf-source-suite-20261215",
+      "target_id": "morphbench-application-091rc3-23cc6cf"
+    },
+    {
       "relation": "affects",
       "source_id": "morphbench-090-claw-0125-breast-preview-frame-withheld",
       "target_id": "morphbench-fsmp-source-workspace"
@@ -897,6 +1092,121 @@
     }
   ],
   "nodes": [
+    {
+      "id": "morphbench-paired-preview-batch-6427655",
+      "kind": "capability",
+      "payload": {
+        "commit": "6427655f01746d909b21bfe7fcb6f6e2da9a1c19",
+        "contract": "08af9eabed35d716dd27072c5d75dca954ca7859dda353a5ba339979d04c3fd5",
+        "key": "paired-preview-batch",
+        "title": "Atomic, opt-in previews.morphs.batch for two distinct models with a monotonic client revision",
+        "version": "0.9.1-rc.2"
+      }
+    },
+    {
+      "id": "morphbench-rigid-addon-frame-6427655",
+      "kind": "capability",
+      "payload": {
+        "commit": "6427655f01746d909b21bfe7fcb6f6e2da9a1c19",
+        "contract": "08af9eabed35d716dd27072c5d75dca954ca7859dda353a5ba339979d04c3fd5",
+        "key": "rigid-addon-frame",
+        "title": "Rigid addon geometry uses the authored rest transform including the model root",
+        "version": "0.9.1-rc.2"
+      }
+    },
+    {
+      "id": "morphbench-havok-placement-6427655",
+      "kind": "capability",
+      "payload": {
+        "commit": "6427655f01746d909b21bfe7fcb6f6e2da9a1c19",
+        "contract": "da16fd6c1b6dd169108b416242701e5f65ef52574f4cb075cdf1a730a4ce7696",
+        "key": "havok-placement",
+        "title": "Withhold projected Havok shapes when a placement transform is absent or degenerate",
+        "version": "0.9.1-rc.2"
+      }
+    },
+    {
+      "id": "morphbench-fsmp-mesh-drivers-23cc6cf",
+      "kind": "capability",
+      "payload": {
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "contract": "cebf2d3be2733906d2c631fa7e6112ec1f7cb6f581c27f77a643d9062995e772",
+        "key": "fsmp-mesh-drivers",
+        "title": "Display declared mesh driver guides separately from skeleton world origins with SHA, XML path and raw block",
+        "version": "0.9.1-rc.3"
+      }
+    },
+    {
+      "id": "morphbench-application-091rc3-23cc6cf",
+      "kind": "capability",
+      "payload": {
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "contract": "1ec0b6962886a4ae8df721b53830d0981418c28bddcf38803501416970ff50c2",
+        "key": "application-091rc3",
+        "title": "Local 0.9.1-rc.3 application package for the existing Launcher v3",
+        "version": "0.9.1-rc.3"
+      }
+    },
+    {
+      "id": "morphbench-6427655-claw-pair-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "df490b1f520f65cd375ae62410a44b9ec7156ed8d47df5010ac09c65d7003457",
+        "commit": "6427655f01746d909b21bfe7fcb6f6e2da9a1c19",
+        "locator": "Builds/claw-graph-paired-editor-20261215/dev14-comparison.json",
+        "title": "CLAW a07b1c848c8656d47f1e83c2e164846eebbf5b40 paired editor browser replay matched eight HIMBO and 3BA states against the legacy host, using six pair writes instead of twelve individual writes per pair."
+      }
+    },
+    {
+      "id": "morphbench-23cc6cf-authored-frames-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "b326cd8b79e006483f6940ac9717a90b2ec9925bb41b92d95f4f4d105c4327a1",
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "locator": "target/rc3-23cc6cf/frames-check.json",
+        "title": "CLAW female rest inputs produced four mesh guides and two skeleton origins. Reopened edited XML and donor NIF, retaining 23 capsule endpoints and materials after a radius edit. Verified all 236 newFog rigid vertices. Runtime provider motion and contact remain unmeasured."
+      }
+    },
+    {
+      "id": "morphbench-23cc6cf-claw0125-rest-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "4086724f671e0f3ad588f5d414c67ca56f22d57f042a9dd1a3d73be25e9913dc",
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "locator": "target/rc3-23cc6cf/legacy.log",
+        "title": "Replayed CLAW 0.12.5 against archived 6fd4892 measurements. Six male and eight female records retained their original skeleton world fields, including unavailable r0 and r5. Independent mesh guides show blocks 9 and 15."
+      }
+    },
+    {
+      "id": "morphbench-23cc6cf-disposable-install-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "447d113d25b1fad1f32fb749d12eccc7b640223580d2ef4371255844515250a3",
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "locator": "target/rc3-23cc6cf/installation-check.json",
+        "title": "Fresh install and upgrade from 0.9.0 passed isolated launcher CLI export, verified 153 app and 1003 runtime files before and after operation, retained settings and plugin sentinels."
+      }
+    },
+    {
+      "id": "morphbench-23cc6cf-app-zip-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "200af0831635c8b6531d7644865c9ac5bde1f4146f65c12c0ee4fc848a79b548",
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "locator": "target/rc3-23cc6cf/morphbench-application-0.9.1-rc.3.zip",
+        "title": "Local application ZIP (664116 bytes), built with runtime-3-win64 manifest content hash 4fbe50ae1a4fc022744728bb034bd69cd420402d88f983466d93ffdfae1f92d1. Distribution and live deployment remain pending."
+      }
+    },
+    {
+      "id": "morphbench-23cc6cf-source-suite-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "fe6561478c09e246ff75bdc845ea4301a6ab2ca4b4a6713f47ff9ad72eb9e733",
+        "commit": "23cc6cfd1c9ac78a53012338365d0aa7c79d27f3",
+        "locator": "target/rc3-23cc6cf/suite.log",
+        "title": "python -B src/test/run.py completed 70 suites, 1034 passed, zero errors or failures. One Windows symlink test skipped under WinError 1314."
+      }
+    },
     {
       "id": "chat-result-c4cb4ac0634a06843d70841f19731861ae9060aa2fe91fc8b17267d9682f13c5",
       "kind": "observation",

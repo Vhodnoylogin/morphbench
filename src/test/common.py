@@ -12,6 +12,8 @@ The settings are created in a temporary folder: no check ever touches the real
 """
 from __future__ import annotations
 
+from contextlib import closing
+from http.client import HTTPConnection
 import importlib.util
 import json
 import os
@@ -34,6 +36,29 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from morphbench import Bone, BodyModel, Config, Morph, MorphBench, MorphSet, Shape  # noqa: E402
+
+
+def guard_post(server, path, body, headers):
+    """Send a small loopback POST whose headers alone should trigger rejection.
+
+    A server may close before urllib's second write sends the body (WinError 10053).
+    Keep HTTPConnection's framing and send the complete fixture in one write.
+    """
+    class GuardConnection(HTTPConnection):
+        def send(self, data):
+            self.pending.extend(data)
+
+        def post(self, payload):
+            self.pending = bytearray()
+            self.request("POST", path, payload, {"Connection": "close", **headers})
+            super().send(self.pending)
+
+    with closing(GuardConnection("127.0.0.1", server.port, timeout=5)) as connection:
+        connection.post(body if isinstance(body, bytes) else json.dumps(body).encode("utf-8"))
+        with connection.getresponse() as response:
+            if response.headers.get_content_type() != "application/json":
+                raise AssertionError("Expected a JSON error response")
+            return response.status, json.loads(response.read())
 
 
 # ---- settings and PyNifly ----------------------------------------------------------------

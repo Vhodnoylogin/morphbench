@@ -326,7 +326,8 @@ class TestWorkspaceHttp(unittest.TestCase):
         for headers in ({"Origin": "https://outside.example"}, {"Content-Type": "text/plain"},
                         {"Sec-Fetch-Site": "cross-site"}):
             with self.subTest(headers=headers):
-                code, _, result = self.request("/api/workspace", valid, headers=headers)
+                code, result = common.guard_post(self.server, "/api/workspace", valid,
+                                                 {"Content-Type": "application/json", "Origin": self.base, **headers})
                 self.assertEqual(code, 403, result)
         for method, args in (("__getattribute__", ["rig"]), ("collider_save", [str(self.root / "unsafe.nif")]),
                              ("open_skeleton", ["not-a-source"]), ("workspace_replay", [[]])):

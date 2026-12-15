@@ -1089,6 +1089,21 @@
       "relation": "supports",
       "source_id": "morphbench-vrif-zip-browser-checkpoint-a784528",
       "target_id": "morphbench-vrif-wearable-bundle-download-check"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mb-preview-revert-20261215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mb-atomic-single-preview-20261215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "reports",
+      "source_id": "mb-preview-revert-20261215",
+      "target_id": "mb-atomic-single-preview-20261215"
     }
   ],
   "nodes": [
@@ -2177,6 +2192,24 @@
         "commit": "4bed36047620cbeadbcce8d0ae74eba545071efc",
         "locator": "knowledge/product-evidence/morphbench-vrif-zip-rc1-acceptance-20261208.json",
         "title": "VRIF Model Zones 0.3.0-dev downloads the correct pouch archive through installed Morphbench 0.9.1-rc.1"
+      }
+    },
+    {
+      "id": "mb-preview-revert-20261215",
+      "kind": "observation",
+      "payload": {
+        "title": "Synchronous refresh and draw failures restored the detached sliders and vertices for set, reset and batch. Six fault controls passed. Ran 1036 tests with one skipped. Application rc.4 opened all five 0.14 chest variants offline. No GPU or live game correspondence claimed.",
+        "commit": "fb5fdf2011ba8562a5bd34c0e12c08b7e22da3e8",
+        "artifact": "a540326a06fb4b5a724c05c236b1ae3d13797793c97f6ba91b6812f10cd04e0d",
+        "locator": "Local/chats/claw/delivery-20261215/morphbench.json"
+      }
+    },
+    {
+      "id": "mb-atomic-single-preview-20261215",
+      "kind": "issue",
+      "payload": {
+        "title": "A failed single edit should leave the same slider and vertex buffers as the last committed edit.",
+        "state": "resolved"
       }
     }
   ],

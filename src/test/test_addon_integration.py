@@ -495,7 +495,9 @@ class TestAddonHTTP(unittest.TestCase):
             with self.subTest(headers=headers):
                 self.assertEqual(self.call("/api/shutdown", headers=headers)[0], 403)
                 self.assertEqual(self.call("/?mode=colliders", headers=headers)[0], 403)
-                self.assertEqual(self.call("/api/addons/install", example_zip(), "application/zip", headers)[0], 403)
+                status, error = common.guard_post(self.server, "/api/addons/install", example_zip(),
+                                                  {"Content-Type": "application/zip", **headers})
+                self.assertEqual(status, 403, error)
         self.assertEqual(self.call("/api/environment")[0], 200)
         self.assertEqual(self.call("/?mode=colliders", headers={"Sec-Fetch-Dest": "iframe"})[0], 403)
         self.assertEqual(self.bench.workspace_state()["mode"], "morphs")

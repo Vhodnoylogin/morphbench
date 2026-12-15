@@ -72,7 +72,7 @@ Object.assign(BenchMirror.prototype, {
       triangles:Array.from(shape.tris),boneNames:shape.boneNames.slice()};
   },
   addon_morphs() { return {names:this.morphs(),values:this.sliders()}; },
-  _addonStageMorphs(values, candidate=new Map()) {
+  _addonStageMorphs(values, {merge=false}={}) {
     if(!this.is_open())throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
     const names=new Set(this.morphs());
     const entries=values && typeof values==="object" && !Array.isArray(values) &&
@@ -80,14 +80,14 @@ Object.assign(BenchMirror.prototype, {
     if(!entries || entries.some(([name,value])=>!names.has(name)||typeof value!=="number"||!Number.isFinite(value)))
       throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
     try {
-      return this._stageSliderEntries(entries,candidate);
+      return this._stageSliderEntries(entries,merge?new Map(this._sliders):new Map());
     } catch(error) {
       if (!(error instanceof RangeError)) throw error;
       throw Object.assign(Error(T.addonParams),{code:"invalidParams"});
     }
   },
   addon_set_morphs(values) {
-    this._swapSliderState(this._addonStageMorphs(values,new Map(this._sliders)));
+    this._swapSliderState(this._addonStageMorphs(values,{merge:true}));
     return this.addon_morphs();
   },
   addon_reset_morphs() {this.reset_sliders();return this.addon_morphs();},

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
@@ -125,6 +126,60 @@ console.log(JSON.stringify([...browser.deformed('body')]));
         focus = self.bench.view_state()["focus"]
         self.assertEqual([round(x, 2) for x in hit[0]["centre"]], focus["centre"])
         self.assertEqual(round(hit[0]["radius"], 2), focus["radius"])
+
+    def test_unnamed_exported_focus_round_trips_through_render_command(self):
+        import contextlib
+        import io
+        import shlex
+
+        import mb
+        from test_workspace_integration import run_browser
+
+        centre = (-1.23567, 0.023456, 3.45678)
+        self.bench.view.focus_on(centre, 4.56789)
+        wanted = self.bench.view_state(precise=True)["focus"]
+        result = run_browser(self, Path(self.tmp.name), WebPage(self.bench).payload(), """
+const bench = new BenchMirror(DATA);
+const panel = {bench, focusSelect: {options: []}, focusSphereOption: {}, focusInfo: {}};
+eval(require('fs').readFileSync(input.panelScript, 'utf8') + `
+  const command = Panel.prototype.buildCommand.call(panel, null);
+  Panel.prototype.showFocus.call(panel, bench.view.as_dict().focus);
+  input.custom = {command,
+    value: panel.focusSelect.value, hidden: panel.focusSphereOption.hidden};
+  bench.view.focus.name = 'imported point';
+  input.untyped = Panel.prototype.buildCommand.call(panel, null);
+  bench.focus_shape('body');
+  input.named = Panel.prototype.buildCommand.call(panel, null);
+  bench.focus_all();
+  Panel.prototype.showFocus.call(panel, null);
+  input.whole = {command: Panel.prototype.buildCommand.call(panel, null),
+    value: panel.focusSelect.value, hidden: panel.focusSphereOption.hidden};
+`);
+console.log(JSON.stringify({custom: input.custom, untyped: input.untyped, named: input.named, whole: input.whole}));
+""", panelScript=str(common.ROOT / "web/js/panel.js"))
+        self.assertEqual(result["custom"]["value"], "@sphere")
+        self.assertFalse(result["custom"]["hidden"])
+        self.assertEqual(result["untyped"], result["custom"]["command"])
+        self.assertIn("--focus-shape body", result["named"])
+        self.assertEqual(result["whole"]["value"], "")
+        self.assertTrue(result["whole"]["hidden"])
+        self.assertNotIn("--focus-", result["whole"]["command"])
+
+        replay = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
+        args = shlex.split(result["custom"]["command"])[2:]
+        args[args.index("frame.png")] = str(Path(self.tmp.name) / "frame.png")
+        with patch.object(mb, "_bench", return_value=replay), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(mb.main(args), 0)
+        self.assertEqual(replay.view_state(precise=True)["focus"], wanted)
+        self.assertTrue(Path(args[args.index("--out") + 1]).is_file())
+
+        for invalid in ("0,0,0,-1", "0,0,nan,1", "1e308,0,0,1"):
+            with self.subTest(invalid=invalid), patch.object(mb, "_bench", return_value=replay):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(mb.main(["render", "--out", str(Path(self.tmp.name) / "invalid.png"),
+                                              "--focus-sphere=" + invalid]), 2)
+                self.assertEqual(replay.view_state(precise=True)["focus"], wanted)
+                self.assertFalse((Path(self.tmp.name) / "invalid.png").exists())
 
     @unittest.skipUnless(shutil.which("node"), "Node executes the actual browser facade")
     def test_morph_overflow_keeps_sliders_and_geometry(self):

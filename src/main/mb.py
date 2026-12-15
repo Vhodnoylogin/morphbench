@@ -325,6 +325,8 @@ def _apply_view(bench: MorphBench, args) -> None:
         bench.focus_morph(args.focus_morph)
     elif opt("focus_shape"):
         bench.focus_shape(args.focus_shape)
+    elif opt("focus_sphere") is not None:
+        bench.focus_sphere(*_numbers(args.focus_sphere, "--focus-sphere", 4, 4))
     if opt("view"):
         bench.preset(args.view)
     if opt("look"):
@@ -931,6 +933,7 @@ VIEW_ARGS = (
     Arg("--focus-bone", dest="focus_bone", default=None),
     Arg("--focus-morph", dest="focus_morph", default=None),
     Arg("--focus-shape", dest="focus_shape", default=None),
+    Arg("--focus-sphere", default=None, help_key="cli.opt.view.focusSphere"),
     Arg("--colliders", action="store_true", help_key="cli.opt.view.colliders"),
     Arg("--bumper", action="store_true", help_key="cli.opt.view.bumper"),
 )

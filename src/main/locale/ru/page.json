@@ -78,6 +78,7 @@
   "page.noTri": "нет",
   "page.noWebGL": "В этом браузере нет WebGL2 — нарисовать тело нечем.",
   "page.optNoMorph": "— морф не выбран —",
+  "page.optFocusSphere": "заданная сфера фокуса",
   "page.optWholeModel": "вся модель",
   "page.pickMesh": "— выбрать меш (",
   "page.pickMeshEnd": ") —",

@@ -47,6 +47,8 @@ class AddonPreviewSurface {
   perform(method,args,notify){
     if(this.disposed)throw Object.assign(Error('disposed test surface'),{code:'closedPreview'});
     const before=this.bench.addon_view().state,result=this.bench[method](...args),after=this.bench.addon_view().state;
+    if(method==="addon_set_morphs"||method==="addon_reset_morphs")this.refreshPositions();
+    this.requestDraw();
     if(notify&&this.options.onCameraChange&&this.cameraKey(before)!==this.cameraKey(after))this.options.onCameraChange(after,method);
     return result;
   }
@@ -183,6 +185,40 @@ console.log(JSON.stringify({error:stale.error?.code,revision:fresh.result?.revis
 """)
         self.assertEqual(result, {"error": "staleRevision", "revision": 2,
                                   "pair": [{"Wide": 2}, {"WolfOnly": 2}]})
+
+    def test_single_preview_refresh_failure_restores_state_and_allows_retry(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF);
+const baseline=await c.request('previews.morphs.batch',{inputRevision:3,
+  updates:[{preview:a,values:{Wide:.25,Up:.5}},{preview:b,values:{WolfOnly:.25}}]});
+if(baseline.error)throw Error(JSON.stringify(baseline.error));
+const item=c.manager.items.get(a),surface=item.surface;
+const snapshot=()=>JSON.stringify([...c.manager.items.values()].map(({morphRevision,surface})=>
+  [morphRevision,surface.bench.addon_morphs(),surface.bench.addon_geometry('body')]));
+const events=()=>c.events('previews.changed');
+const failures=[],success=[];
+for(const [method,params] of [['previews.morphs.set',{preview:a,values:{Wide:.75}}],
+                             ['previews.morphs.reset',{preview:a}]]) {
+  const before=snapshot(),count=events().length;
+  for(const hook of ['refreshPositions','requestDraw']){
+    const original=surface[hook];
+    surface[hook]=()=>{surface[hook]=original;throw Error('injected upload failure');};
+    failures.push((await c.request(method,params)).error?.code);
+    if(snapshot()!==before||events().length!==count)throw Error('Failed '+method+' changed preview state');
+  }
+  const retry=await c.request(method,params);
+  if(retry.error)throw Error(JSON.stringify(retry.error));
+  success.push(retry.result.values);
+  await c.request(method,params);
+  if(events().length!==count+1||events().at(-1).data.method!==method||item.morphRevision!==3)
+    throw Error('Single update changed revision or duplicate notification');
+}
+console.log(JSON.stringify({failures,success,other:c.manager.items.get(b).surface.bench.sliders(),main:c.snapshot()===c.before}));
+""")
+        self.assertEqual(result["failures"], ["operationFailed"] * 4)
+        self.assertEqual(result["success"], [{"Wide": .75, "Up": .5}, {}])
+        self.assertEqual(result["other"], {"WolfOnly": .25})
+        self.assertTrue(result["main"])
 
     def test_model_targeting_geometry_and_reset_keep_other_and_main_unchanged(self):
         result = self.run_js(r"""

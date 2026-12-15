@@ -155,18 +155,9 @@ class AddonPreviewHost {
     for(const item of this.items.values())item.surface.dispose();this.items.clear();this.links.clear();
     if(this.stage)this.restoreStage();
   }
-  applyMorphPair({inputRevision,updates}) {
-    if(!Number.isSafeInteger(inputRevision) || inputRevision<=0 || !Array.isArray(updates) ||
-       updates.length!==2 || !Object.hasOwn(updates,0) || !Object.hasOwn(updates,1))
-      throw this.host.failure("invalidParams");
-    const items=updates.map(update=>{
-      this.host.params(update,["preview","values"],["preview","values"]);
-      return this.target(update.preview);
-    });
-    if(items[0]===items[1])throw this.host.failure("invalidParams");
-    if(items.some(item=>inputRevision<=item.morphRevision))throw this.host.failure("staleRevision",T.addonStaleRevision);
-    // Stage every vertex first. No await or event can expose a partially committed pair.
-    const staged=items.map((item,index)=>item.surface.bench._addonStageMorphs(updates[index].values));
+  commitMorphs(items,staged) {
+    // Hold the old buffers until every synchronous upload and draw request succeeds.
+    // No event or await can expose the candidate before that point.
     const previous=items.map((item,index)=>item.surface.bench._swapSliderState(staged[index]));
     try {
       for(const {surface} of items)surface.refreshPositions();
@@ -179,6 +170,19 @@ class AddonPreviewHost {
       }
       throw error;
     }
+  }
+  applyMorphPair({inputRevision,updates}) {
+    if(!Number.isSafeInteger(inputRevision) || inputRevision<=0 || !Array.isArray(updates) ||
+       updates.length!==2 || !Object.hasOwn(updates,0) || !Object.hasOwn(updates,1))
+      throw this.host.failure("invalidParams");
+    const items=updates.map(update=>{
+      this.host.params(update,["preview","values"],["preview","values"]);
+      return this.target(update.preview);
+    });
+    if(items[0]===items[1])throw this.host.failure("invalidParams");
+    if(items.some(item=>inputRevision<=item.morphRevision))throw this.host.failure("staleRevision",T.addonStaleRevision);
+    const staged=items.map((item,index)=>item.surface.bench._addonStageMorphs(updates[index].values));
+    this.commitMorphs(items,staged);
     for(const item of items)item.morphRevision=inputRevision;
     for(const item of items)this.notify(item,"previews.changed",{
       preview:item.id,method:"previews.morphs.batch",revision:inputRevision
@@ -212,10 +216,14 @@ class AddonPreviewHost {
       case "previews.morphs.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_morphs();
       case "previews.morphs.batch":check(["inputRevision","updates"]);return this.applyMorphPair(params);
       case "previews.morphs.set":case "previews.morphs.reset": {
-        check(method==="previews.morphs.set"?["preview","values"]:["preview"]);
-        const item=this.target(params.preview),before=JSON.stringify(item.surface.bench.addon_morphs());
-        const result=method==="previews.morphs.set"?item.surface.invoke("addon_set_morphs",params.values):item.surface.invoke("addon_reset_morphs");
-        if(before!==JSON.stringify(result))this.changed(item,method);return result;
+        const merge=method==="previews.morphs.set";
+        check(merge?["preview","values"]:["preview"]);
+        const item=this.target(params.preview),bench=item.surface.bench;
+        const before=JSON.stringify(bench.sliders());
+        this.commitMorphs([item],[bench._addonStageMorphs(merge?params.values:{},{merge})]);
+        const result=bench.addon_morphs();
+        if(before!==JSON.stringify(result.values))this.changed(item,method);
+        return result;
       }
       case "previews.view.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_view();
       case "previews.view.set": {

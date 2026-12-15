@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1-rc.5]
+
+- Aim the standalone viewer at a saved focus sphere and replay it with `--focus-sphere`.
+- Restore the previous sliders and vertices when a single or paired plugin preview update fails.
+- Build reproducible Application ZIPs from the same source and packaging toolchain.
+- Expose source identity and model-root geometry to plugins and support scoped ZIP downloads.
+- Keep FSMP mesh-bound rest guides separate from skeleton WORLD observations.
+
 ## [0.9.0]
 
 - Follow a mesh's declared BODYTRI when opening it and in the default catalogue.

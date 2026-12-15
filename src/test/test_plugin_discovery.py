@@ -227,8 +227,9 @@ class TestPluginDiscoveryHTTP(unittest.TestCase):
     def test_explicit_path_load_is_guarded_same_origin_and_validates_shape(self):
         source = folder(self.root / "external")
         for headers in ({"Origin": "null"}, {"Origin": "https://foreign.invalid"}):
-            status, _ = self.call("/api/addons/load", {"path": str(source)}, headers)
-            self.assertEqual(status, 403)
+            status, error = common.guard_post(self.server, "/api/addons/load", {"path": str(source)},
+                                              {"Content-Type": "application/json", **headers})
+            self.assertEqual(status, 403, error)
         for body in ({}, {"path": 1}, {"path": str(source), "extra": True}, {"path": "relative"}):
             status, _ = self.call("/api/addons/load", body)
             self.assertEqual(status, 400)

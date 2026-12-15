@@ -77,6 +77,26 @@ class TestStructuredDistribution(unittest.TestCase):
         self.assertEqual(snapshot(self.native), native_before)
         self.assertEqual(dist.runtime_for(self.root, manifest), self.runtime)
 
+    def test_application_zip_is_reproducible_with_different_stage_timestamps(self):
+        archive, manifest = self.package("0.9.1", schema=2)
+        _, contents = dist.read_application(archive)
+        rebuilt = []
+        for index, mtime in enumerate((946684800, 1735689600)):
+            out = self.helper.folder / f"rebuild-{index}"
+            stage = out / "stage"
+            for name, data in contents.items():
+                path = stage / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                os.utime(path, (mtime, mtime))
+            with contextlib.redirect_stdout(io.StringIO()):
+                release._publish_split(stage, out, "candidate", manifest, False, "structured")
+            rebuilt.append(out / "candidate.zip")
+        self.assertEqual(rebuilt[0].read_bytes(), rebuilt[1].read_bytes())
+        self.assertEqual(dist.read_application(rebuilt[0]), (manifest, contents))
+        with zipfile.ZipFile(rebuilt[0]) as package:
+            self.assertTrue(package.getinfo("root/Morphbench/plugins/").is_dir())
+
     def test_schema_two_transition_preserves_structured_state_and_future_runtime_support(self):
         archive, _ = self.package("0.8.5")
         dist.update(self.root, archive)

@@ -1104,6 +1104,31 @@
       "relation": "reports",
       "source_id": "mb-preview-revert-20261215",
       "target_id": "mb-atomic-single-preview-20261215"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mb-anatomy-preview-1215",
+      "target_id": "morphbench-cbpc-source-authoring"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mb-anatomy-preview-1215",
+      "target_id": "morphbench-scoped-addon-preview"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mb-anatomy-preview-1215",
+      "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mb-null-focus-panel-1215",
+      "target_id": "morphbench-cbpc-source-authoring"
+    },
+    {
+      "relation": "reports",
+      "source_id": "mb-anatomy-preview-1215",
+      "target_id": "mb-null-focus-panel-1215"
     }
   ],
   "nodes": [
@@ -2210,6 +2235,24 @@
       "payload": {
         "title": "A failed single edit should leave the same slider and vertex buffers as the last committed edit.",
         "state": "resolved"
+      }
+    },
+    {
+      "id": "mb-anatomy-preview-1215",
+      "kind": "observation",
+      "payload": {
+        "title": "Morphbench 0.9.1-rc.4. Reviewed CLAW collider overlays on 16 body variants and six stronger HIMBO NeverNude scenario sequences locally. Same-state replay reached +42.59% upper arm and +17.54% chest depth on day 42. No in-game fit or shipping profile claim.",
+        "commit": "fb5fdf2011ba8562a5bd34c0e12c08b7e22da3e8",
+        "artifact": "e0ff6e8f388eaa3395b6628a78056eeef89bc2600d0f923792acab9ae67dfecf",
+        "locator": "Local/chats/claw/acceptance-1215/morphbench.json"
+      }
+    },
+    {
+      "id": "mb-null-focus-panel-1215",
+      "kind": "issue",
+      "payload": {
+        "title": "Unnamed focus on exported viewer may pass null to panel.js indexOf. Exercise focus with no display name and verify the controls. A named focus worked.",
+        "state": "open"
       }
     }
   ],

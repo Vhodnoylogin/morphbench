@@ -1,0 +1,687 @@
+{
+  "architecture": {
+    "edges": [
+      {
+        "relation": "addresses",
+        "source_id": "mb-accept",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-choose",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-facade",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-facade-contract",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-input",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-input-contract",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-matches",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-path-policy",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-path-resolver",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-paths",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-replace",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-restore",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-rows",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-set",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-stage",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-vector",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "mb-vector-contract",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "allocates",
+        "source_id": "morphbench-preset-atomicity",
+        "target_id": "mb-preset-design"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-accept",
+        "target_id": "mb-replace"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-replace",
+        "target_id": "mb-choose"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-replace",
+        "target_id": "mb-stage"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-restore",
+        "target_id": "mb-accept"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-restore",
+        "target_id": "mb-matches"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-restore",
+        "target_id": "mb-rows"
+      },
+      {
+        "relation": "calls",
+        "source_id": "mb-set",
+        "target_id": "mb-stage"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-facade",
+        "target_id": "mb-accept"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-facade",
+        "target_id": "mb-set"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-input",
+        "target_id": "mb-matches"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-input",
+        "target_id": "mb-restore"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-input",
+        "target_id": "mb-rows"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-paths",
+        "target_id": "mb-path-resolver"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-vector",
+        "target_id": "mb-choose"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-vector",
+        "target_id": "mb-replace"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "mb-vector",
+        "target_id": "mb-stage"
+      },
+      {
+        "relation": "declares",
+        "source_id": "morphbench",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "decomposes-into",
+        "source_id": "mb-preset-design",
+        "target_id": "mb-facade"
+      },
+      {
+        "relation": "decomposes-into",
+        "source_id": "mb-preset-design",
+        "target_id": "mb-input"
+      },
+      {
+        "relation": "decomposes-into",
+        "source_id": "mb-preset-design",
+        "target_id": "mb-paths"
+      },
+      {
+        "relation": "decomposes-into",
+        "source_id": "mb-preset-design",
+        "target_id": "mb-vector"
+      },
+      {
+        "relation": "designed-as",
+        "source_id": "morphbench",
+        "target_id": "mb-preset-design"
+      },
+      {
+        "relation": "exposes-contract",
+        "source_id": "mb-facade",
+        "target_id": "mb-facade-contract"
+      },
+      {
+        "relation": "exposes-contract",
+        "source_id": "mb-input",
+        "target_id": "mb-input-contract"
+      },
+      {
+        "relation": "exposes-contract",
+        "source_id": "mb-paths",
+        "target_id": "mb-path-policy"
+      },
+      {
+        "relation": "exposes-contract",
+        "source_id": "mb-vector",
+        "target_id": "mb-vector-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-accept",
+        "target_id": "mb-facade-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-choose",
+        "target_id": "mb-vector-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-matches",
+        "target_id": "mb-input-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-path-resolver",
+        "target_id": "mb-path-policy"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-replace",
+        "target_id": "mb-vector-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-restore",
+        "target_id": "mb-input-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-rows",
+        "target_id": "mb-input-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-set",
+        "target_id": "mb-facade-contract"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "mb-stage",
+        "target_id": "mb-vector-contract"
+      },
+      {
+        "relation": "uses-module",
+        "source_id": "mb-facade",
+        "target_id": "mb-paths"
+      },
+      {
+        "relation": "uses-module",
+        "source_id": "mb-facade",
+        "target_id": "mb-vector"
+      },
+      {
+        "relation": "uses-module",
+        "source_id": "mb-input",
+        "target_id": "mb-facade"
+      },
+      {
+        "relation": "uses-module",
+        "source_id": "mb-vector",
+        "target_id": "mb-paths"
+      }
+    ],
+    "judgments": [
+      {
+        "id": "mb-all-necessary",
+        "node": "mb-restore",
+        "premises": [
+          "mb-source-necessary",
+          "mb-valid-necessary"
+        ]
+      },
+      {
+        "id": "mb-context-contract",
+        "node": "mb-path-policy",
+        "premises": [
+          "mb-context-law"
+        ]
+      },
+      {
+        "id": "mb-context-law",
+        "node": "mb-path-resolver",
+        "premises": []
+      },
+      {
+        "id": "mb-facade-invalid",
+        "node": "mb-facade-contract",
+        "premises": [
+          "mb-no-invalid-edit",
+          "mb-retain-prior"
+        ]
+      },
+      {
+        "id": "mb-input-law",
+        "node": "mb-input-contract",
+        "premises": [
+          "mb-all-necessary"
+        ]
+      },
+      {
+        "id": "mb-no-invalid-edit",
+        "node": "mb-set",
+        "premises": [
+          "mb-stage-invalid"
+        ]
+      },
+      {
+        "id": "mb-pick-law",
+        "node": "mb-choose",
+        "premises": [
+          "accepted-selection",
+          "rejected-selection"
+        ]
+      },
+      {
+        "id": "mb-preset-equivalence",
+        "node": "morphbench-preset-atomicity",
+        "obligation": "morphbench-preset-transaction-check",
+        "premises": [
+          "mb-selection-contract"
+        ]
+      },
+      {
+        "id": "mb-restore-law",
+        "node": "mb-replace",
+        "premises": [
+          "mb-pick-law"
+        ]
+      },
+      {
+        "id": "mb-retain-prior",
+        "node": "mb-accept",
+        "premises": [
+          "mb-restore-law"
+        ]
+      },
+      {
+        "id": "mb-selection-contract",
+        "node": "mb-vector-contract",
+        "premises": [
+          "mb-restore-law"
+        ]
+      },
+      {
+        "id": "mb-source-necessary",
+        "node": "mb-matches",
+        "premises": []
+      },
+      {
+        "id": "mb-stage-invalid",
+        "node": "mb-stage",
+        "premises": []
+      },
+      {
+        "id": "mb-valid-necessary",
+        "node": "mb-rows",
+        "premises": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": "mb-accept",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/api.py",
+          "symbol": "MorphBench._restore_preset"
+        },
+        "title": "Adapt the bound preset to the state owner"
+      },
+      {
+        "id": "mb-choose",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/morphs.py",
+          "symbol": "select_preset_state"
+        },
+        "title": "Choose the entire prior or candidate state from three validated flags"
+      },
+      {
+        "id": "mb-facade",
+        "kind": "module",
+        "title": "Publish accepted snapshots"
+      },
+      {
+        "id": "mb-facade-contract",
+        "kind": "module-contract",
+        "title": "Keep public slider methods and session isolation"
+      },
+      {
+        "id": "mb-input",
+        "kind": "module",
+        "title": "Validate preset identity and ordered rows"
+      },
+      {
+        "id": "mb-input-contract",
+        "kind": "module-contract",
+        "title": "Reject stale or malformed preset input before changing state"
+      },
+      {
+        "id": "mb-matches",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/workspace.py",
+          "symbol": "MorphPreset.matches"
+        },
+        "title": "Compare both exact asset identities"
+      },
+      {
+        "id": "mb-path-policy",
+        "kind": "module-contract",
+        "title": "Preserve native import and resolve the qualified sibling for isolated consumers"
+      },
+      {
+        "id": "mb-path-resolver",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/config.py",
+          "symbol": "_path_module"
+        },
+        "title": "Select the package-local path module before configuration evaluation"
+      },
+      {
+        "id": "mb-paths",
+        "kind": "module",
+        "title": "Bind existing installation helpers in the importing application context"
+      },
+      {
+        "id": "mb-preset-design",
+        "kind": "architecture",
+        "title": "Asset-bound ordered preset transaction"
+      },
+      {
+        "id": "mb-replace",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/morphs.py",
+          "symbol": "SliderState.restore"
+        },
+        "title": "Stage a checked replacement and preserve rejection semantics"
+      },
+      {
+        "id": "mb-restore",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/workspace.py",
+          "symbol": "WorkspaceMixin.morph_restore"
+        },
+        "title": "Apply the preset through the facade"
+      },
+      {
+        "id": "mb-rows",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/workspace.py",
+          "symbol": "MorphPreset.values"
+        },
+        "title": "Decode ordered rows without duplicate names"
+      },
+      {
+        "id": "mb-set",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/api.py",
+          "symbol": "MorphBench.set_sliders"
+        },
+        "title": "Publish one accepted vector or keep the prior vector"
+      },
+      {
+        "id": "mb-stage",
+        "kind": "function",
+        "locator": {
+          "path": "application/src/morphbench/morphs.py",
+          "symbol": "SliderState.stage"
+        },
+        "title": "Normalize values and check Float32 geometry before publication"
+      },
+      {
+        "id": "mb-vector",
+        "kind": "module",
+        "title": "Stage and select slider snapshots"
+      },
+      {
+        "id": "mb-vector-contract",
+        "kind": "module-contract",
+        "title": "Select one complete ordered snapshot without mutating the prior snapshot"
+      },
+      {
+        "id": "morphbench",
+        "kind": "product",
+        "title": "Morphbench"
+      },
+      {
+        "entry": "morphbench-preset-atomicity",
+        "id": "morphbench-preset-atomicity",
+        "kind": "requirement",
+        "title": "Replace a preset atomically on matching assets and valid coefficients"
+      }
+    ],
+    "product": "morphbench"
+  },
+  "base": "7a8ef167bb652dd524f12ab9f9bf892fcf1c1b23",
+  "features": [
+    "morphbench-offline-morph-cli"
+  ],
+  "graph": {
+    "edges": [],
+    "nodes": [
+      {
+        "id": "morphbench",
+        "kind": "product"
+      },
+      {
+        "id": "morphbench-offline-morph-cli",
+        "kind": "feature"
+      }
+    ],
+    "removeEdges": []
+  },
+  "id": "morphbench-preset-w4-r3",
+  "implementationPaths": [
+    "application/src/morphbench/config.py"
+  ],
+  "obligations": [
+    "morphbench-preset-transaction-check"
+  ],
+  "planSha256": "e6add2177b74781f63962a92920ad28f26ed5ea906e6a96d3e7ad7483e5a7417",
+  "product": "morphbench",
+  "proofSha256": "1500b99d0b76c99744e9507fa87d79d16af10b1b4b25dafff5be67150fff1683",
+  "requirements": [
+    "morphbench-preset-atomicity"
+  ],
+  "tests": {
+    "edges": [
+      {
+        "relation": "declares-test",
+        "source_id": "morphbench",
+        "target_id": "mb-preset-integer"
+      },
+      {
+        "relation": "declares-test",
+        "source_id": "morphbench",
+        "target_id": "mb-preset-structured"
+      },
+      {
+        "relation": "tests-function",
+        "source_id": "mb-preset-integer",
+        "target_id": "mb-choose"
+      },
+      {
+        "relation": "tests-function",
+        "source_id": "mb-preset-structured",
+        "target_id": "mb-choose"
+      },
+      {
+        "relation": "verifies",
+        "source_id": "mb-preset-integer",
+        "target_id": "morphbench-preset-atomicity"
+      },
+      {
+        "relation": "verifies",
+        "source_id": "mb-preset-structured",
+        "target_id": "morphbench-preset-atomicity"
+      }
+    ],
+    "nodes": [
+      {
+        "binding": {
+          "assertionLines": [
+            5,
+            7,
+            9,
+            11,
+            13,
+            15,
+            17,
+            19,
+            21,
+            23,
+            25,
+            27
+          ],
+          "controlSourceSha256": [
+            "ee57677c9b75d9e70f269a731fb40c5fd2e7dec839a1e13345b41fc115cf9ee4",
+            "c4f2ed4fa5c34c4e0750cdbf7f02a0e7ec7f14903908f31eb65911d264adb55a",
+            "5f7c83a7163b097c8788806185708fbeb4fc656bd6d41feecab5eca31b6af6f6",
+            "d46e85a77d364515c9c952dd1d496ec6a22c02a8046c84c122ee0e58223959a5",
+            "2062980fed492046970e54c679a3a0c51a6ab94ed0d59aff8ed7c777bb911853",
+            "142f52308608d381b5c1124977d33d5f77f1c3df83ee1d3124292cfb63efa6f9",
+            "9a88e7c071e16097eb2684685e227df803a6afa3c853e9660fa047919beca055",
+            "c1b8214d4c6a8840de279254d3dcee6ba1dab9762a2485c51646aa999b3ae73b",
+            "ff011fd5401bbeb0a5947e947805ae700fec35a3dd0dee1c29d0cb96a90932d4",
+            "0870d14032c1f4e18d47fb8057e38345be018538d0470e6d65accb74e0f1eb86",
+            "146c4ffcc16c205c3fc0e248383b9f5e8b9013d7d5eb9b21d7b036430efe8a36",
+            "38dc5961db12b95025237142ece9a4ac98aeaf1a625735ee8e71da0bf5df3569"
+          ],
+          "definitionSha256": "7b378dccc9dd064105d45d5924fe4c88728b1b04c759b13b0cc51007928555fc",
+          "functionSource": {
+            "path": "application/src/morphbench/morphs.py",
+            "sha256": "edd6ec3ce639e45f252f2279276d3b651f9a39735bd226424d20fe1bf859fd01",
+            "symbol": "select_preset_state"
+          },
+          "testSource": {
+            "path": "tests/test_mb_preset_integer.py",
+            "sha256": "69f01a143b01f061e88c1d817bbe38b22880fcdf206a37d454f52deab246f2bf",
+            "symbol": "test_mb_preset_integer"
+          }
+        },
+        "id": "mb-preset-integer",
+        "kind": "test",
+        "obligation": "morphbench-preset-transaction-check"
+      },
+      {
+        "binding": {
+          "assertionLines": [
+            16,
+            18,
+            20,
+            22,
+            24,
+            26,
+            28,
+            30,
+            32,
+            34,
+            36,
+            38
+          ],
+          "controlSourceSha256": [
+            "88b7cbf503021df0b178c7b3a9e33b6c03a438347fff60aefd1c30b9cbbabbc5",
+            "2148a6d53a07dcb66e28d3d3154686d21b35b3a9d11cea1aeeebb7936334e97b",
+            "ca6a88ee651335a60b66b85640b133fd79115376ae2309ea5467ac09cd994c0c",
+            "40b1d918762cc06e256b5138e6614fe67af57fdb81caa496ee385329b0d8d2d0",
+            "2f4188705905dfa12c56d8f45288fd887de6ecccda3228ceb6060fbc6594484c",
+            "127125a9a7c5a66fe03dc165649fb6c382fe160e7641122439cb5998f326f51d",
+            "97cde0a8bc2b8d6c6b7d126d1949ccc336c2bb22c0b48e2e3cafa857f0c5ae37",
+            "3837ebc86830bd3096a94d8dd88e30de7bad1f1bc21d04f25e20f4e0112f1614",
+            "0bf6a5074fe0742293958019b88ac0716cd1c1854b4c03c09ffdb831683d5167",
+            "591745204867fc92937a7850a13342d69f2d67b533e9772c6c938757431b3e16",
+            "334bd31eb8dd6e242718622ac9554682ec9decb679fadddf47684bab92c08d70",
+            "163d72ef6646a50dd4fbbdeef05ad34fbaf4c182fbc591175b33300daa29ff8a"
+          ],
+          "definitionSha256": "0e42da862139c2ad4aa1d68a9905a11b8b74a61ffa9eb0f180d23d7a46f214f0",
+          "functionSource": {
+            "path": "application/src/morphbench/morphs.py",
+            "sha256": "edd6ec3ce639e45f252f2279276d3b651f9a39735bd226424d20fe1bf859fd01",
+            "symbol": "select_preset_state"
+          },
+          "testSource": {
+            "path": "tests/test_mb_preset_structured.py",
+            "sha256": "2ebaaa5ffbf43a484874573dcab79eaff1f49b38a8dd8c7a3abdf1101d7a1952",
+            "symbol": "test_mb_preset_structured"
+          }
+        },
+        "id": "mb-preset-structured",
+        "kind": "test",
+        "obligation": "morphbench-preset-transaction-check"
+      }
+    ]
+  },
+  "version": 3
+}

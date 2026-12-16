@@ -23,7 +23,19 @@ import copy
 import os
 from pathlib import Path
 
-from mb_paths import default_plugins, installation_root, runtime_root, structured_app
+def _path_module():
+    if __package__ == "morphbench":
+        import mb_paths
+    else:
+        from .. import mb_paths
+    return mb_paths
+
+
+_path_module_result = _path_module()
+default_plugins = _path_module_result.default_plugins
+installation_root = _path_module_result.installation_root
+runtime_root = _path_module_result.runtime_root
+structured_app = _path_module_result.structured_app
 
 from .i18n import t, use
 from .environment import dir_exists

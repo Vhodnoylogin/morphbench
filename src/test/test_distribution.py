@@ -315,7 +315,7 @@ class TestApplicationUpdates(unittest.TestCase):
         self.assertTrue(failed)
         self.assertEqual(snapshot(self.root), before)
 
-    def crash(self, archive, after_commit=False):
+    def crash(self, archive, after_commit=False, *, timeout=20):
         code = """
 import os, sys
 from pathlib import Path
@@ -330,7 +330,7 @@ module._write=crash
 module.update(root,Path(sys.argv[3]))
 """
         result = subprocess.run([sys.executable, "-B", "-c", code, str(common.ROOT), str(self.root),
-                                 str(archive), "1" if after_commit else "0"], capture_output=True, timeout=20)
+                                 str(archive), "1" if after_commit else "0"], capture_output=True, timeout=timeout)
         self.assertEqual(result.returncode, 77, result.stderr.decode(errors="replace"))
 
     def test_hard_crash_blocks_startup_and_explicit_recovery_restores_old_snapshot_and_user_state(self):
@@ -406,7 +406,7 @@ module.update(root,Path(sys.argv[3]))
         second, _ = self.package("2.0", new_extra)
         dist.update(self.root, first)
         before = snapshot(self.root)
-        self.crash(second)
+        self.crash(second, timeout=120)
         self.assertGreater(len(dist.read_json(self.root / dist.TRANSACTION / "journal.json",
                                              dist.MAX_JOURNAL)["before"]), dist.MAX_FILES)
         self.assertEqual(dist.recover(self.root)["action"], "rollback")

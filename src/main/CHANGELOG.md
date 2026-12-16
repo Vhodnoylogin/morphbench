@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.9.1-rc.5]
+## [0.9.1]
 
 - Aim the standalone viewer at a saved focus sphere and replay it with `--focus-sphere`.
 - Restore the previous sliders and vertices when a single or paired plugin preview update fails.

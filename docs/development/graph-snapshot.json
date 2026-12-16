@@ -1129,6 +1129,11 @@
       "relation": "reports",
       "source_id": "mb-anatomy-preview-1215",
       "target_id": "mb-null-focus-panel-1215"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-82ba81628ac84de7a5ba337b20480508-1143c0aa",
+      "target_id": "morphbench-physics-authoring-evidence"
     }
   ],
   "nodes": [
@@ -2253,6 +2258,16 @@
       "payload": {
         "title": "Unnamed focus on exported viewer may pass null to panel.js indexOf. Exercise focus with no display name and verify the controls. A named focus worked.",
         "state": "open"
+      }
+    },
+    {
+      "id": "task-82ba81628ac84de7a5ba337b20480508-1143c0aa",
+      "kind": "observation",
+      "payload": {
+        "title": "Proposal only: add an offline comparison of two authoring evidence exports. Validate NIF/TRI hashes, coordinate frame, units and pose before computing per-shape and collider deltas. Report missing or incompatible inputs explicitly, with deterministic JSON for CLI users. No runtime equivalence claim. Reviewed fb5fdf2011ba8562a5bd34c0e12c08b7e22da3e8. Next: agree comparison fields and tolerance rules before implementation.",
+        "commit": "78bf3a63527e1055bfc34936ac9bcc5b26c74f7b",
+        "artifact": "23e73ab1056efd1cef64eca2266e100bcc54e2527cc4be5f5841ef9fbd0098c9",
+        "locator": "workspace/task-82ba81628ac84de7a5ba337b20480508"
       }
     }
   ],

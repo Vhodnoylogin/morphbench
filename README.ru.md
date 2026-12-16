@@ -6,30 +6,31 @@
 Физика редактирует настройки FSMP/CBPC и показывает заданные пределы FSMP,
 сферы и капсулы CBPC на загруженном скелете в исходной позе. Встроенной вкладки Body Slots нет.
 
-[English](README.md) · [Руководство](src/main/README.ru.md) ·
-[Установка](src/main/docs/install-layout.ru.md) · [Первый запуск](src/main/docs/quickstart.ru.md)
+[English](README.md) · [Руководство](application/src/README.ru.md) ·
+[Установка](application/src/docs/install-layout.ru.md) · [Первый запуск](application/src/docs/quickstart.ru.md)
 
 Это основной репозиторий исходников — [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
 Исходники выпущенных версий находятся в `main`; активная ветка разработки — `develop`.
 
 | Путь | Назначение |
 |---|---|
-| [src/main/](src/main/) | рабочий Python, файлы браузера, переводы, исходники лаунчера, документация и сценарии упаковки |
-| [src/test/](src/test/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
+| [application/src/](application/src/) | Python, браузерный интерфейс, переводы и документация |
+| [launcher/src/](launcher/src/) | нативный хост и точка входа Python |
+| [application/tests/](application/tests/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
 | `target/` | игнорируемые деревья сборки, сгенерированные значки, пакеты и отчёты |
-| `mb.py`, `release.py` | диспетчеры рабочей копии, передающие запуск основным точкам входа в `src/main/` |
+| `release-build/` | сценарии сборки и упаковки |
 | [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | инструкции участникам и ассистентам |
 
 Из корня рабочей копии, с Python 3.12 и указанными в документации зависимостями:
 
 ```text
-python mb.py --help
-python src/test/run.py
-python release.py --list
+python application/src/mb.py --help
+python application/tests/run.py
+python release-build/release.py --list
 ```
 
-Необязательный лаунчер Windows собирается командой `src\main\launcher\build.cmd`;
-результат остаётся в `target/launcher/`. См. [сборку и правила выпуска](src/main/docs/building.ru.md).
+Необязательный лаунчер Windows собирается командой `release-build\build.cmd`;
+результат остаётся в `target/launcher/`. См. [сборку и правила выпуска](application/src/docs/building.ru.md).
 Структура исходников не меняет установленные пакеты: они сохраняют
 `root/Morphbench/{launcher,app,plugins}` и документированные точки входа.
 

@@ -49,7 +49,7 @@ from .config import Config
 from .i18n import t
 from .environment import Environment
 from .model import BodyModel, sphere_of, vertex_normals
-from .morphs import MorphSet
+from .morphs import MorphSet, SliderState
 from .ragdoll import RagdollMap
 from .view import ViewState
 from .placements import Placements
@@ -473,36 +473,13 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         return self.set_sliders({name: value})
 
     def set_sliders(self, values: dict, *, replace=False) -> dict:
-        if not values:
-            return self.reset_sliders() if replace else self.sliders()
-        self._require_morphs()
-        names = set(self.morph_set.names())
-        staged = {} if replace else self.sliders()
-        for name, value in values.items():
-            if name not in names:
-                raise KeyError(t("core.noSlider", name=name))
-            try:
-                amount = float(value)
-            except (TypeError, ValueError, OverflowError):
-                raise ValueError(t("core.invalidSliderValue", name=name)) from None
-            if not math.isfinite(amount):
-                raise ValueError(t("core.invalidSliderValue", name=name))
-            with np.errstate(over="ignore"):
-                if not np.isfinite(np.float32(amount)):
-                    raise ValueError(t("core.sliderFloat", name=name))
-            if amount == 0:
-                staged.pop(name, None)
-            else:
-                staged[name] = amount
-        if staged and staged != self._sliders:
-            try:
-                with np.errstate(over="raise", invalid="raise"):
-                    if any(not np.isfinite(self._deformed(shape, staged)).all()
-                           for shape in self.model.shape_names()):
-                        raise ValueError(t("core.sliderGeometry"))
-            except FloatingPointError:
-                raise ValueError(t("core.sliderGeometry")) from None
+        staged = SliderState.stage(self, values, replace)
         self._sliders = staged
+        return self.sliders()
+
+    def _restore_preset(self, values, nif, tri) -> dict:
+        self._sliders = SliderState.restore(self, values, nif, tri)
+        return self.sliders()
         return self.sliders()
 
     def sliders(self) -> dict:

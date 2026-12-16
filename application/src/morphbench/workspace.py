@@ -103,6 +103,34 @@ def workspace_edit(method):
     return guarded
 
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class MorphPreset:
+    source: object
+    sliders: object
+
+    def matches(self, active):
+        """Compare two dicts, never hashes against whole sources or slider rows."""
+        if not active or not isinstance(self.source, dict) or self.source.keys() != active.keys():
+            return 0, 0
+        return (int(self.source["nifSha256"] == active["nifSha256"]),
+                int(self.source["triSha256"] == active["triSha256"]))
+
+    def values(self):
+        """Validate rows exactly as the original restore path and return a dict."""
+        if not isinstance(self.sliders, list):
+            raise ValueError(t("workspace.invalid", field="sliders"))
+        values = {}
+        for row in self.sliders:
+            if (not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
+                    or row[0] in values or type(row[1]) not in (int, float)):
+                raise ValueError(t("workspace.invalid", field="sliders"))
+            values[row[0]] = row[1]
+        return values
+
+
 class WorkspaceMixin:
     def edit_session(self, *, editors=False):
         """Stage facade operations without exposing private owners to presenters."""
@@ -123,18 +151,12 @@ class WorkspaceMixin:
 
     def morph_restore(self, source, sliders):
         """Replace the preview's complete coefficient vector on the same NIF/TRI."""
-        active_source = self.morph_source()
-        if active_source is None or source != active_source:
+        preset = MorphPreset(source, sliders)
+        nif, tri = preset.matches(self.morph_source())
+        if not (nif and tri):
             raise ValueError(t("workspace.morphSource"))
-        if not isinstance(sliders, list):
-            raise ValueError(t("workspace.invalid", field="sliders"))
-        values = {}
-        for row in sliders:
-            if (not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
-                    or row[0] in values or type(row[1]) not in (int, float)):
-                raise ValueError(t("workspace.invalid", field="sliders"))
-            values[row[0]] = row[1]
-        return self.set_sliders(values, replace=True)
+        return self._restore_preset(preset.values(), nif, tri)
+
 
     def _workspace_recipe_size(self):
         """Count recovery actions without taking expensive public document snapshots."""

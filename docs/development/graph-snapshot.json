@@ -1134,6 +1134,11 @@
       "relation": "observed-on",
       "source_id": "task-82ba81628ac84de7a5ba337b20480508-1143c0aa",
       "target_id": "morphbench-physics-authoring-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-c14d4d9cff3147169f712efca8b15a88-1143c0aa",
+      "target_id": "morphbench-offline-morph-cli"
     }
   ],
   "nodes": [
@@ -2268,6 +2273,16 @@
         "commit": "78bf3a63527e1055bfc34936ac9bcc5b26c74f7b",
         "artifact": "23e73ab1056efd1cef64eca2266e100bcc54e2527cc4be5f5841ef9fbd0098c9",
         "locator": "workspace/task-82ba81628ac84de7a5ba337b20480508"
+      }
+    },
+    {
+      "id": "task-c14d4d9cff3147169f712efca8b15a88-1143c0aa",
+      "kind": "observation",
+      "payload": {
+        "title": "GitHub develop 0e8c3ed matched db368ed except graph. Local develop 3a64c50 separated application, launcher and release-build. Source verification covered 149+3+4 inputs. 1037 tests passed, one Windows symlink skip. Float32 deformation matched bytewise on synthetic fixture. No release or W4 admission. Next: prove proposed slider transaction contract before further edits.",
+        "commit": "3a64c50d671dc11a48b4ef856788ac8ac2eeae47",
+        "artifact": "9b1283b112b9d67eeb29339170c86ac607c4730bd3bf892b4b2c62a60aa92326",
+        "locator": "workspace/task-c14d4d9cff3147169f712efca8b15a88"
       }
     }
   ],

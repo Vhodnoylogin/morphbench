@@ -509,15 +509,27 @@ def _publish_split(stage: Path, out: Path, name: str, manifest: dict, stage_only
         # Use the inventory even when reusing an existing Runtime stage. A local log,
         # cache or user file added beside it must never leak into the archive.
         archive = str(out / (name + ".zip"))
+        is_application = manifest["kind"] == "application"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
             prefix = ("root/Morphbench/" + ("launcher/" if manifest["kind"] == "runtime" else "")
                       if layout == "structured" else name + "/")
             for path in sorted([*manifest["files"], marker, *overlay]):
-                package.write(distribution.safe_path(target, path), prefix + path)
-            if layout == "structured" and manifest["kind"] == "application":
+                source = distribution.safe_path(target, path)
+                if is_application:
+                    # Use fixed ZIP metadata rather than the mtime of the staged file.
+                    member = zipfile.ZipInfo(prefix + path)
+                    member.create_system = 3
+                    member.external_attr = 0o100644 << 16
+                    package.writestr(member, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+                else:
+                    package.write(source, prefix + path)
+            if layout == "structured" and is_application:
                 # User/plugin-owned, intentionally absent from the App inventory.
-                package.writestr("root/Morphbench/plugins/", b"")
-        if manifest["kind"] == "application":
+                plugins = zipfile.ZipInfo("root/Morphbench/plugins/")
+                plugins.create_system = 3
+                plugins.external_attr = (0o40755 << 16) | 0x10
+                package.writestr(plugins, b"")
+        if is_application:
             distribution.read_application(Path(archive))  # Inspect the actual finished ZIP too.
         else:
             with zipfile.ZipFile(archive) as package:

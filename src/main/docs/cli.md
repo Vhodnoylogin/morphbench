@@ -483,6 +483,7 @@ python mb.py web body.nif --out page.html
 | `--light-dir` | `x,y,z` | direction to the source — camera axes (right, up, towards the viewer) under `--light camera`, world axes otherwise |
 | `--light-power` | `ambient[,diffuse[,fill]]` | the three strengths; `fill` is the counter-light that keeps shadows from going blind |
 | `--focus-bone` | a name or substring | aim at a bone |
+| `--focus-sphere` | `x,y,z,radius` in model coordinates | restore an unnamed focus from the viewer |
 | `--focus-morph` | a slider name | aim at what a morph moves |
 | `--focus-shape` | a part name | aim at one part |
 | `--colliders` | — | draw the collision capsules over the body; needs a skeleton |

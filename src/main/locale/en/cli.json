@@ -151,6 +151,7 @@
   "cli.opt.view.look": "an arbitrary view: turn,lift in degrees (with a minus: --look=-10,5)",
   "cli.opt.view.pan": "shift the frame right,up in model units (with a minus: --pan=-5,3)",
   "cli.opt.view.root": "browse root for --entry",
+  "cli.opt.view.focusSphere": "focus on a sphere in model coordinates (--focus-sphere=x,y,z,radius)",
   "cli.opt.view.zoomat": "zoom to a point: new zoom,x,y - the point as shares of half the shorter side of the frame from the centre, right and up (--zoom-at=2,0.4,-0.3)",
   "cli.serve.browsing": "browsing: %(root)s",
   "cli.serve.pageAt": "page at: %(url)s",

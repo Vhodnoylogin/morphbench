@@ -1280,6 +1280,14 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         centre, radius = self.model.shape(name).sphere()
         return self.view.focus_on(centre, radius, "shape:" + name).as_dict()
 
+    def focus_sphere(self, x: float, y: float, z: float, radius: float) -> dict:
+        """Replay a saved view's unnamed focus in model coordinates."""
+        self._require()
+        limit = float(np.finfo(np.float32).max)
+        if not (0 < radius <= limit and all(abs(value) <= limit for value in (x, y, z))):
+            raise ValueError(t("view.badFocusSphere"))
+        return self.view.focus_on((x, y, z), radius).as_dict()
+
     def focus_all(self) -> dict:
         """Take in the whole model again."""
         return self.view.focus_all().as_dict()

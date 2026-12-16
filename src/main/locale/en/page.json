@@ -78,6 +78,7 @@
   "page.noTri": "none",
   "page.noWebGL": "This browser has no WebGL2 - there is nothing to draw the body with.",
   "page.optNoMorph": "- no morph chosen -",
+  "page.optFocusSphere": "custom focus sphere",
   "page.optWholeModel": "the whole model",
   "page.pickMesh": "- pick a mesh (",
   "page.pickMeshEnd": ") -",

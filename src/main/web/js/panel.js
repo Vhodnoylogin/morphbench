@@ -1,5 +1,7 @@
 "use strict";
 
+const NAMED_FOCUS = /^(bone|morph|shape):([\s\S]+)$/;
+
 // Workspace navigation only reflects facade state. Mode and tab changes use the same
 // App.invoke entry point as mesh controls; no hidden UI-only session is maintained here.
 class WorkspaceUI {
@@ -183,6 +185,9 @@ class Panel {
     const targets = bench.focus_targets();
     this.focusSelect = el("select", { "aria-label": T.secFocus, on: { change: () => this.onFocus() } });
     this.focusSelect.appendChild(el("option", { value: "", text: T.optWholeModel }));
+    this.focusSphereOption = el("option", { value: "@sphere", text: T.optFocusSphere });
+    this.focusSphereOption.disabled = true;
+    this.focusSelect.appendChild(this.focusSphereOption);
     const groups = [["shapes", T.grpShapes, "shape"], ["bones", T.grpBones, "bone"], ["morphs", T.grpMorphs, "morph"]];
     for (const [key, title, kind] of groups) {
       if (!targets[key].length) continue;
@@ -433,6 +438,7 @@ class Panel {
   onFocus() {
     const v = this.focusSelect.value;
     if (!v) return this.app.invoke("focus_all");
+    if (v === "@sphere") return;
     const i = v.indexOf(":"), kind = v.slice(0, i), name = v.slice(i + 1);
     this.app.invoke("focus_" + kind, name);
   }
@@ -478,23 +484,27 @@ class Panel {
       if (force || document.activeElement !== inp) inp.value = light[key];
     }
   }
-  refresh() {
-    this.slotsPanel.refresh();
-    const bench = this.bench, view = bench.view, state = view.as_dict();
-    const preset = state.preset;
-    for (const [name, b] of this.presetButtons) b.classList.toggle("on", name === preset);
-
-    // aim
-    const focusValue = state.focus ? state.focus.name : "";
-    if (focusValue && !Array.from(this.focusSelect.options).some((o) => o.value === focusValue)) {
+  showFocus(focus) {
+    const custom = focus !== null && !NAMED_FOCUS.test(focus.name ?? "");
+    this.focusSphereOption.hidden = !custom;
+    const focusValue = custom ? "@sphere" : focus?.name ?? "";
+    if (!custom && focusValue && !Array.from(this.focusSelect.options).some((o) => o.value === focusValue)) {
       // the target came from the command line as a substring - the core has already worked out the
       // sphere, so show it as it is
       this.focusSelect.appendChild(el("option", { value: focusValue, text: focusValue + T.focusFromCli }));
     }
     this.focusSelect.value = focusValue;
-    this.focusInfo.textContent = state.focus
-      ? T.focusCentre + state.focus.centre.join(" ") + T.focusRadius + state.focus.radius + T.focusPadding + bench.settings.focusPadding
+    this.focusInfo.textContent = focus
+      ? T.focusCentre + focus.centre.join(" ") + T.focusRadius + focus.radius + T.focusPadding + this.bench.settings.focusPadding
       : T.frameCoversAll;
+  }
+
+  refresh() {
+    this.slotsPanel.refresh();
+    const bench = this.bench, view = bench.view, state = view.as_dict();
+    const preset = state.preset;
+    for (const [name, b] of this.presetButtons) b.classList.toggle("on", name === preset);
+    this.showFocus(state.focus);
 
     // shapes
     for (const [name, box] of this.partBoxes) box.checked = view.is_visible(name);
@@ -570,8 +580,13 @@ class Panel {
     if (state.width !== st.imageWidth || state.height !== st.imageHeight)
       parts.push("--size", state.width + "x" + state.height);
     if (state.focus) {
-      const i = state.focus.name.indexOf(":");
-      parts.push("--focus-" + state.focus.name.slice(0, i), q(state.focus.name.slice(i + 1)));
+      const named = NAMED_FOCUS.exec(state.focus.name ?? "");
+      if (named) {
+        parts.push("--focus-" + named[1], q(named[2]));
+      } else {
+        const focus = bench.view_state(true).focus;
+        parts.push("--focus-sphere=" + [...focus.centre, focus.radius].join(","));
+      }
     }
     // The capsule layer: the skeleton is named outright, even though render would have found it
     // beside the mesh on its own - and so is the ragdoll the bodies stand on, wherever it came from.

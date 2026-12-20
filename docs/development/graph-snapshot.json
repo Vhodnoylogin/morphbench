@@ -1139,6 +1139,11 @@
       "relation": "observed-on",
       "source_id": "task-c14d4d9cff3147169f712efca8b15a88-1143c0aa",
       "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-797446f5e926454aa7a668869a231582-1143c0aa",
+      "target_id": "morphbench-cbpc-source-authoring"
     }
   ],
   "nodes": [
@@ -2283,6 +2288,16 @@
         "commit": "3a64c50d671dc11a48b4ef856788ac8ac2eeae47",
         "artifact": "9b1283b112b9d67eeb29339170c86ac607c4730bd3bf892b4b2c62a60aa92326",
         "locator": "workspace/task-c14d4d9cff3147169f712efca8b15a88"
+      }
+    },
+    {
+      "id": "task-797446f5e926454aa7a668869a231582-1143c0aa",
+      "kind": "observation",
+      "payload": {
+        "title": "Proposed 19 feature links and 57 W4 evidence contracts. Lean and Z3 checked abstract gates only. Review knowledge/product-plans/w4-coverage-1220/README.md before historical reconciliation and product model binding. No authority change.",
+        "commit": "ede6de2cda40823257e14f8f4a3f113b86b46f8b",
+        "artifact": "fc799b6634df2f7b1b4bb3bd41dd8e8ebee788f4024e12e25ad4ec3686e92cfe",
+        "locator": "workspace/task-797446f5e926454aa7a668869a231582"
       }
     }
   ],

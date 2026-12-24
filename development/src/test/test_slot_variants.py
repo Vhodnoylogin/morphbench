@@ -106,6 +106,14 @@ class TestLocalVariants(PlacementFixture):
         self.bench.slots_variant_select("one")
         self.assertEqual(self.bench.slots_state()["selected"], "belt")
         original = self.bench.slots_session()
+        variant = self.bench.slots_variants()[0]
+        variant["inherited"]["center"][0] += 1
+        self.assertNotEqual(variant["inherited"]["center"], variant["effective"]["center"])
+        variant["effective"]["rotation"][0].clear()
+        original_copy = self.bench.slots_session()
+        self.bench.slots_restore(original_copy)
+        original_copy["project"]["placements"][0]["rotation"].clear()
+        self.assertEqual(self.bench.slots_session(), original)
         with self.assertRaises(ValueError):
             self.bench.slots_variant_add("two", "belt")
         self.assertEqual(self.bench.slots_session(), original)

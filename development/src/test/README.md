@@ -175,3 +175,26 @@ and parallel runs can exhaust their process time budget under filesystem content
 UTF-8 boundaries, the hard ceiling, validation/auth/allocation deadlines, finite pending/URL
 TTLs, queued timer/frame replacement, cancellation and exact resource ownership. Browser
 qualification separately downloads a representative 20 MiB geometry JSON and checks its hash.
+
+## Morph performance
+
+Run [the timing script](../../tools/benchmark_morphs.py) from the source root in PowerShell.
+To measure another checkout with the same fixtures, pass its root via `--checkout`.
+Both checkouts must have the `development/src` layout.
+
+```powershell
+$env:PYTHONHASHSEED = '0'
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -B development/tools/benchmark_morphs.py
+```
+
+Use the same Python and NumPy versions. Each result is the median time per call over
+nine batches on synthetic meshes. The slider changes on every edit. Cold measurements
+create a fresh analyzer per call. The remaining operations reuse a loaded model.
+The short `missing_morphs` query contains two known names and the same missing name twice.
+The `full` query checks the entire list plus one missing name. The `morphs` control
+measures sorted enumeration.
+The KiB column reports peak allocations tracked by `tracemalloc` on one separate call.
+File parsing, application startup and rendering are outside the timed region.
+Correctness tests have no timing thresholds.

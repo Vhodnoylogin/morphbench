@@ -1,19 +1,7 @@
-"""Command line of the workbench - a client of the facade like every other layer.
+"""CLI client of the MorphBench facade.
 
-There is not a single computation here: arguments are parsed, a method of `MorphBench`
-is called, and the result is handed to a presenter. That is exactly why anything a window
-can do, this can do too.
-
-The usage text the user sees is not here: it lives under the key `cli.usage` in
-`locale/<language>/cli.json`, like every other string this program prints. So does every
-argparse help line. The language is settled at the top of `main()` - before the parser is
-built, because the help is put together at construction, not at printing.
-
-The commands themselves are a table, `COMMANDS`, at module level: a name, the key of its
-help, the function it dispatches to, what it does about a mesh, and its arguments. `main()`
-only loops over it. Adding a command is one entry rather than a few lines inside a function
-that no check could reach - and the table can be read on its own, which is how the catalogue
-check gets at the keys of the help lines (`catalogue_keys`).
+COMMANDS stores untranslated help keys. Config selects the language before
+argparse builds the parser, including help for withheld commands in catalogue_keys().
 """
 from __future__ import annotations
 
@@ -58,20 +46,15 @@ import errno                                  # noqa: E402
 
 from morphbench import MorphBench            # noqa: E402
 from morphbench.config import Config       # noqa: E402
-from morphbench.i18n import t, use         # noqa: E402
+from morphbench.i18n import t         # noqa: E402
 from morphbench.journal import Journal, StreamSink   # noqa: E402
 from presenters import ppb, text             # noqa: E402
 
-# Refusals of the facade: the command line shows these as one line, not as a traceback.
-#: What counts as "the user named something impossible" rather than a fault of the
-#: program. RuntimeError is in the list because the facade raises it for exactly that
-#: - no mesh open, no morph file beside it, no skeleton, everything hidden - and
-#: `presenters/serve.py` has always answered those with 400 rather than a stack trace.
-#: The command line said the same thing with a traceback until this was noticed.
+# Expected user errors share the HTTP layer's refusal semantics.
 _REFUSALS = (ValueError, PermissionError, FileNotFoundError, FileExistsError, KeyError, RuntimeError)
 
 
-def _bench(args) -> MorphBench:
+def _bench(args, *, optional=False) -> MorphBench:
     """Open a mesh: by a path, or by an entry of the catalogue (`--entry`, `--root`)."""
     bench = MorphBench()
     entry = getattr(args, "entry", None)
@@ -81,8 +64,8 @@ def _bench(args) -> MorphBench:
     elif args.nif:
         bench.open(args.nif, args.tri)
     elif not getattr(args, "skeleton", None):
-        # A skeleton stands on its own: the capsules can be looked at without a body.
-        # Only fitting and clearance want the body, and they say so themselves.
+        if optional:
+            return bench
         raise ValueError(t("cli.err.noMesh"))
     if getattr(args, "skeleton", None):
         bench.open_skeleton(args.skeleton)
@@ -147,61 +130,56 @@ def _yesno(value) -> str:
     return t("cli.yes") if value else t("cli.no")
 
 
-def _out(args, data, columns=None, empty=None) -> None:
+def _out(args, data, columns=None, empty=None, *, render=None) -> int:
+    """Write one successful command result. JSON bypasses all display formatting."""
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     elif columns is not None:
         print(text.table(data, columns, t("cli.empty.empty") if empty is None else empty))
     else:
-        print(data)
+        print(render(data) if render else data)
+    return 0
 
 
 def cmd_summary(args) -> int:
-    data = _bench(args).summary()
-    _out(args, data if args.json else text.summary(data))
-    return 0
+    return _out(args, _bench(args).summary(), render=text.summary)
 
 
 def cmd_visibility(args) -> int:
     report = _bench(args).file_visibility()
     if args.json:
-        _out(args, report)
-        return 0
+        return _out(args, report)
     def label(hidden):
         return t("visibility.unknown") if hidden is None else t("visibility.hidden") if hidden else t("visibility.visible")
+
     rows = [{"name": row["name"], "local": label(row["localHidden"]),
              "inherited": label(row["inheritedHidden"]), "file": label(row["effectiveHidden"]),
              "complete": _yesno(row["complete"]), "inspection": _yesno(row["inspectionVisible"])}
             for row in report["shapes"]]
     print(t("visibility.scope"))
-    _out(args, rows, [("name", t("visibility.colName")), ("local", t("visibility.colLocal")),
-                     ("inherited", t("visibility.colInherited")), ("file", t("visibility.colFile")),
-                     ("complete", t("visibility.colComplete")), ("inspection", t("visibility.colInspection"))])
-    return 0
+    return _out(args, rows, [("name", t("visibility.colName")), ("local", t("visibility.colLocal")),
+                            ("inherited", t("visibility.colInherited")), ("file", t("visibility.colFile")),
+                            ("complete", t("visibility.colComplete")), ("inspection", t("visibility.colInspection"))])
 
 
 def cmd_shapes(args) -> int:
-    _out(args, _bench(args).shapes(),
-         _columns("name", "vertices", "triangles", "bones", "morphs", "bounds", name="shape"))
-    return 0
+    return _out(args, _bench(args).shapes(),
+                _columns("name", "vertices", "triangles", "bones", "morphs", "bounds", name="shape"))
 
 
 def cmd_bones(args) -> int:
-    _out(args, _bench(args).bones(args.shape, args.find),
-         _columns("bone", "vertices"))
-    return 0
+    return _out(args, _bench(args).bones(args.shape, args.find),
+                _columns("bone", "vertices"))
 
 
 def cmd_morphs(args) -> int:
-    _out(args, _bench(args).morph_stats(args.morph, args.shape),
-         _columns("shape", "morph", "vertices", "maxShift", "meanShift", "bounds", maxShift="max", meanShift="mean"))
-    return 0
+    return _out(args, _bench(args).morph_stats(args.morph, args.shape),
+                _columns("shape", "morph", "vertices", "maxShift", "meanShift", "bounds", maxShift="max", meanShift="mean"))
 
 
 def cmd_empty(args) -> int:
     rows = _bench(args).empty_morphs()
-    _out(args, rows, _columns("shape", "morph"), t("cli.empty.noEmptyMorphs"))
-    return 0
+    return _out(args, rows, _columns("shape", "morph"), t("cli.empty.noEmptyMorphs"))
 
 
 def cmd_missing(args) -> int:
@@ -232,42 +210,35 @@ def cmd_strain(args) -> int:
     bench = _bench(args)
     if args.pairs:
         rows = bench.strain_pairs(args.amount, args.threshold, args.top, args.by)
-        _out(args, rows if args.json else text.strain_pairs(rows))
-        return 0
+        return _out(args, rows, render=text.strain_pairs)
     if args.slider:
         _sliders(bench, args.slider)
         rows = bench.strain_set(None, args.threshold)
-        _out(args, rows if args.json else text.strain_set(rows))
-        return 0
-    _out(args, bench.strain(args.amount, args.threshold, args.morph),
-         _columns("shape", "morph", "maxStrain", "p99Strain", "overThreshold", "worstBounds",
-                  maxStrain="max", p99Strain="p99", overThreshold="edgesOver"))
-    return 0
+        return _out(args, rows, render=text.strain_set)
+    return _out(args, bench.strain(args.amount, args.threshold, args.morph),
+                _columns("shape", "morph", "maxStrain", "p99Strain", "overThreshold", "worstBounds",
+                         maxStrain="max", p99Strain="p99", overThreshold="edgesOver"))
 
 
 def cmd_budget(args) -> int:
     """Amplitude budget: at what value each slider crosses the strain threshold."""
     rows = _bench(args).budget(args.threshold)
-    _out(args, rows if args.json else text.budget(rows))
-    return 0
+    return _out(args, rows, render=text.budget)
 
 
 def cmd_layers(args) -> int:
-    _out(args, _bench(args).layers(args.morph, args.base, args.adjacent),
-         _columns("follower", "followerMax", "baseMax", "ratio", "missing", "contact", "adjacent", "expectedMax",
-                  missing="notFollowing"),
-         t("cli.empty.noAdjacentCovers") if args.adjacent else None)
-    return 0
+    return _out(args, _bench(args).layers(args.morph, args.base, args.adjacent),
+                _columns("follower", "followerMax", "baseMax", "ratio", "missing", "contact", "adjacent", "expectedMax",
+                         missing="notFollowing"),
+                t("cli.empty.noAdjacentCovers") if args.adjacent else None)
 
 
 def cmd_binding(args) -> int:
     bench = _bench(args)
     shape = args.shape or bench.base_shape()
     if args.json:
-        print(json.dumps({"touched": bench.morph_bones(shape, args.morph),
-                          "leftBehind": bench.bones_left_behind(shape, args.morph)},
-                         ensure_ascii=False, indent=2))
-        return 0
+        return _out(args, {"touched": bench.morph_bones(shape, args.morph),
+                           "leftBehind": bench.bones_left_behind(shape, args.morph)})
     print(t("cli.msg.bonesMoved"))
     print(text.table(bench.morph_bones(shape, args.morph),
                      _columns("bone", "share"), t("cli.empty.none")))
@@ -290,14 +261,12 @@ def cmd_focus(args) -> int:
         else:
             state = bench.focus_shape(args.shape)
         focus = state["focus"]
-        _out(args, focus if args.json else t(
-            "cli.msg.looking", name=focus["name"], radius=focus["radius"],
-            centre=" ".join("%g" % x for x in focus["centre"])))
-        return 0
+        return _out(args, focus if args.json else t(
+                   "cli.msg.looking", name=focus["name"], radius=focus["radius"],
+                   centre=" ".join("%g" % x for x in focus["centre"])))
     targets = bench.focus_targets()
     if args.json:
-        print(json.dumps(targets, ensure_ascii=False, indent=2))
-        return 0
+        return _out(args, targets)
     cols = _columns("name", "centre", "radius", name="target")
     for kind, title in (("shapes", _col("shapeKind")), ("bones", _col("boneKind")),
                         ("morphs", _col("morphKind"))):
@@ -373,8 +342,7 @@ def cmd_chains(args) -> int:
     if getattr(args, "only", None):
         bench.only([s.strip() for s in args.only.split(",") if s.strip()])
     rows = bench.chains(args.engine, bench.visible_shapes() if args.only else None)
-    _out(args, rows if args.json else text.chains(rows))
-    return 0
+    return _out(args, rows, render=text.chains)
 
 
 def _physics_check(bench: MorphBench, args, layer) -> int:
@@ -448,20 +416,14 @@ def cmd_bounds(args) -> int:
     """Bounding spheres of the shapes: the one in the file, the one the geometry reaches
     out to, the one it needs; --write puts the corrected ones into a new file."""
     bench = _bench(args)
-    if args.write:
-        result = bench.bounds_write(args.write, args.shape, args.margin, shrink=args.shrink)
-        if args.json:
-            _out(args, result)
-        else:
-            kept = (t("cli.msg.boundsKept", count=len(result["kept"]))
-                    if result["kept"] else "")
-            _out(args, text.bounds(result["rows"]) + "\n"
-                 + t("cli.msg.boundsWritten", path=result["saved"],
-                     count=len(result["shapes"]), kept=kept))
-        return 0
-    rows = bench.bounds(args.shape, args.margin)
-    _out(args, rows if args.json else text.bounds(rows))
-    return 0
+    if not args.write:
+        return _out(args, bench.bounds(args.shape, args.margin), render=text.bounds)
+    result = bench.bounds_write(args.write, args.shape, args.margin, shrink=args.shrink)
+    if args.json:
+        return _out(args, result)
+    kept = t("cli.msg.boundsKept", count=len(result["kept"])) if result["kept"] else ""
+    return _out(args, text.bounds(result["rows"]) + "\n" + t(
+        "cli.msg.boundsWritten", path=result["saved"], count=len(result["shapes"]), kept=kept))
 
 
 def cmd_colliders(args) -> int:
@@ -478,8 +440,7 @@ def cmd_colliders(args) -> int:
         fit = {r["bone"]: r for r in bench.collider_clearance(args.find)}
         for row in rows:
             row["clearance"] = fit.get(row["bone"])
-    _out(args, rows if args.json else text.colliders(rows))
-    return 0
+    return _out(args, rows, render=text.colliders)
 
 
 def cmd_fit(args) -> int:
@@ -497,15 +458,13 @@ def cmd_fit(args) -> int:
     if args.save:
         result["saved"] = bench.collider_save(args.save)
     if args.json:
-        _out(args, result)
-        return 0
+        return _out(args, result)
     lines = [text.fitted(rows)]
     if args.save:
         lines.append(t("cli.msg.skeletonSaved", path=result["saved"]))
     if args.ppb:
         lines.append("\n".join(result["ppb"]))
-    _out(args, "\n".join(lines))
-    return 0
+    return _out(args, "\n".join(lines))
 
 
 def cmd_render(args) -> int:
@@ -513,9 +472,8 @@ def cmd_render(args) -> int:
     bench = _bench(args)
     _apply_view(bench, args)
     path = Raster(bench).save(args.out)
-    _out(args, {"saved": str(path), "view": bench.view_state(),
-                "sliders": bench.sliders()} if args.json else t("cli.msg.frame", path=path))
-    return 0
+    return _out(args, {"saved": str(path), "view": bench.view_state(),
+                       "sliders": bench.sliders()} if args.json else t("cli.msg.frame", path=path))
 
 
 def cmd_sheet(args) -> int:
@@ -524,23 +482,29 @@ def cmd_sheet(args) -> int:
     _apply_view(bench, args)
     views = [v.strip() for v in args.views.split(",")] if args.views else None
     saved = Raster(bench).contact_sheet(args.out, views, args.prefix)
-    _out(args, {"saved": [str(p) for p in saved]} if args.json
-         else "\n".join(str(p) for p in saved))
-    return 0
+    return _out(args, {"saved": [str(p) for p in saved]} if args.json
+                else "\n".join(str(p) for p in saved))
+
+
+def _page_mode(bench, args):
+    bench.workspace_mode(args.mode)
+    if args.slots_project:
+        from presenters import body_slots
+        body_slots.load_into(bench, body_slots.read_project(args.slots_project))
 
 
 def cmd_web(args) -> int:
     from presenters.web import WebPage
     bench = _bench(args)
     _apply_view(bench, args)
-    bench.workspace_mode(args.mode)
-    if args.slots_project:
-        from presenters import body_slots
-        body_slots.load_into(bench, body_slots.read_project(args.slots_project))
+    _page_mode(bench, args)
     path = WebPage(bench).save(args.out)
-    _out(args, {"saved": str(path), "view": bench.view_state(),
-                "sliders": bench.sliders()} if args.json else t("cli.msg.page", path=path))
-    return 0
+    return _out(args, {"saved": str(path), "view": bench.view_state(),
+                       "sliders": bench.sliders()} if args.json else t("cli.msg.page", path=path))
+
+
+def _json_document(value) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
 def cmd_slots(args) -> int:
@@ -552,7 +516,7 @@ def cmd_slots(args) -> int:
     outputs = [value for value in (args.out, args.package, args.session_out, args.preset_out) if value]
     if len({os.path.normcase(os.path.abspath(value)) for value in outputs}) != len(outputs):
         raise ValueError(t("slots.outputs"))
-    bench = _bench(args) if args.nif or args.skeleton or getattr(args, "entry", None) is not None else MorphBench()
+    bench = _bench(args, optional=True)
     bench.slots_mode("slots")
     if args.project:
         body_slots.load_into(bench, body_slots.read_project(args.project))
@@ -569,23 +533,21 @@ def cmd_slots(args) -> int:
     bench.slots_replay(actions)
     schema = None if args.editor else body_slots.to_schema(bench)
     inputs = (args.project, args.recipe, args.nif, args.tri, args.skeleton, args.hkx)
-    saved = []
     # Prepare every requested document before writing the first output file.
     documents = []
     if args.out:
-        documents.append((args.out, (json.dumps(schema, ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
+        documents.append((args.out, _json_document(schema)))
     if args.package:
         documents.append((args.package, body_slots.package(bench)))
     if args.session_out:
-        documents.append((args.session_out, (json.dumps(bench.slots_recipe(), ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
+        documents.append((args.session_out, _json_document(bench.slots_recipe())))
     if args.preset_out:
         name = bench.slots_state()["selectedVariant"]
         if name is None:
             raise ValueError(t("slots.presetSelection"))
         preset = body_slots.placement_preset(bench.slots_variant_preset(name))
-        documents.append((args.preset_out, (json.dumps(preset, ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
-    for path, data in documents:
-        saved.append(body_slots.write_new(path, data, inputs))
+        documents.append((args.preset_out, _json_document(preset)))
+    saved = [body_slots.write_new(path, data, inputs) for path, data in documents]
     result = bench.slots_state() if args.editor else {
         "project": schema, "effective": bench.slots_effective(), "preview": bench.slots_preview(), "session": bench.slots_session()}
     result["saved"] = saved
@@ -598,8 +560,7 @@ def cmd_env(args) -> int:
     falls back to."""
     env = MorphBench().environment()
     if args.json:
-        print(json.dumps(env, ensure_ascii=False, indent=2))
-        return 0
+        return _out(args, env)
     print(t("cli.env.insideMo2", yes=_yesno(env["insideMo2"])))
     print(t("cli.env.root", root=env["dataRoot"] or t("cli.env.rootUnset")))
     print(t("cli.env.games", games=", ".join("%s (%s)" % (g["game"], g["root"])
@@ -615,26 +576,21 @@ def cmd_workspace(args) -> int:
                                   (args.runtime_evidence, args.runtime_stage, args.runtime_animation))
             or args.slider and not (args.session_out or args.parity_out)):
         raise ValueError(t("physicsw.evidenceOutput"))
-    bench = _bench(args) if args.nif or args.skeleton or getattr(args, "entry", None) is not None else MorphBench()
+    bench = _bench(args, optional=True)
     actions = []
-    if args.physics_config:
-        path = Path(args.physics_config)
+    for source, kind, method in ((args.physics_config, args.kind, "physics_replace"),
+                                 (args.ppb_config, "ppb", "ppb_replace")):
+        if not source:
+            continue
+        path = Path(source)
         raw = path.read_bytes()
-        if len(raw) > int(bench.cfg["physicsMaxChars"]) * 4:
+        limit = int(bench.cfg["physicsMaxChars"])
+        if len(raw) > limit * 4:
             raise ValueError(t("workspace.large"))
-        document = parse_document(args.kind, raw.decode("utf-8"),
-                                  max_chars=int(bench.cfg["physicsMaxChars"]),
+        document = parse_document(kind, raw.decode("utf-8"), max_chars=limit,
                                   max_fields=int(bench.cfg["physicsMaxFields"]),
-                                  source_name=path.name)
-        actions.append({"method": "physics_replace", "args": [document]})
-    if args.ppb_config:
-        raw = Path(args.ppb_config).read_bytes()
-        if len(raw) > int(bench.cfg["physicsMaxChars"]) * 4:
-            raise ValueError(t("workspace.large"))
-        document = parse_document("ppb", raw.decode("utf-8"),
-                                  max_chars=int(bench.cfg["physicsMaxChars"]),
-                                  max_fields=int(bench.cfg["physicsMaxFields"]))
-        actions.append({"method": "ppb_replace", "args": [document]})
+                                  source_name=path.name if kind != "ppb" else None)
+        actions.append({"method": method, "args": [document]})
     if args.recipe:
         recipe = body_slots.read_project(args.recipe)
         actions += bench.workspace_actions(recipe)
@@ -645,29 +601,32 @@ def cmd_workspace(args) -> int:
         actions.append({"method": "respect_file_visibility", "args": [True, args.show_file_hidden]})
     bench.workspace_replay(actions)
     _sliders(bench, args.slider)
-    # A saved session is a complete preview, unlike an incremental action patch.
-    # Explicitly retain the observed final weight, including the neutral zero.
-    saved_actions = [row for row in actions if row["method"] != "physics_weight"]
-    saved_actions.append({"method": "physics_weight", "args": [bench.physics_state()["previewWeight"]]})
-    if args.session_out and args.slider:
-        source = bench.morph_source()
-        if source is None:
-            raise ValueError(t("workspace.morphSource"))
-        saved_actions = [row for row in saved_actions if row["method"] != "morph_restore"]
-        saved_actions.append({"method": "morph_restore", "args": [source, list(bench.sliders().items())]})
-    if args.session_out and len(saved_actions) > int(bench.cfg["workspaceActionLimit"]):
-        raise ValueError(t("workspace.invalid", field="actions"))
-    recipe = {"format": "morphbench-workspace", "version": 1,
-              "source": bench.workspace_source(), "actions": saved_actions}
+    # Preserve the final weight (including zero) and ordered slider values in a saved preview.
+    physics = bench.physics_state()
     documents = []
+    if args.session_out:
+        replaced = {"physics_weight"}
+        if args.slider:
+            replaced.add("morph_restore")
+        saved_actions = [row for row in actions if row["method"] not in replaced]
+        saved_actions.append({"method": "physics_weight", "args": [physics["previewWeight"]]})
+        if args.slider:
+            source = bench.morph_source()
+            if source is None:
+                raise ValueError(t("workspace.morphSource"))
+            saved_actions.append({"method": "morph_restore", "args": [source, list(bench.sliders().items())]})
+        if len(saved_actions) > int(bench.cfg["workspaceActionLimit"]):
+            raise ValueError(t("workspace.invalid", field="actions"))
+        recipe = {"format": "morphbench-workspace", "version": 1,
+                  "source": bench.workspace_source(), "actions": saved_actions}
     if args.config_out:
-        if bench.physics_state()["document"] is None:
+        if physics["document"] is None:
             raise ValueError(t("workspace.invalid", field="document"))
         documents.append((args.config_out, bench.physics_export().encode("utf-8")))
     if args.ppb_out:
         documents.append((args.ppb_out, bench.ppb_export().encode("utf-8")))
     if args.session_out:
-        documents.append((args.session_out, (json.dumps(recipe, ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
+        documents.append((args.session_out, _json_document(recipe)))
     outputs = [value for value in (args.config_out, args.ppb_out, args.skeleton_out, args.session_out, args.parity_out) if value]
     inputs = [value for value in (args.nif, args.tri, args.skeleton, args.hkx, args.recipe,
                                   args.physics_config, args.ppb_config, args.runtime_evidence) if value]
@@ -687,7 +646,7 @@ def cmd_workspace(args) -> int:
         saved.append(bench.collider_save(args.skeleton_out))
     saved += [body_slots.write_new(path, data, inputs) for path, data in documents]
     result = {"workspace": bench.workspace_state(), "colliders": bench.collider_editor_payload(), "sliders": bench.sliders(),
-              "physics": bench.physics_state(), "ppb": bench.ppb_state(), "envelopes": bench.physics_envelopes(), "saved": saved}
+              "physics": physics, "ppb": bench.ppb_state(), "envelopes": bench.physics_envelopes(), "saved": saved}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
@@ -705,8 +664,7 @@ def cmd_addons(args) -> int:
         bench.addon_update(args.update)
     if args.enable or args.disable:
         bench.addon_enable(args.enable or args.disable, bool(args.enable))
-    _out(args, bench.addons())
-    return 0
+    return _out(args, bench.addons())
 
 
 def cmd_catalog(args) -> int:
@@ -716,9 +674,8 @@ def cmd_catalog(args) -> int:
     if args.find:
         low = args.find.lower()
         rows = [r for r in rows if low in r["name"].lower()]
-    _out(args, rows, _columns("index", "name", "kind", name="mesh", kind="morphKind"),
-         t("cli.empty.noMeshesWithMorphs") if not args.all else t("cli.empty.noMeshes"))
-    return 0
+    return _out(args, rows, _columns("index", "name", "kind", name="mesh", kind="morphKind"),
+                t("cli.empty.noMeshesWithMorphs") if not args.all else t("cli.empty.noMeshes"))
 
 
 def cmd_serve(args) -> int:
@@ -732,10 +689,7 @@ def cmd_serve(args) -> int:
     from presenters.serve import ServerLink, WebServer
     bench = MorphBench()
     cfg = bench.cfg
-    bench.workspace_mode(args.mode)
-    if args.slots_project:
-        from presenters import body_slots
-        body_slots.load_into(bench, body_slots.read_project(args.slots_project))
+    _page_mode(bench, args)
     link = ServerLink(args.host or cfg["serveHost"],
                       cfg["servePort"] if args.port is None else args.port)
     if args.status:
@@ -791,8 +745,7 @@ def _serve_status(bench: MorphBench, link, args) -> int:
     status["hereDataRoot"] = here["dataRoot"]
     status["hereCandidates"] = here["candidates"]     # what this process sees in game Data
     if args.json:
-        _out(args, status)
-        return 0
+        return _out(args, status)
     lines = [t("cli.status.server", state=t(_STATES[status["state"]]), url=status["url"])]
     if status["state"] == "ours":
         lines.append(t("cli.status.serverEnv", yes=_yesno(status["insideMo2"]),
@@ -801,8 +754,7 @@ def _serve_status(bench: MorphBench, link, args) -> int:
                        else t("cli.status.meshes", count=status["meshes"])))
     lines.append(t("cli.status.here", yes=_yesno(here["insideMo2"]),
                    data=here["dataRoot"] or t("cli.no")))
-    _out(args, "\n".join(lines))
-    return 0
+    return _out(args, "\n".join(lines))
 
 
 def _serve_stop(link, args) -> int:
@@ -810,8 +762,7 @@ def _serve_stop(link, args) -> int:
     if state != "ours":
         raise ValueError(t("cli.err.nothingToStop", url=link.url, state=t(_STATES[state])))
     got = link.shutdown()
-    _out(args, got if args.json else t("cli.msg.stopped", url=got["url"]))
-    return 0
+    return _out(args, got if args.json else t("cli.msg.stopped", url=got["url"]))
 
 
 def _hand_over(bench: MorphBench, link, args) -> int:
@@ -827,12 +778,11 @@ def _hand_over(bench: MorphBench, link, args) -> int:
         raise ValueError(t("serve.openMeshOnPage", url=link.url))
     if not args.no_browser:
         link.open_page(mode=args.mode)
-    _out(args, {"started": False, "url": link.url, "root": there.get("root") if handed is None
-                else handed["root"], "handed": handed, "insideMo2": there["insideMo2"]}
-         if args.json else
-         t("serve.alreadyUp", url=link.url) + ("" if handed is None else "\n" + t(
-             "serve.handedRoot", root=handed["root"], meshes=handed["meshes"])))
-    return 0
+    return _out(args, {"started": False, "url": link.url, "root": there.get("root") if handed is None
+                       else handed["root"], "handed": handed, "insideMo2": there["insideMo2"]}
+                if args.json else
+                t("serve.alreadyUp", url=link.url) + ("" if handed is None else "\n" + t(
+                    "serve.handedRoot", root=handed["root"], meshes=handed["meshes"])))
 
 
 #: What a command does about a mesh. `MESH_NONE` is not "optional with no default": those
@@ -843,15 +793,7 @@ MESH_NONE = "none"
 
 
 class Arg:
-    """One argument of a command, as data. `flags` and `options` are argparse's own and are
-    passed through untouched; the help is held as a KEY.
-
-    A key and not a text, because this table is built when the module is imported - long
-    before `main()` settles the language - and a text made then would come out in whichever
-    language happened to be loaded first. `add_to` asks for the text at the moment argparse
-    wants it. The key is still spelled out literally here, one line per argument, so a grep
-    for it finds this table; what the catalogue check reads is `catalogue_keys()`.
-    """
+    """One argparse declaration. Help lookup is deferred until parser construction."""
 
     __slots__ = ("flags", "help_key", "options")
 
@@ -867,21 +809,19 @@ class Arg:
         parser.add_argument(*self.flags, **options)
 
 
-class Command:
-    """One subcommand as data: its name, the key of its one-line help, the function it hands
-    the parsed arguments to, what it does about a mesh, and its own arguments.
+def _options(section, *names):
+    """Simple string options whose help key follows the flag, e.g. --session-out."""
+    return tuple(Arg("--" + name, help_key=f"cli.opt.{section}.{name.replace('-', '')}") for name in names)
 
-    Adding a command is one entry in `COMMANDS` below. It used to be a few lines inside a
-    closure of `main()`, which meant the whole command set could only be reached by running
-    the program end to end; a table at module level can be read, counted and checked.
-    """
+
+class Command:
+    """A named CLI operation with a shared mesh preamble and ordered arguments."""
 
     __slots__ = ("name", "help_key", "handler", "mesh", "args")
 
-    def __init__(self, name: str, help_key: str, handler, mesh: str = MESH_REQUIRED,
-                 args=()):
+    def __init__(self, name: str, handler, mesh: str = MESH_REQUIRED, args=()):
         self.name = name
-        self.help_key = help_key
+        self.help_key = "cli.cmd." + name
         self.handler = handler
         self.mesh = mesh
         self.args = tuple(args)
@@ -889,11 +829,10 @@ class Command:
     def add_to(self, sub) -> None:
         parser = sub.add_parser(self.name, help=t(self.help_key))
         if self.mesh != MESH_NONE:
-            parser.add_argument("nif", nargs=None if self.mesh == MESH_REQUIRED else "?",
-                                default=None)
-            parser.add_argument("--tri", default=None)
-            parser.add_argument("--skeleton", default=None, help=t("cli.opt.top.skeleton"))
-            parser.add_argument("--hkx", default=None, help=t("cli.opt.top.hkx"))
+            parser.add_argument("nif", nargs=None if self.mesh == MESH_REQUIRED else "?")
+            parser.add_argument("--tri")
+            parser.add_argument("--skeleton", help=t("cli.opt.top.skeleton"))
+            parser.add_argument("--hkx", help=t("cli.opt.top.hkx"))
             parser.add_argument("--respect-file-visibility", action="store_true", help=t("cli.opt.top.fileVisibility"))
             parser.add_argument("--show-file-hidden", action="store_true", help=t("cli.opt.top.fileHidden"))
             self._json(parser)
@@ -901,9 +840,7 @@ class Command:
         for arg in self.args:
             arg.add_to(arguments)
         if self.mesh == MESH_NONE:
-            # Last, because that is where a command without a mesh preamble has always
-            # printed it, and the order of the options in `--help` is the order they are
-            # added in.
+            # Keep --json last in help for commands without a mesh preamble.
             self._json(parser)
         parser.set_defaults(func=self.handler)
 
@@ -916,196 +853,159 @@ class Command:
 #: The view keys, shared by the three commands that produce a picture. `_apply_view` reads
 #: exactly these, and a command that has none of them simply leaves them unset.
 VIEW_ARGS = (
-    Arg("--entry", default=None, help_key="cli.opt.view.entry"),
-    Arg("--root", default=None, help_key="cli.opt.view.root"),
+    *_options("view", "entry", "root"),
     Arg("--out", required=True),
-    Arg("--view", default=None),
-    Arg("--colour", "--color", dest="colour", default="shade",
+    Arg("--view"),
+    Arg("--colour", "--color", default="shade",
         choices=["shade", "bone", "morph", "strain"]),
-    Arg("--morph", default=None),
+    Arg("--morph"),
     Arg("--slider", action="append", default=[]),
-    Arg("--only", default=None),
-    Arg("--zoom", type=float, default=None),
-    Arg("--look", default=None, help_key="cli.opt.view.look"),
-    Arg("--pan", default=None, help_key="cli.opt.view.pan"),
-    Arg("--size", default=None),
-    Arg("--zoom-at", dest="zoom_at", default=None, help_key="cli.opt.view.zoomat"),
-    Arg("--light", choices=["camera", "world"], default=None, help_key="cli.opt.view.light"),
-    Arg("--light-dir", dest="light_dir", default=None, help_key="cli.opt.view.lightdir"),
-    Arg("--light-power", dest="light_power", default=None,
-        help_key="cli.opt.view.lightpower"),
-    Arg("--focus-bone", dest="focus_bone", default=None),
-    Arg("--focus-morph", dest="focus_morph", default=None),
-    Arg("--focus-shape", dest="focus_shape", default=None),
-    Arg("--focus-sphere", default=None, help_key="cli.opt.view.focusSphere"),
+    Arg("--only"),
+    Arg("--zoom", type=float),
+    *_options("view", "look", "pan"),
+    Arg("--size"),
+    Arg("--zoom-at", help_key="cli.opt.view.zoomat"),
+    Arg("--light", choices=["camera", "world"], help_key="cli.opt.view.light"),
+    *_options("view", "light-dir", "light-power"),
+    Arg("--focus-bone"), Arg("--focus-morph"), Arg("--focus-shape"),
+    Arg("--focus-sphere", help_key="cli.opt.view.focusSphere"),
     Arg("--colliders", action="store_true", help_key="cli.opt.view.colliders"),
     Arg("--bumper", action="store_true", help_key="cli.opt.view.bumper"),
 )
 
-#: Every command of the workbench, in the order `--help` lists them.
+PAGE_ARGS = (
+    Arg("--mode", choices=("mesh", "morphs", "colliders", "physics", "slots"),
+        default="mesh", help_key="cli.opt.workspace.mode"),
+    Arg("--slots-project", help_key="cli.opt.slots.project"),
+)
+
+# Command order is part of --help.
 COMMANDS = (
-    Command("addons", "cli.cmd.addons", cmd_addons, mesh=MESH_NONE, args=(
-        Arg("--install", default=None, help_key="cli.opt.addons.install"),
-        Arg("--load", default=None, help_key="cli.opt.addons.load"),
-        Arg("--update", default=None, help_key="cli.opt.addons.update"),
-        Arg("--enable", default=None, help_key="cli.opt.addons.enable"),
-        Arg("--disable", default=None, help_key="cli.opt.addons.disable"),
-    )),
-    Command("summary", "cli.cmd.summary", cmd_summary),
-    Command("visibility", "cli.cmd.visibility", cmd_visibility),
-    Command("shapes", "cli.cmd.shapes", cmd_shapes),
-    Command("bones", "cli.cmd.bones", cmd_bones, args=(
-        Arg("--shape", default=None),
-        Arg("--find", default=None),
-    )),
-    Command("morphs", "cli.cmd.morphs", cmd_morphs, args=(
-        Arg("--morph", default=None),
-        Arg("--shape", default=None),
-    )),
-    Command("empty", "cli.cmd.empty", cmd_empty),
-    Command("missing", "cli.cmd.missing", cmd_missing, args=(
-        Arg("names", nargs="+"),
-    )),
-    Command("strain", "cli.cmd.strain", cmd_strain, args=(
-        Arg("--morph", default=None),
+    Command("addons", cmd_addons, mesh=MESH_NONE,
+            args=_options("addons", "install", "load", "update", "enable", "disable")),
+    Command("summary", cmd_summary),
+    Command("visibility", cmd_visibility),
+    Command("shapes", cmd_shapes),
+    Command("bones", cmd_bones, args=(Arg("--shape"), Arg("--find"))),
+    Command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
+    Command("empty", cmd_empty),
+    Command("missing", cmd_missing, args=(Arg("names", nargs="+"),)),
+    Command("strain", cmd_strain, args=(
+        Arg("--morph"),
         Arg("--amount", type=float, default=1.0),
-        Arg("--threshold", type=float, default=None, help_key="cli.opt.strain.threshold"),
+        Arg("--threshold", type=float, help_key="cli.opt.strain.threshold"),
         Arg("--slider", action="append", default=[], help_key="cli.opt.strain.slider"),
         Arg("--pairs", action="store_true", help_key="cli.opt.strain.pairs"),
         Arg("--top", type=int, default=10, help_key="cli.opt.strain.top"),
         Arg("--by", choices=["max", "gain"], default="max", help_key="cli.opt.strain.by"),
     )),
-    Command("budget", "cli.cmd.budget", cmd_budget, args=(
-        Arg("--threshold", type=float, default=None, help_key="cli.opt.budget.threshold"),
+    Command("budget", cmd_budget, args=(
+        Arg("--threshold", type=float, help_key="cli.opt.budget.threshold"),
     )),
-    Command("layers", "cli.cmd.layers", cmd_layers, args=(
+    Command("layers", cmd_layers, args=(
         Arg("--morph", required=True),
-        Arg("--base", default=None, help_key="cli.opt.layers.base"),
+        Arg("--base", help_key="cli.opt.layers.base"),
         Arg("--adjacent", action="store_true", help_key="cli.opt.layers.adjacent"),
     )),
-    Command("binding", "cli.cmd.binding", cmd_binding, args=(
-        Arg("--shape", default=None, help_key="cli.opt.binding.shape"),
+    Command("binding", cmd_binding, args=(
+        Arg("--shape", help_key="cli.opt.binding.shape"),
         Arg("--morph", required=True),
     )),
-    Command("chains", "cli.cmd.chains", cmd_chains, args=(
-        Arg("--engine", choices=("smp", "cbpc"), default=None,
+    Command("chains", cmd_chains, args=(
+        Arg("--engine", choices=("smp", "cbpc"),
             help_key="cli.opt.chains.engine"),
-        Arg("--only", default=None, help_key="cli.opt.chains.only"),
-        Arg("--assign", default=None, help_key="cli.opt.chains.assign"),
+        *_options("chains", "only", "assign"),
     )),
-    Command("physics", "cli.cmd.physics", cmd_physics, args=(
+    Command("physics", cmd_physics, args=(
         Arg("--engine", choices=("smp", "cbpc"), required=True,
             help_key="cli.opt.physics.engine"),
-        Arg("--assign", default=None, help_key="cli.opt.physics.assign"),
-        Arg("--out", default=None, help_key="cli.opt.physics.out"),
-        Arg("--check", default=None, help_key="cli.opt.physics.check"),
-        Arg("--percentile", type=float, default=None, help_key="cli.opt.physics.percentile"),
+        *_options("physics", "assign", "out", "check"),
+        Arg("--percentile", type=float, help_key="cli.opt.physics.percentile"),
         Arg("--slider", action="append", default=[]),
-        Arg("--only", default=None, help_key="cli.opt.physics.only"),
+        Arg("--only", help_key="cli.opt.physics.only"),
     )),
-    Command("bounds", "cli.cmd.bounds", cmd_bounds, args=(
-        Arg("--shape", default=None, help_key="cli.opt.bounds.shape"),
-        Arg("--margin", type=float, default=None, help_key="cli.opt.bounds.margin"),
+    Command("bounds", cmd_bounds, args=(
+        Arg("--shape", help_key="cli.opt.bounds.shape"),
+        Arg("--margin", type=float, help_key="cli.opt.bounds.margin"),
         # `--out` is the spelling every other writing command uses; `--write` is kept
         # because links and scripts written before it was unified still say so.
-        Arg("--out", "--write", dest="write", default=None, help_key="cli.opt.bounds.write"),
+        Arg("--out", "--write", dest="write", help_key="cli.opt.bounds.write"),
         Arg("--shrink", action="store_true", help_key="cli.opt.bounds.shrink"),
     )),
-    Command("colliders", "cli.cmd.colliders", cmd_colliders, mesh=MESH_OPTIONAL, args=(
-        Arg("--find", default=None, help_key="cli.opt.colliders.find"),
+    Command("colliders", cmd_colliders, mesh=MESH_OPTIONAL, args=(
+        Arg("--find", help_key="cli.opt.colliders.find"),
         Arg("--clearance", action="store_true", help_key="cli.opt.colliders.clearance"),
     )),
-    Command("focus", "cli.cmd.focus", cmd_focus, args=(
-        Arg("--bone", default=None, help_key="cli.opt.focus.bone"),
-        Arg("--morph", default=None),
-        Arg("--shape", default=None),
+    Command("focus", cmd_focus, args=(
+        Arg("--bone", help_key="cli.opt.focus.bone"),
+        Arg("--morph"),
+        Arg("--shape"),
     )),
-    Command("fit", "cli.cmd.fit", cmd_fit, mesh=MESH_OPTIONAL, args=(
-        Arg("--entry", default=None),
-        Arg("--root", default=None),
-        Arg("--find", default=None, help_key="cli.opt.fit.find"),
-        Arg("--percentile", type=float, default=None, help_key="cli.opt.fit.percentile"),
-        Arg("--bundle", type=int, default=None, help_key="cli.opt.fit.bundle"),
-        Arg("--split", choices=("axis", "kmeans"), default=None,
+    Command("fit", cmd_fit, mesh=MESH_OPTIONAL, args=(
+        Arg("--entry"),
+        Arg("--root"),
+        Arg("--find", help_key="cli.opt.fit.find"),
+        Arg("--percentile", type=float, help_key="cli.opt.fit.percentile"),
+        Arg("--bundle", type=int, help_key="cli.opt.fit.bundle"),
+        Arg("--split", choices=("axis", "kmeans"),
             help_key="cli.opt.fit.split"),
         # As with `bounds`: `--out` everywhere, `--save` still accepted.
-        Arg("--out", "--save", dest="save", default=None, help_key="cli.opt.fit.save"),
+        Arg("--out", "--save", dest="save", help_key="cli.opt.fit.save"),
         Arg("--ppb", action="store_true", help_key="cli.opt.fit.ppb"),
         Arg("--slider", action="append", default=[]),
-        Arg("--only", default=None),
+        Arg("--only"),
     )),
-    Command("render", "cli.cmd.render", cmd_render, mesh=MESH_OPTIONAL, args=VIEW_ARGS),
-    Command("sheet", "cli.cmd.sheet", cmd_sheet, mesh=MESH_OPTIONAL, args=VIEW_ARGS + (
-        Arg("--views", default=None),
+    Command("render", cmd_render, mesh=MESH_OPTIONAL, args=VIEW_ARGS),
+    Command("sheet", cmd_sheet, mesh=MESH_OPTIONAL, args=VIEW_ARGS + (
+        Arg("--views"),
         Arg("--prefix", default="view"),
     )),
-    Command("web", "cli.cmd.web", cmd_web, mesh=MESH_OPTIONAL, args=VIEW_ARGS + (
-        Arg("--mode", choices=("mesh", "morphs", "colliders", "physics", "slots"), default="mesh", help_key="cli.opt.workspace.mode"),
-        Arg("--slots-project", default=None, help_key="cli.opt.slots.project"),
-    )),
-    Command("workspace", "cli.cmd.workspace", cmd_workspace, mesh=MESH_OPTIONAL, args=(
-        Arg("--physics-config", default=None, help_key="cli.opt.workspace.config"),
-        Arg("--ppb-config", default=None, help_key="cli.opt.workspace.ppbconfig"),
-        Arg("--ppb-out", default=None, help_key="cli.opt.workspace.ppbout"),
+    Command("web", cmd_web, mesh=MESH_OPTIONAL, args=VIEW_ARGS + PAGE_ARGS),
+    Command("workspace", cmd_workspace, mesh=MESH_OPTIONAL, args=(
+        Arg("--physics-config", help_key="cli.opt.workspace.config"),
+        Arg("--ppb-config", help_key="cli.opt.workspace.ppbconfig"),
+        Arg("--ppb-out", help_key="cli.opt.workspace.ppbout"),
         Arg("--kind", choices=("fsmp", "cbpc"), default="fsmp", help_key="cli.opt.workspace.kind"),
-        Arg("--recipe", default=None, help_key="cli.opt.workspace.recipe"),
+        Arg("--recipe", help_key="cli.opt.workspace.recipe"),
         Arg("--action", action="append", default=[], help_key="cli.opt.workspace.action"),
-        Arg("--mode", choices=("morphs", "colliders", "physics", "slots"), default=None, help_key="cli.opt.workspace.mode"),
-        Arg("--config-out", default=None, help_key="cli.opt.workspace.configout"),
-        Arg("--skeleton-out", default=None, help_key="cli.opt.workspace.skeletonout"),
-        Arg("--session-out", default=None, help_key="cli.opt.workspace.sessionout"),
-        Arg("--parity-out", default=None, help_key="cli.opt.workspace.parityout"),
+        Arg("--mode", choices=("morphs", "colliders", "physics", "slots"), help_key="cli.opt.workspace.mode"),
+        *_options("workspace", "config-out", "skeleton-out", "session-out", "parity-out"),
         Arg("--slider", action="append", default=[], help_key="cli.opt.workspace.slider"),
-        Arg("--runtime-evidence", default=None, help_key="cli.opt.workspace.runtimeevidence"),
-        Arg("--runtime-stage", default=None, help_key="cli.opt.workspace.runtimestage"),
-        Arg("--runtime-animation", default=None, help_key="cli.opt.workspace.runtimeanimation"),
+        *_options("workspace", "runtime-evidence", "runtime-stage", "runtime-animation"),
     )),
-    Command("slots", "cli.cmd.slots", cmd_slots, mesh=MESH_OPTIONAL, args=(
-        Arg("--project", default=None, help_key="cli.opt.slots.project"),
+    Command("slots", cmd_slots, mesh=MESH_OPTIONAL, args=(
+        Arg("--project", help_key="cli.opt.slots.project"),
         Arg("--provider", default="morphbench", help_key="cli.opt.slots.provider"),
         Arg("--action", action="append", default=[], help_key="cli.opt.slots.action"),
-        Arg("--recipe", default=None, help_key="cli.opt.slots.recipe"),
+        Arg("--recipe", help_key="cli.opt.slots.recipe"),
         Arg("--editor", action="store_true", help_key="cli.opt.slots.editor"),
-        Arg("--session-out", default=None, help_key="cli.opt.slots.sessionout"),
-        Arg("--preset-out", default=None, help_key="cli.opt.slots.presetout"),
-        Arg("--out", default=None, help_key="cli.opt.slots.out"),
-        Arg("--package", default=None, help_key="cli.opt.slots.package"),
+        *_options("slots", "session-out", "preset-out", "out", "package"),
     )),
     # Commands that need no mesh: the surroundings, the catalogue, the page with the list.
-    Command("env", "cli.cmd.env", cmd_env, mesh=MESH_NONE),
-    Command("catalog", "cli.cmd.catalog", cmd_catalog, mesh=MESH_NONE, args=(
-        Arg("root", nargs="?", default=None, help_key="cli.opt.catalog.root"),
+    Command("env", cmd_env, mesh=MESH_NONE),
+    Command("catalog", cmd_catalog, mesh=MESH_NONE, args=(
+        Arg("root", nargs="?", help_key="cli.opt.catalog.root"),
         Arg("--all", action="store_true", help_key="cli.opt.catalog.all"),
-        Arg("--find", default=None, help_key="cli.opt.catalog.find"),
+        Arg("--find", help_key="cli.opt.catalog.find"),
     )),
-    Command("serve", "cli.cmd.serve", cmd_serve, mesh=MESH_NONE, args=(
-        Arg("--mode", choices=("mesh", "morphs", "colliders", "physics", "slots"), default="mesh", help_key="cli.opt.workspace.mode"),
-        Arg("--slots-project", default=None, help_key="cli.opt.slots.project"),
-        Arg("--skeleton", default=None, help_key="cli.opt.top.skeleton"),
-        Arg("--root", default=None, help_key="cli.opt.serve.root"),
-        Arg("--nif", default=None, help_key="cli.opt.serve.nif"),
-        Arg("--tri", default=None),
-        Arg("--host", default=None, help_key="cli.opt.serve.host"),
-        Arg("--port", type=int, default=None, help_key="cli.opt.serve.port"),
+    Command("serve", cmd_serve, mesh=MESH_NONE, args=PAGE_ARGS + (
+        Arg("--skeleton", help_key="cli.opt.top.skeleton"),
+        Arg("--root", help_key="cli.opt.serve.root"),
+        Arg("--nif", help_key="cli.opt.serve.nif"),
+        Arg("--tri"),
+        Arg("--host", help_key="cli.opt.serve.host"),
+        Arg("--port", type=int, help_key="cli.opt.serve.port"),
         Arg("--all", action="store_true", help_key="cli.opt.serve.all"),
-        Arg("--no-browser", dest="no_browser", action="store_true",
+        Arg("--no-browser", action="store_true",
             help_key="cli.opt.serve.nobrowser"),
-        Arg("--parent", type=int, default=None, help_key="cli.opt.serve.parent"),
+        Arg("--parent", type=int, help_key="cli.opt.serve.parent"),
         Arg("--status", action="store_true", help_key="cli.opt.serve.status"),
         Arg("--stop", action="store_true", help_key="cli.opt.serve.stop"),
     )),
 )
 
 
-#: Commands that are built but not offered. The physics side of the workbench - bone chains and
-#: the SMP and CBPC settings worked out from them - is finished code with finished checks, but it
-#: goes out with the release that brings swinging physics to its first consumer, not with this
-#: one. Held back here rather than deleted, so that one truth stays in one place: `cmd_chains`,
-#: `cmd_physics`, `presenters\smp.py` and `presenters\cbpc.py` are untouched, their texts stay
-#: translated, and the checks over the facade go on running. To offer them again, empty this
-#: tuple - nothing else has to change. `catalogue_keys()` deliberately walks the whole table and
-#: not this filtered view: a withheld command keeps its help text, and a text that stops being
-#: checked is a text that rots.
+# Retain the working adapters, translations and tests for both unreleased commands.
 WITHHELD = ("chains", "physics")
 
 
@@ -1115,13 +1015,7 @@ def offered():
 
 
 def catalogue_keys() -> list[str]:
-    """Every localisation key the command table names.
-
-    The rule of this module is that a key is spelled out in the `t()` call, so that a grep
-    and the catalogue check both see it. The table keeps its keys as data instead, because
-    it is built before the language is known - so it hands them over here, and the check
-    reads them from a table rather than from a regular expression over the source.
-    """
+    """Include every command and option key, even for withheld commands."""
     keys = []
     for command in COMMANDS:
         keys.append(command.help_key)
@@ -1148,7 +1042,6 @@ def main(argv=None) -> int:
     # Language is settled BEFORE the parser is built: argparse help is text too,
     # and it is put together at parser construction, not at printing.
     cfg = Config()
-    use(cfg.get("language", "auto"))
     _report_settings(cfg)
     ap = argparse.ArgumentParser(prog="mb", description=t("cli.usage"),
                                  formatter_class=argparse.RawDescriptionHelpFormatter)

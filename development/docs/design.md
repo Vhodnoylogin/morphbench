@@ -142,17 +142,13 @@ through a variable is invisible to `grep` and to the catalogue check; and a tran
 never a default argument value, because defaults are evaluated at import, before the language of
 the run is known (see the `empty` parameter of `presenters.text.table`).
 
-**`use(...)` runs at the top of `main()` in `mb.py`, before the parser is built.** argparse builds
-its help text at parser *construction*, not at printing. Settle the language after the parser is
-built and `--help` comes out in whatever language happened to be loaded first. Same reason the
-`COMMANDS` table in that file holds help **keys** and not texts: the table is built at import,
-when the language is still unknown, and `Command.add_to` asks for the text at the moment argparse
-wants it. That is also why the keys of the table are handed to the catalogue check through
-`mb.catalogue_keys()` - they are spelled out literally in the table, but a search for `t("...")`
-would not see them. For the same reason `i18n.CATALOGUE` reads
-`MORPHBENCH_LANG` at first import and not only when somebody calls `use()`: until a setting is
-read the catalogue is already answering questions, and which language it answers in must not
-depend on which module was imported first.
+**Config selects the CLI language before argparse builds its help.** `main()` constructs
+`Config`, which calls `i18n.use`. `COMMANDS` stores the help keys at import time and
+`Command.add_to` translates them when building the parser. Command names supply
+`cli.cmd.*` keys. For ordinary string options `_options` removes hyphens from the flag
+to form the last part of its key. `mb.catalogue_keys()` exposes both generated and
+explicit keys to the translation tests. `i18n.CATALOGUE` also reads `MORPHBENCH_LANG`
+at first import so messages emitted before settings load respect that override.
 
 **`mb.WITHHELD` holds two finished commands out of the parser, and the code behind them is
 not dead.** `chains` and `physics` - bone chains and the SMP/CBPC settings written from them -

@@ -16,6 +16,15 @@ from __future__ import annotations
 import numpy as np
 
 
+def box_dict(bounds) -> dict | None:
+    """Report axis-aligned bounds in model units, rounded only for display."""
+    lo, hi = bounds if bounds is not None else (None, None)
+    if lo is None:
+        return None
+    return {"min": [round(float(x), 1) for x in lo],
+            "max": [round(float(x), 1) for x in hi]}
+
+
 def vertex_rows(vertices: np.ndarray, indices: np.ndarray) -> np.ndarray:
     """Gather signed file indices quickly and preserve NumPy indexing for other inputs."""
     return vertices.take(indices, axis=0) if indices.dtype.kind == "i" else vertices[indices]

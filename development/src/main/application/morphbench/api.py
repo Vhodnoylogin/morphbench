@@ -1,35 +1,8 @@
-"""The workbench facade - the one set of methods every layer above it goes through.
+"""Shared facade for the CLI, browser, add-ons and rasteriser.
 
-This is the program's API: not a web service, the interface of an object. The command line,
-the rasteriser, the page in the browser and the window that may come later are equal clients
-of one and the same set of methods. That is where the line is drawn here: **every action an
-interface offers has to be a call into this file.** If something can be done with a button and
-cannot be done with a call, the facade is incomplete - and the answer is a method here, not a
-piece of logic grown inside a presenter.
-
-The name of a method is part of the contract: the page's script mirrors this file, and every
-button there calls a `MorphBench` method of the same name, so a feature is looked up in one
-place and explained once. There is deliberately nowhere else for a caller to reach - nothing
-above this file talks to the model, the morphs or the skeleton directly.
-
-The tables and the state that come back are plain data - numbers, strings, lists and
-dictionaries - and go into `json.dumps` with no help. Key names are part of that wire, so they
-never move with the language; every sentence a person reads comes out of the message
-catalogue, which is why no text is written down here. Bulk geometry is the one exception, and
-a deliberate one: vertices, normals and colouring keys come back as numpy arrays. They are
-drawn from rather than read, and a presenter packs them into arrays of its own; spelling them
-out as lists on the way would buy nothing.
-
-There is nothing about the image in here. The most "graphical" things the facade does are to
-hand out the cloud of vertices with the slider values applied, to hand out the colouring key
-as a number per vertex, and to hold the numeric state of the view, aiming the camera at a body
-part included. Turning a key into a colour, a state into pixels or a slider into a widget is a
-presenter's business, and the facade refuses to know about it - which is exactly what lets the
-page and the PNG be built from the same state and agree to the last digit.
-
-It refuses one more thing: to write over what it read. A mesh and a skeleton belong to someone
-else's mod, so `bounds_write` and `collider_save` insist on a new file, and edits travel as a
-mod of their own.
+The browser mirrors public method names. Keep JSON keys stable across locales
+and return bulk geometry as NumPy arrays. Presenters turn numeric view state
+into pixels and controls. Mesh and skeleton edits always go to new files.
 """
 from __future__ import annotations
 
@@ -41,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import Analyzer
-from .bounds import Reach, Sphere, vector_lengths, vertex_rows
+from .bounds import Reach, Sphere, box_dict, vector_lengths, vertex_rows
 from .chains import find_chains
 from .catalog import Catalog, resolve_morph_source
 from .colliders import ColliderSet
@@ -309,7 +282,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
 
     def summary(self) -> dict:
         self._require()
-        lo, hi = self.model.bounds()
+        bounds = self.model.bounds()
         return {
             "nif": str(self.model.path),
             "tri": str(self.morph_set.path) if self.morph_set else None,
@@ -322,8 +295,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "skeleton": str(self.rig.path) if self.rig else None,
             "colliders": self.rig.capsule_count() if self.rig else 0,
             "ragdoll": self.ragdoll(),
-            "bounds": {"min": [round(float(x), 1) for x in lo],
-                       "max": [round(float(x), 1) for x in hi]},
+            "bounds": box_dict(bounds),
         }
 
     def morph_binding(self) -> dict:
@@ -340,13 +312,12 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         out = []
         for name in self.model.shape_names():
             s = self.model.shape(name)
-            lo, hi = s.bounds()
+            bounds = s.bounds()
             out.append({"name": name, "vertices": s.vertex_count,
                         "triangles": s.triangle_count, "bones": len(s.bones),
                         "morphs": len(self.morph_set.by_shape.get(name, {}))
                         if self.morph_set else 0,
-                        "bounds": {"min": [round(float(x), 1) for x in lo],
-                                   "max": [round(float(x), 1) for x in hi]}})
+                        "bounds": box_dict(bounds)})
         return out
 
     def bones(self, shape: str | None = None, needle: str | None = None) -> list[dict]:
@@ -411,8 +382,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         to measure, and keeping quiet about that would pass for an answer.
         """
         self._require_morphs()
-        values = self.sliders() if values is None else dict(values)
-        values = {str(k): float(v) for k, v in values.items() if float(v) != 0.0}
+        values = Analyzer._values(self.sliders() if values is None else dict(values))
         if not values:
             raise ValueError(t("core.emptySet"))
         have = _unordered_names(self.morph_set, values)

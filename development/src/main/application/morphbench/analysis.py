@@ -1,76 +1,48 @@
-"""Analyses: what there is to know about a morph without looking at a picture.
+"""Measure morph coverage, layer contact and edge strain.
 
-Four questions that get a numeric answer here.
-
-**Does the slider work at all.** An empty morph looks perfectly sound: it is in the file, it
-takes a value and reads back as the same number - and it moves not a single vertex. Only a
-recount tells it apart from a working one.
-
-**Does it tear the surface.** If a morph moves the vertices of the palm and leaves the
-vertices of the fingers alone, the edges between them stretch in the same proportion as
-their ends drew apart. That measure - edge strain - shows as a number, and it catches both
-the "glove" on a paw and a split seam on the chest, with no game and no eye needed.
-
-**Do the layers follow it.** The skin under the fur is moved by its own morph, the covers by
-their own copies. If a cover's amplitude is half as large, or there is none at all, the layers
-come apart.
-
-**Does a cover have to follow at all.** A head is not obliged to follow a belly. A cover must
-follow a morph only where it lies over skin the morph shifts: for each of its vertices the
-nearest vertex of the base shape is found, and if the morph moves that vertex, the cover above
-it is adjacent to the morph. This is the trick the builder uses to carry the shift onto the
-covers (averaging over the nearest skin vertices), and the one Automorph in BodySlide uses.
-
-**What the combination does.** A fault can be a property of a pair rather than of one slider:
-the breast and the ribcage each pull the seam within reason, and together they tear it. So
-strain is measured over a set of values as well (the offsets add up, as they do when morphs
-are applied one after another), every pair is walked, and each slider is followed up to the
-value where it crosses the threshold - its amplitude budget. Edges and their lengths at rest
-are computed once per shape: a walk of hundreds of pairs then costs one addition of offsets
-and one measurement of edges per pair.
+A slider may exist yet move no vertices. A cover only needs to follow skin near
+the moved region, so contact is measured against nearby base vertices. A pair
+of otherwise safe sliders can stretch a seam together. Reuse each shape's rest
+edges for single sliders, combinations and the amplitude budget search.
 """
 from __future__ import annotations
 
 import heapq
 import itertools
 import math
+from dataclasses import dataclass, field
 
 import numpy as np
 
-from .bounds import vector_lengths, vertex_groups, vertex_rows
+from .bounds import box_dict, vector_lengths, vertex_groups, vertex_rows
 from .i18n import t
 from .morphs import _offset_rows, _unordered_names
 
 
+@dataclass(slots=True, eq=False, repr=False, match_args=False)
 class MorphStat:
     """One morph on one shape of the mesh, summed up."""
 
-    __slots__ = ("shape", "morph", "vertices", "max_shift", "mean_shift", "bounds")
-
-    def __init__(self, shape: str, morph: str, vertices: int,
-                 max_shift: float, mean_shift: float, bounds):
-        self.shape = shape
-        self.morph = morph
-        self.vertices = vertices
-        self.max_shift = max_shift
-        self.mean_shift = mean_shift
-        self.bounds = bounds
+    shape: str
+    morph: str
+    vertices: int
+    max_shift: float
+    mean_shift: float
+    bounds: tuple[np.ndarray, np.ndarray] | None
 
     @property
     def is_empty(self) -> bool:
         return self.vertices == 0
 
     def as_dict(self) -> dict:
-        lo, hi = (self.bounds if self.bounds is not None else (None, None))
         return {
             "shape": self.shape, "morph": self.morph, "vertices": self.vertices,
             "maxShift": round(self.max_shift, 3), "meanShift": round(self.mean_shift, 3),
-            "bounds": None if lo is None else {
-                "min": [round(float(x), 1) for x in lo],
-                "max": [round(float(x), 1) for x in hi]},
+            "bounds": box_dict(self.bounds),
         }
 
 
+@dataclass(slots=True, eq=False, repr=False, match_args=False)
 class StrainStat:
     """Edge strain: by what factor the length of an edge changed under the morph.
 
@@ -79,36 +51,28 @@ class StrainStat:
     worst edges gives a box - it shows at once where exactly.
     """
 
-    __slots__ = ("shape", "morph", "edges", "max_strain", "p99_strain",
-                 "over_threshold", "threshold", "worst_bounds", "sliders")
-
-    def __init__(self, shape, morph, edges, max_strain, p99_strain,
-                 over_threshold, threshold, worst_bounds, sliders: dict | None = None):
-        self.shape = shape
-        self.morph = morph
-        self.edges = edges
-        self.max_strain = max_strain
-        self.p99_strain = p99_strain
-        self.over_threshold = over_threshold
-        self.threshold = threshold
-        self.worst_bounds = worst_bounds
-        # The summary of a SET of sliders {morph: value}: no morph name then, a set instead.
-        self.sliders = sliders
+    shape: str
+    morph: str | None
+    edges: int
+    max_strain: float
+    p99_strain: float
+    over_threshold: int
+    threshold: float
+    worst_bounds: tuple[np.ndarray, np.ndarray] | None
+    sliders: dict | None = None
 
     def as_dict(self) -> dict:
-        lo, hi = (self.worst_bounds if self.worst_bounds is not None else (None, None))
         who = ({"sliders": {k: round(float(v), 3) for k, v in self.sliders.items()}}
                if self.sliders is not None else {"morph": self.morph})
         return {
             "shape": self.shape, **who, "edges": self.edges,
             "maxStrain": round(self.max_strain, 3), "p99Strain": round(self.p99_strain, 3),
             "overThreshold": self.over_threshold, "threshold": self.threshold,
-            "worstBounds": None if lo is None else {
-                "min": [round(float(x), 1) for x in lo],
-                "max": [round(float(x), 1) for x in hi]},
+            "worstBounds": box_dict(self.worst_bounds),
         }
 
 
+@dataclass(slots=True, eq=False, repr=False, match_args=False)
 class LayerStat:
     """How well a cover follows the base shape under one and the same morph.
 
@@ -118,21 +82,18 @@ class LayerStat:
     is how far it should have moved. `ratio` is still taken against the shift of the whole skin.
     """
 
-    __slots__ = ("morph", "base", "base_max", "follower", "follower_max", "ratio",
-                 "contact", "expected_max", "min_contact")
+    morph: str
+    base: str
+    base_max: float
+    follower: str
+    follower_max: float
+    ratio: float = field(init=False)
+    contact: float | None = None
+    expected_max: float | None = None
+    min_contact: float = 0.0
 
-    def __init__(self, morph, base, base_max, follower, follower_max,
-                 contact: float | None = None, expected_max: float | None = None,
-                 min_contact: float = 0.0):
-        self.morph = morph
-        self.base = base
-        self.base_max = base_max
-        self.follower = follower
-        self.follower_max = follower_max
-        self.ratio = (follower_max / base_max) if base_max > 1e-6 else 0.0
-        self.contact = contact
-        self.expected_max = expected_max
-        self.min_contact = min_contact
+    def __post_init__(self):
+        self.ratio = self.follower_max / self.base_max if self.base_max > 1e-6 else 0.0
 
     @property
     def missing(self) -> bool:

@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .bounds import Sphere
+from .bounds import Sphere, vector_lengths
 from .config import Config
 from .environment import file_exists
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
@@ -203,7 +203,7 @@ def sphere_of(points: np.ndarray) -> tuple[np.ndarray, float]:
     if pts.shape[0] == 0:
         return np.zeros(3, dtype=np.float32), 0.0
     centre = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
-    return centre, float(np.linalg.norm(pts - centre, axis=1).max())
+    return centre, float(vector_lengths(pts - centre).max())
 
 
 class Bone:
@@ -372,7 +372,7 @@ class Shape:
             v = self.verts
         else:
             idx = np.asarray(indices, dtype=np.int32)
-            v = self.verts[idx[(idx >= 0) & (idx < self.vertex_count)]]
+            v = self.verts.take(idx[(idx >= 0) & (idx < self.vertex_count)], axis=0)
         if v.size == 0:
             return np.zeros(3, np.float32), np.zeros(3, np.float32)
         return v.min(axis=0), v.max(axis=0)

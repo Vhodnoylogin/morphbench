@@ -125,6 +125,19 @@ class TestApply(unittest.TestCase):
         self.assertTrue(np.allclose(out[1], [1, 0, 1]))
         self.assertTrue(np.array_equal(out[[0, 2, 3]], self.verts[[0, 2, 3]]))
 
+    def test_repeated_indices_keep_the_last_offset_and_follow_edits(self):
+        m = common.morph("Overlap", "body", [0, 2, 0], [(0, 0, 1), (1, 2, 0), (0, 0, 3)])
+        m.offsets.flags.writeable = False
+        expected = self.verts.copy()
+        expected[0, 2] = 1.5
+        expected[2] += [0.5, 1, 0]
+        np.testing.assert_array_equal(m.apply(self.verts, 0.5), expected)
+        m.indices[2] = len(self.verts)
+        expected[0, 2] = 0.5
+        np.testing.assert_array_equal(m.apply(self.verts, 0.5), expected)
+        m.indices[:] = 99
+        np.testing.assert_array_equal(m.apply(self.verts, 0.5), self.verts)
+
 
 class TestDisplacementStats(unittest.TestCase):
     def test_stats_keep_finite_max_and_mean_across_the_float32_input_range(self):
@@ -172,6 +185,21 @@ class TestOutOfRangeAcrossFacade(unittest.TestCase):
         self.assertEqual(self.bench.morph_bones("body", "Up"), [{"bone": "Finger", "share": 1.0}])
         self.assertEqual(self.bench.bones_left_behind("body", "Up"),
                          [{"bone": "Finger", "leftBehind": 0.75}])
+
+    def test_bone_shares_count_distinct_vertices_and_positive_weights(self):
+        shape = self.bench.model.shape("body")
+        shape.bones["Other"] = common.Bone("Other", {2: 0.0, 3: 0.1, 99: 1.0})
+        self.m.indices[:] = [2, 3, 3, 99]
+        self.assertEqual(self.bench.morph_bones("body", "Up"),
+                         [{"bone": "Finger", "share": 1.0}, {"bone": "Other", "share": 0.5}])
+        self.assertEqual(self.bench.bones_left_behind("body", "Up"),
+                         [{"bone": "Finger", "leftBehind": 0.75}])
+        self.assertIs(type(self.bench.morph_bones("body", "Up")[0]["share"]), float)
+        self.assertIs(type(self.bench.bones_left_behind("body", "Up")[0]["leftBehind"]), float)
+        self.m.indices[:] = 99
+        self.assertEqual(self.bench.bones_left_behind("body", "Up"), [])
+        self.assertEqual(self.bench.morph_bones("body", "Up", 0),
+                         [{"bone": name, "share": 0.0} for name in shape.bones])
 
     def test_strain_layers_focus_deformed(self):
         self.assertEqual(len(self.bench.strain()), 1)

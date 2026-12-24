@@ -16,6 +16,14 @@ from __future__ import annotations
 import numpy as np
 
 
+def vector_lengths(vectors: np.ndarray) -> np.ndarray:
+    """Euclidean lengths without a general reduction over each three-component vector."""
+    if vectors.shape[-1] != 3 or vectors.dtype not in (np.float32, np.float64):
+        return np.linalg.norm(vectors, axis=-1)
+    squared = vectors * vectors
+    return np.sqrt(squared[..., 0] + squared[..., 1] + squared[..., 2])
+
+
 def vertex_groups(labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Group equal rows lexicographically, retaining vertex order within each group."""
     order = np.lexsort(labels.T[::-1])

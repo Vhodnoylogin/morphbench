@@ -29,6 +29,7 @@ from struct import error as StructError
 
 import numpy as np
 
+from .bounds import vector_lengths
 from .config import Config
 from .environment import file_exists
 from .i18n import t
@@ -144,6 +145,11 @@ def _face_shape_name(stem, model, vertex_count, faces):
     return matches[0] if len(matches) == 1 else None
 
 
+def _offset_rows(indices: np.ndarray, count: int) -> slice | np.ndarray:
+    """Select matching index and offset rows. The usual full slice needs no copies."""
+    return indices < count if indices.size and indices.max() >= count else slice(None)
+
+
 class Morph:
     """One slider on one shape of the mesh: which vertices it moves, and by how much."""
 
@@ -172,7 +178,7 @@ class Morph:
             return np.zeros(0, dtype=np.float64)
         offsets = self.offsets if mask is None else self.offsets[mask]
         # Square in Float64 to preserve both ends of the Float32 input range.
-        return np.linalg.norm(offsets.astype(np.float64, copy=False), axis=1)
+        return vector_lengths(offsets.astype(np.float64, copy=False))
 
     @property
     def max_shift(self) -> float:
@@ -196,8 +202,12 @@ class Morph:
         """Add offsets to a caller-owned buffer, clipping larger source meshes."""
         if self.is_empty or amount == 0.0:
             return
-        keep = self.indices < out.shape[0]
-        out[self.indices[keep]] += self.offsets[keep] * np.float32(amount)
+        rows = _offset_rows(self.indices, len(out))
+        indices = self.indices[rows]
+        # Gather before writing so a repeated index still uses the last offset.
+        moved = out.take(indices, axis=0)
+        moved += self.offsets[rows] * np.float32(amount)
+        out[indices] = moved
 
     def region(self, shape) -> tuple[np.ndarray, np.ndarray] | None:
         """Whereabouts on the body the vertices this morph moves lie."""

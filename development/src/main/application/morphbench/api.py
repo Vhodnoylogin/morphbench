@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import Analyzer
-from .bounds import Reach, Sphere
+from .bounds import Reach, Sphere, vector_lengths
 from .chains import find_chains
 from .catalog import Catalog, resolve_morph_source
 from .colliders import ColliderSet
@@ -49,7 +49,7 @@ from .config import Config
 from .i18n import t
 from .environment import Environment
 from .model import BodyModel, sphere_of, vertex_normals
-from .morphs import MorphSet, SliderState, _unordered_names
+from .morphs import MorphSet, SliderState, _offset_rows, _unordered_names
 from .ragdoll import RagdollMap
 from .view import ViewState
 from .placements import Placements
@@ -1104,8 +1104,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         out = np.zeros(shape.vertex_count, dtype=np.float32)
         m = self.morph_set.get(shape_name, morph) if self.morph_set else None
         if m is not None and not m.is_empty:
-            keep = m.indices < shape.vertex_count
-            out[m.indices[keep]] = np.linalg.norm(m.offsets[keep], axis=1)
+            keep = _offset_rows(m.indices, shape.vertex_count)
+            out[m.indices[keep]] = vector_lengths(m.offsets[keep])
         return out
 
     def strain_key(self, shape_name: str, morph: str) -> np.ndarray:
@@ -1232,18 +1232,26 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         centre, radius = sphere_of(pts)
         return self.view.focus_on(centre, radius, "bone:" + needle).as_dict()
 
-    def focus_morph(self, morph: str) -> dict:
-        """Look at the region this slider moves, across every shape of the mesh."""
-        self._require_morphs()
+    def _morph_points(self, morph: str) -> np.ndarray | None:
+        """Use the same clipped cloud for an explicit focus and the camera target list."""
         chunks = []
         for shape_name, m in self.morph_set.for_morph(morph).items():
             if m.is_empty or shape_name not in self.model.shapes:
                 continue
             s = self.model.shape(shape_name)
-            chunks.append(s.verts[m.indices[m.indices < s.vertex_count]])
+            indices = m.indices[_offset_rows(m.indices, s.vertex_count)]
+            chunks.append(s.verts.take(indices, axis=0))
         if not chunks:
+            return None
+        return chunks[0] if len(chunks) == 1 else np.vstack(chunks)
+
+    def focus_morph(self, morph: str) -> dict:
+        """Look at the region this slider moves, across every shape of the mesh."""
+        self._require_morphs()
+        points = self._morph_points(morph)
+        if points is None:
             raise KeyError(t("core.morphMovesNothing", morph=morph))
-        centre, radius = sphere_of(np.vstack(chunks))
+        centre, radius = sphere_of(points)
         return self.view.focus_on(centre, radius, "morph:" + morph).as_dict()
 
     def focus_shape(self, name: str) -> dict:
@@ -1288,14 +1296,9 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         morphs = []
         if self.morph_set is not None:
             for morph in self.morph_set.names():
-                chunks = []
-                for shape_name, m in self.morph_set.for_morph(morph).items():
-                    if m.is_empty or shape_name not in self.model.shapes:
-                        continue
-                    s = self.model.shape(shape_name)
-                    chunks.append(s.verts[m.indices[m.indices < s.vertex_count]])
-                if chunks:
-                    morphs.append(entry(morph, np.vstack(chunks)))
+                points = self._morph_points(morph)
+                if points is not None:
+                    morphs.append(entry(morph, points))
         shapes = [entry(n, self.model.shape(n).verts) for n in self.model.shape_names()
                   if self.model.shape(n).vertex_count]
         return {"bones": bones, "morphs": morphs, "shapes": shapes}

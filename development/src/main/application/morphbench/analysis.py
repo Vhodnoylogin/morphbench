@@ -35,17 +35,9 @@ import itertools
 
 import numpy as np
 
-from .bounds import vertex_groups
+from .bounds import vector_lengths, vertex_groups
 from .i18n import t
-from .morphs import _unordered_names
-
-
-def _lengths(vectors: np.ndarray) -> np.ndarray:
-    """Euclidean lengths without a general reduction over each three-component vector."""
-    if vectors.shape[-1] != 3 or vectors.dtype not in (np.float32, np.float64):
-        return np.linalg.norm(vectors, axis=-1)
-    squared = vectors * vectors
-    return np.sqrt(squared[..., 0] + squared[..., 1] + squared[..., 2])
+from .morphs import _offset_rows, _unordered_names
 
 
 class MorphStat:
@@ -382,7 +374,7 @@ class Analyzer:
                 self._baseline[shape_name] = None
             else:
                 span = shape.verts.take(edges[:, 1], axis=0) - shape.verts.take(edges[:, 0], axis=0)
-                self._baseline[shape_name] = (edges, span, _lengths(span))
+                self._baseline[shape_name] = (edges, span, vector_lengths(span))
         return self._baseline[shape_name]
 
     def displacement(self, shape_name: str, values: dict) -> np.ndarray | None:
@@ -420,7 +412,7 @@ class Analyzer:
 
     @staticmethod
     def _strain(before: np.ndarray, vectors: np.ndarray) -> np.ndarray:
-        after = _lengths(vectors)
+        after = vector_lengths(vectors)
         ratio = np.ones(before.shape, dtype=np.result_type(after, before))
         np.divide(after, before, out=ratio, where=before > 1e-5)
         return np.abs(ratio - 1.0).astype(before.dtype, copy=False)
@@ -607,7 +599,7 @@ class Analyzer:
             moved = np.zeros(base_shape.vertex_count, dtype=bool)
             shift = np.zeros(base_shape.vertex_count, dtype=np.float32)
             if base_morph is not None and not base_morph.is_empty:
-                keep = base_morph.indices < base_shape.vertex_count
+                keep = _offset_rows(base_morph.indices, base_shape.vertex_count)
                 lens = base_morph.lengths()[keep]
                 indices = base_morph.indices[keep]
                 moved[indices] = True
@@ -643,6 +635,21 @@ class Analyzer:
         rows.sort(key=lambda r: -r[1])
         return rows
 
+    def _bone_coverage(self, shape_name, morph_name):
+        """Yield the intersection size and both denominators for each bone."""
+        shape = self.model.shape(shape_name)
+        morph = self.morphs.get(shape_name, morph_name)
+        if morph is None or morph.is_empty:
+            return
+        count = shape.vertex_count
+        touched = np.zeros(count, dtype=bool)
+        touched[morph.indices[_offset_rows(morph.indices, count)]] = True
+        moved = int(np.count_nonzero(touched))
+        for bone in shape.bones.values():
+            held = bone.mask(count) > 0.0
+            hit = int(np.count_nonzero(held & touched))
+            yield bone.name, hit, moved, int(np.count_nonzero(held))
+
     def morph_bones(self, shape_name: str, morph_name: str,
                     min_share: float | None = None) -> list[tuple[str, float]]:
         """Which bones own the vertices the morph moves.
@@ -652,20 +659,11 @@ class Analyzer:
         fingers. Share None - the threshold from the settings.
         """
         min_share = self.bone_share_min if min_share is None else float(min_share)
-        shape = self.model.shape(shape_name)
-        morph = self.morphs.get(shape_name, morph_name)
-        if morph is None or morph.is_empty:
-            return []
-        touched = np.zeros(shape.vertex_count, dtype=bool)
-        keep = morph.indices < shape.vertex_count
-        touched[morph.indices[keep]] = True
-        total = float(touched.sum())
         rows = []
-        for bone in shape.bones.values():
-            w = bone.mask(shape.vertex_count)
-            share = float(((w > 0.0) & touched).sum()) / total if total else 0.0
+        for name, hit, moved, _ in self._bone_coverage(shape_name, morph_name):
+            share = hit / moved if moved else 0.0
             if share >= min_share:
-                rows.append((bone.name, share))
+                rows.append((name, share))
         rows.sort(key=lambda r: -r[1])
         return rows
 
@@ -678,24 +676,12 @@ class Analyzer:
         threshold from the settings.
         """
         min_share = self.left_behind_min if min_share is None else float(min_share)
-        shape = self.model.shape(shape_name)
-        morph = self.morphs.get(shape_name, morph_name)
-        if morph is None or morph.is_empty:
-            return []
-        touched = np.zeros(shape.vertex_count, dtype=bool)
-        keep = morph.indices < shape.vertex_count
-        touched[morph.indices[keep]] = True
         rows = []
-        for bone in shape.bones.values():
-            w = bone.mask(shape.vertex_count) > 0.0
-            n = float(w.sum())
-            if n < self.bone_min_vertices:
+        for name, hit, _, held in self._bone_coverage(shape_name, morph_name):
+            if held < self.bone_min_vertices or not hit:
                 continue
-            hit = float((w & touched).sum())
-            if hit == 0.0:
-                continue
-            left = 1.0 - hit / n
+            left = 1.0 - hit / held
             if left >= min_share:
-                rows.append((bone.name, left))
+                rows.append((name, left))
         rows.sort(key=lambda r: -r[1])
         return rows

@@ -21,6 +21,7 @@
 | `development/tools/release-build/` | сценарии сборки и упаковки |
 | [Архитектура](architecture/), [контракты](development/docs/design.md) | граф, модели и ограничения реализации |
 | [development/docs/](development/docs/) | документация и [правила поставки](development/docs/application/docs/building.ru.md) |
+| [Исследование API и интерфейса](development/docs/research.ru.md) | шесть направлений, замеры и проверенные варианты изменений |
 
 Из корня рабочей копии, с Python 3.12 и указанными в документации зависимостями:
 

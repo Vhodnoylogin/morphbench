@@ -39,6 +39,14 @@ from .i18n import t
 from .morphs import _unordered_names
 
 
+def _lengths(vectors: np.ndarray) -> np.ndarray:
+    """Euclidean lengths without a general reduction over each three-component vector."""
+    if vectors.shape[-1] != 3 or vectors.dtype not in (np.float32, np.float64):
+        return np.linalg.norm(vectors, axis=-1)
+    squared = vectors * vectors
+    return np.sqrt(squared[..., 0] + squared[..., 1] + squared[..., 2])
+
+
 class MorphStat:
     """One morph on one shape of the mesh, summed up."""
 
@@ -279,10 +287,16 @@ class Analyzer:
     # ---- tearing ----------------------------------------------------------------------
     @staticmethod
     def _edges(tris: np.ndarray) -> np.ndarray:
-        e = np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
-        e = np.sort(e, axis=1)
-        e = np.unique(e, axis=0)
-        return e[e[:, 0] != e[:, 1]]          # a degenerate triangle gives a loop, not an edge
+        # Sort integer columns directly, so shared edges are adjacent in either winding.
+        a, b, c = tris.T
+        start, end = np.concatenate((a, b, c)), np.concatenate((b, c, a))
+        lo, hi = np.minimum(start, end), np.maximum(start, end)
+        del start, end
+        order = np.lexsort((hi, lo))
+        lo, hi = lo[order], hi[order]
+        keep = lo != hi  # a degenerate triangle gives a loop, not an edge
+        keep[1:] &= (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1])
+        return np.column_stack((lo[keep], hi[keep]))
 
     def edges(self, shape_name: str) -> np.ndarray:
         """Unique edges of a shape of the mesh; computed once per shape."""
@@ -301,7 +315,8 @@ class Analyzer:
             return None
         edges, _, before = base
         moved = morph.apply(self.model.shapes[shape_name].verts, amount)
-        return edges, self._strain(before, moved[edges[:, 0]] - moved[edges[:, 1]])
+        vectors = moved.take(edges[:, 0], axis=0) - moved.take(edges[:, 1], axis=0)
+        return edges, self._strain(before, vectors)
 
     def vertex_strain(self, shape_name: str, morph_name: str,
                       amount: float = 1.0) -> np.ndarray:
@@ -353,8 +368,8 @@ class Analyzer:
             if edges.shape[0] == 0:
                 self._baseline[shape_name] = None
             else:
-                span = shape.verts[edges[:, 1]] - shape.verts[edges[:, 0]]
-                self._baseline[shape_name] = (edges, span, np.linalg.norm(span, axis=1))
+                span = shape.verts.take(edges[:, 1], axis=0) - shape.verts.take(edges[:, 0], axis=0)
+                self._baseline[shape_name] = (edges, span, _lengths(span))
         return self._baseline[shape_name]
 
     def displacement(self, shape_name: str, values: dict) -> np.ndarray | None:
@@ -386,15 +401,16 @@ class Analyzer:
         if disp is None:
             return None
         edges, span, before = base
-        return edges, self._strain(before, span + disp[edges[:, 1]] - disp[edges[:, 0]])
+        # Keep the addition before the subtraction for Float32 rounding.
+        vectors = span + disp.take(edges[:, 1], axis=0) - disp.take(edges[:, 0], axis=0)
+        return edges, self._strain(before, vectors)
 
     @staticmethod
     def _strain(before: np.ndarray, vectors: np.ndarray) -> np.ndarray:
-        after = np.linalg.norm(vectors, axis=1)
-        ok = before > 1e-5
-        strain = np.zeros_like(before)
-        strain[ok] = np.abs(after[ok] / before[ok] - 1.0)
-        return strain
+        after = _lengths(vectors)
+        ratio = np.ones(before.shape, dtype=np.result_type(after, before))
+        np.divide(after, before, out=ratio, where=before > 1e-5)
+        return np.abs(ratio - 1.0).astype(before.dtype, copy=False)
 
     def _stat(self, shape_name: str, edges: np.ndarray, strain: np.ndarray,
               threshold: float, sliders: dict | None = None, *, morph: str | None = None) -> StrainStat:
@@ -402,7 +418,7 @@ class Analyzer:
         worst = strain > threshold
         worst_bounds = None
         if worst.any():
-            pts = np.vstack([shape.verts[edges[worst, 0]], shape.verts[edges[worst, 1]]])
+            pts = shape.verts.take(edges[worst].T.ravel(), axis=0)
             worst_bounds = (pts.min(axis=0), pts.max(axis=0))
         return StrainStat(shape_name, morph, int(edges.shape[0]), float(strain.max()),
                           float(np.percentile(strain, 99)), int(worst.sum()), threshold,

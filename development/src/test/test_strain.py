@@ -151,6 +151,32 @@ class TestDegenerateGeometry(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    def test_edges_preserve_index_width_and_order(self):
+        for dtype, last in ((np.uint16, 65535), (np.int32, 70000), (np.int64, 2**40)):
+            faces = np.array([[last, 3, 7], [7, 3, last], [3, 3, 1], [1, 1, 1]], dtype)
+            before = faces.copy()
+            with self.subTest(dtype=dtype):
+                edges = Analyzer._edges(faces[::-1, ::-1])
+                self.assertEqual(edges.dtype, dtype)
+                self.assertEqual(edges.tolist(), [[1, 3], [3, 7], [3, last], [7, last]])
+                np.testing.assert_array_equal(faces, before)
+                for empty in (faces[:0], faces[-1:]):
+                    self.assertEqual(Analyzer._edges(empty).shape, (0, 2))
+
+    def test_strain_keeps_numpy_rounding_and_the_rest_length_cutoff(self):
+        rng = np.random.default_rng(730)
+        for dtype in (np.float16, np.float32, np.float64):
+            with self.subTest(dtype=dtype):
+                vectors = rng.normal(size=(257, 3)).astype(dtype)
+                rest = rng.uniform(0.1, 5.0, len(vectors)).astype(dtype)
+                rest[:3] = [0.0, 1e-6, 1e-5]
+                use = rest > 1e-5
+                expected = np.zeros_like(rest)
+                expected[use] = np.abs(np.linalg.norm(vectors[use], axis=1) / rest[use] - 1.0)
+                with np.errstate(divide="raise", invalid="raise"):
+                    result = Analyzer._strain(rest, vectors)
+                np.testing.assert_array_equal(result, expected, strict=True)
+
     def test_zero_length_edge(self):
         """Two vertices in the same place give an edge of zero length: its strain is 0,
         not a NaN."""

@@ -278,6 +278,19 @@ class TestMorphSetLookup(unittest.TestCase):
                 bench.strain_set()
             self.assertEqual(bench.sliders(), {"Up": 1.0})
 
+    def test_enumeration_is_independent_of_input_order_and_mapping_type(self):
+        class KeysOnly(dict):
+            def __getitem__(self, key):
+                raise AssertionError("enumeration only needs keys")
+
+        names = ["z", "a", "A", "я", "А", "a", "01", "10"]
+        expected = sorted(set(names))
+        for order in (names, names[::-1], expected):
+            ms = MorphSet("body.tri", "TRIP", {"body": dict.fromkeys(order[:-1]),
+                                               "fur": KeysOnly.fromkeys(order[-3:])})
+            self.assertEqual(ms.names(), expected)
+            self.assertEqual(ms._name_set(), set(expected))
+
     def test_custom_name_views_are_authoritative(self):
         class Filtered(MorphSet):
             def names(self):

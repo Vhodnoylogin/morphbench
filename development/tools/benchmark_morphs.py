@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from itertools import cycle
 from pathlib import Path
+from random import Random
 from statistics import median
 import sys
 from tempfile import TemporaryDirectory
@@ -63,6 +64,14 @@ def names(folder, count):
     measure(f"strain_set {count}", lambda: bench.strain_set(values))
     measure(f"summary {count}", bench.summary)
     measure(f"morphs {count}", bench.morphs)
+
+    rng = Random(17)
+    shuffled = common.morph_set()
+    for shape, mapping in morphs.by_shape.items():
+        items = list(mapping.items())
+        rng.shuffle(items)
+        shuffled.by_shape[shape] = dict(items)
+    measure(f"morphs shuffled {count}", common.bench(folder, body, shuffled).morphs)
 
 
 def strain(folder):

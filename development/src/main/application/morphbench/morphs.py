@@ -312,7 +312,11 @@ class MorphSet:
         return seen
 
     def names(self) -> list[str]:
-        return sorted(self._name_set())
+        # Preserve sorted runs from the TRI while removing duplicates across shapes.
+        ordered = {}
+        for shape in self.by_shape.values():
+            ordered.update(shape if type(shape) is dict else dict.fromkeys(shape))
+        return sorted(ordered)
 
     def shape_names(self) -> list[str]:
         return sorted(self.by_shape)

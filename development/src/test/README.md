@@ -194,7 +194,7 @@ nine batches on synthetic meshes. The slider changes on every edit. Cold measure
 create a fresh analyzer per call. The remaining operations reuse a loaded model.
 The short `missing_morphs` query contains two known names and the same missing name twice.
 The `full` query checks the entire list plus one missing name. The `morphs` control
-measures sorted enumeration.
+measures sorted enumeration from ordered and shuffled shape dictionaries.
 The KiB column reports peak allocations tracked by `tracemalloc` on one separate call.
 File parsing, application startup and rendering are outside the timed region.
 Correctness tests have no timing thresholds.

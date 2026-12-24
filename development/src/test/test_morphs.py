@@ -15,13 +15,15 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
-from morphbench import Morph  # noqa: E402
+from morphbench import Morph, MorphSet  # noqa: E402
 
 
 class TestEmptyMorph(unittest.TestCase):
@@ -213,6 +215,77 @@ class TestMorphSetLookup(unittest.TestCase):
         self.assertEqual(list(ms.for_morph("A")), ["body"])
         self.assertEqual(ms.for_morph("Z"), {})
         self.assertEqual(ms.empty(), [])
+
+    def test_names_follow_current_shape_maps(self):
+        ms = common.morph_set()
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.sample_model(), ms)
+            query = ["gone", "Up", "up", "gone", "Верх"]
+            self.assertEqual(bench.missing_morphs(query), query)
+            ms.by_shape.update(body={}, fur={})
+            for shape in ms.by_shape:
+                ms.by_shape[shape]["Up"] = common.empty_morph("Up", shape)
+            ms.by_shape["fur"]["Верх"] = common.empty_morph("Верх", "fur")
+            bench.morphs().clear()
+            self.assertEqual(bench.morphs(), ["Up", "Верх"])
+            self.assertEqual(bench.summary()["morphs"], 2)
+            self.assertEqual(bench.missing_morphs(query), ["gone", "up", "gone"])
+            del ms.by_shape["body"]["Up"]
+            self.assertEqual(bench.set_slider("Up", 1), {"Up": 1.0})
+            self.assertEqual(bench.strain_set(), [])
+            ms.by_shape["fur"] = {}
+            self.assertEqual(bench.missing_morphs(query), query)
+            with self.assertRaises(KeyError):
+                bench.set_slider("Up", 0)
+            with self.assertRaises(KeyError):
+                bench.strain_set()
+            self.assertEqual(bench.sliders(), {"Up": 1.0})
+
+    def test_custom_name_views_are_authoritative(self):
+        class Filtered(MorphSet):
+            def names(self):
+                return [n for n in super().names() if n == "Up"] * 2
+
+        ms = common.sample_morphs()
+        filtered = Filtered(ms.path, ms.kind, ms.by_shape)
+        adapter = SimpleNamespace(path=ms.path, kind=ms.kind, get=ms.get, names=filtered.names)
+        ms.names = lambda: ["Up", "Up"]
+        with tempfile.TemporaryDirectory() as folder:
+            for source in (filtered, ms, adapter):
+                with self.subTest(source=type(source)):
+                    bench = common.bench(folder, common.sample_model(), source)
+                    self.assertEqual(bench.summary()["morphs"], 2)
+                    self.assertEqual(bench.missing_morphs(["Wide", "Up"]), ["Wide"])
+                    self.assertEqual(bench.set_slider("Up", 1), {"Up": 1.0})
+                    with self.assertRaises(KeyError):
+                        bench.set_slider("Wide", 1)
+                    with self.assertRaises(KeyError):
+                        bench.strain_set({"Wide": 1})
+
+    def test_validation_order_and_zero_filter(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.sample_model(), common.sample_morphs())
+            bench.set_slider("Up", 0.5)
+            bad = {"Up": 1, "Z": 1, "A": 1}
+            for method in (bench.set_sliders, bench.strain_set):
+                with self.assertRaisesRegex(KeyError, "'Z'"):
+                    method(bad)
+            with self.assertRaisesRegex(ValueError, "'Up'"):
+                bench.set_sliders({"Up": "bad", "Z": 0})
+            with self.assertRaisesRegex(KeyError, "'Z'"):
+                bench.set_sliders({"Z": 0, "Up": "bad"})
+            self.assertEqual(bench.sliders(), {"Up": 0.5})
+            self.assertEqual(bench.strain_set({"Z": 0, "Up": 0.5}), bench.strain_set())
+
+    def test_native_lookups_do_not_sort_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.sample_model(), common.sample_morphs())
+            with patch("morphbench.morphs.sorted", create=True, side_effect=AssertionError):
+                self.assertEqual(bench.missing_morphs(["Up", "X"]), ["X"])
+                bench.set_slider("Up", 1)
+                self.assertEqual(len(bench.strain_set()), 2)
+                self.assertEqual(bench.summary()["morphs"], 4)
+            self.assertEqual(bench.morphs(), ["Empty", "Tip", "Up", "Wide"])
 
 
 if __name__ == "__main__":

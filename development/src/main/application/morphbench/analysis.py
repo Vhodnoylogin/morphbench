@@ -34,7 +34,9 @@ from __future__ import annotations
 import itertools
 
 import numpy as np
+
 from .i18n import t
+from .morphs import _unordered_names
 
 
 class MorphStat:
@@ -271,7 +273,7 @@ class Analyzer:
     def declared_but_absent(self, expected: list[str]) -> list[str]:
         """Sliders that were expected in the file and not found there. This is how a morph the
         builder lost silently shows up: the recipe has it, the file has no trace of it."""
-        have = set(self.morphs.names())
+        have = _unordered_names(self.morphs)
         return [name for name in expected if name not in have]
 
     # ---- tearing ----------------------------------------------------------------------

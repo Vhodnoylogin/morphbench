@@ -22,6 +22,7 @@ a different mesh, and falling over in the middle of a report is worse than a sho
 from __future__ import annotations
 
 import importlib.util
+import math
 from hashlib import file_digest
 from pathlib import Path
 from struct import error as StructError
@@ -30,8 +31,6 @@ import numpy as np
 
 from .config import Config
 from .environment import file_exists
-import math
-
 from .i18n import t
 
 
@@ -49,7 +48,7 @@ class SliderState:
         if not values:
             return staged
         session._require_morphs()
-        names = set(session.morph_set.names())
+        names = _unordered_names(session.morph_set)
         for name, value in values.items():
             if name not in names:
                 raise KeyError(t("core.noSlider", name=name))
@@ -80,7 +79,6 @@ class SliderState:
     def restore(session, values, nif, tri):
         candidate = SliderState.stage(session, values, True)
         return select_preset_state(nif, tri, 1, session._sliders, candidate)
-
 
 
 def _module(name: str, path: Path):
@@ -286,11 +284,12 @@ class MorphSet:
         result.source_sha256 = digest
         return result
 
+    def _name_set(self) -> set[str]:
+        """Read every shape afresh. Callers can edit or replace the mappings."""
+        return set().union(*self.by_shape.values())
+
     def names(self) -> list[str]:
-        seen: set[str] = set()
-        for morphs in self.by_shape.values():
-            seen.update(morphs)
-        return sorted(seen)
+        return sorted(self._name_set())
 
     def shape_names(self) -> list[str]:
         return sorted(self.by_shape)
@@ -310,4 +309,15 @@ class MorphSet:
 
     def __repr__(self) -> str:
         return "MorphSet(%r, %s, shapes=%d, sliders=%d)" % (
-            self.path.name, self.kind, len(self.by_shape), len(self.names()))
+            self.path.name, self.kind, len(self.by_shape), len(_unordered_names(self, unique=False)))
+
+
+_DEFAULT_NAMES = MorphSet.names
+
+
+def _unordered_names(morphs: MorphSet, *, unique: bool = True) -> set[str] | list[str]:
+    """Read native keys directly. For an override, respect its names and count repeats in summaries."""
+    names = morphs.names
+    if getattr(names, "__func__", None) is _DEFAULT_NAMES and names.__self__ is morphs:
+        return morphs._name_set()
+    return set(names()) if unique else names()

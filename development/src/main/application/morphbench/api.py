@@ -49,7 +49,7 @@ from .config import Config
 from .i18n import t
 from .environment import Environment
 from .model import BodyModel, sphere_of, vertex_normals
-from .morphs import MorphSet, SliderState
+from .morphs import MorphSet, SliderState, _unordered_names
 from .ragdoll import RagdollMap
 from .view import ViewState
 from .placements import Placements
@@ -319,7 +319,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "vertices": self.model.vertex_count,
             "bones": (len(self.model.bone_names()) if self.model.vertex_count
                       else len(self.rig.matrices) if self.rig else 0),
-            "morphs": len(self.morph_set.names()) if self.morph_set else 0,
+            "morphs": len(_unordered_names(self.morph_set, unique=False)) if self.morph_set else 0,
             "skeleton": str(self.rig.path) if self.rig else None,
             "colliders": self.rig.capsule_count() if self.rig else 0,
             "ragdoll": self.ragdoll(),
@@ -416,7 +416,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         values = {str(k): float(v) for k, v in values.items() if float(v) != 0.0}
         if not values:
             raise ValueError(t("core.emptySet"))
-        have = set(self.morph_set.names())
+        have = _unordered_names(self.morph_set)
         for name in values:
             if name not in have:
                 raise KeyError(t("core.noSlider", name=name))
@@ -479,7 +479,6 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
 
     def _restore_preset(self, values, nif, tri) -> dict:
         self._sliders = SliderState.restore(self, values, nif, tri)
-        return self.sliders()
         return self.sliders()
 
     def sliders(self) -> dict:

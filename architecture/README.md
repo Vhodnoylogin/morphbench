@@ -36,7 +36,8 @@ Historical source locators, commit IDs and hashes in JSON refer to their origina
   with [proof terms](verification/product-architecture/morphbench-preset-w4-r3-proofs.json)
   and separate SMT-LIB inputs. These concern abstract transitions. Run the
   [product tests](../development/src/test/README.md) to check implementation behavior.
-- Proposal `3373098153514000006` for [name membership](verification/product-architecture/morphbench-name-membership-w4.json)
-  remains unimplemented. It would avoid sorting for membership while keeping sorted public
-  enumeration, fresh reads after mutation, override semantics and error ordering.
-  No product speedup has been established for that proposal.
+- The [name membership model](verification/product-architecture/morphbench-name-membership-w4.json)
+  records proposal `3373098153514000006`. The implementation now reads the current shape
+  dictionaries for membership and counts. Public enumeration stays sorted. Custom name
+  views, request order, duplicate missing names and error precedence are covered by
+  [the morph tests](../development/src/test/test_morphs.py).

@@ -648,3 +648,70 @@ class PhysicsWorkspace:
                     for a, b in zip(points, points[1:]):
                         line("angular_glyph", _AXES[index], a, b)
         return result
+
+
+def ppb_value(value):
+    value = _finite(value)
+    if abs(value) > _PROVIDER_FLOAT_MAX or value != 0 and _float32(value) == 0:
+        raise ValueError(t("ppbw.float"))
+    return value
+
+
+class PpbDocument(PhysicsWorkspace):
+    """Bind source IDs once. Staged edits share only the unchanged source and indices."""
+
+    def _validate(self, document):
+        source, fields, radii = super()._validate(document)
+        for field in fields.values():
+            ppb_value(field["value"])
+        capsules = source.get("capsules")
+        if not isinstance(capsules, list):
+            raise ValueError(t("physicsw.document"))
+        groups = {group["id"] for group in source["groups"]}
+        bindings = {}
+        for cap in capsules:
+            if (not isinstance(cap, dict) or not isinstance(cap.get("id"), str)
+                    or cap["id"] in bindings or cap["id"] not in groups
+                    or type(cap.get("geometry_supported")) is not bool
+                    or not isinstance(cap.get("fields"), dict) or not isinstance(cap.get("geometry"), dict)):
+                raise ValueError(t("physicsw.document"))
+            active = cap["fields"].values()
+            if any(not isinstance(key, str) or key not in fields
+                   or fields[key].get("group") != cap["id"] or fields[key].get("active") is not True
+                   for key in active):
+                raise ValueError(t("physicsw.document"))
+            geometry = cap["geometry"]
+            if any(not isinstance(geometry.get(key), list) or len(geometry[key]) != 3 for key in ("p1", "p2")):
+                raise ValueError(t("physicsw.document"))
+            bindings[cap["id"]] = None
+            if cap["geometry_supported"]:
+                ids = (*geometry["p1"], *geometry["p2"], geometry.get("radius"), geometry.get("enabled"))
+                if any(not isinstance(key, str) or key not in active for key in ids) or len(set(ids)) != 8:
+                    raise ValueError(t("physicsw.document"))
+                if cap.get("frame") == "body-local" and all(fields[key].get("editable") is not False for key in ids[:-1]):
+                    bindings[cap["id"]] = ids[:-1]
+        self._bindings = bindings
+        return source, fields, radii
+
+    def stage(self, edits):
+        candidate = copy.copy(self)
+        candidate._edits = self._edits.copy()
+        for key, value in edits:
+            candidate._edit(key, value)
+        return candidate
+
+    def state(self):
+        result = super().state()
+        for cap in result.get("capsules", ()):
+            cap["transfer_supported"] = cap["geometry_supported"] and self._value(cap["geometry"]["radius"]) > 0
+        return result
+
+    def geometry(self, capsule_id):
+        """Use only active, editable fields in the requested body-local frame."""
+        ids = self._bindings.get(capsule_id) if self._document and isinstance(capsule_id, str) else None
+        if ids is None:
+            raise ValueError(t("ppbw.transfer"))
+        values = [self._value(key) for key in ids]
+        if values[-1] <= 0:
+            raise ValueError(t("ppbw.transfer"))
+        return ids, {"p1": values[:3], "p2": values[3:6], "radius": values[6]}

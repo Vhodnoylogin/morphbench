@@ -60,6 +60,11 @@ class TestAddonSession(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bench.addon_set_morphs(changes)
                 self.assertEqual(bench.sliders(), {"Up": 0.25})
+        bench.attach(common.sample_model())
+        self.assertEqual(bench.addon_set_morphs({}), {"names": [], "values": {}})
+        with self.assertRaises(ValueError):
+            bench.addon_set_morphs({"Up": 0.25})
+        self.assertEqual(bench.sliders(), {})
 
     def test_view_batch_validation_is_atomic_and_uses_existing_methods(self):
         bench = self.bench

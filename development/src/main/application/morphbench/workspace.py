@@ -1,18 +1,24 @@
-"""Mode and generic document state shared by the page, CLI and HTTP clients.
+"""Session state, bounded workspace edits and the versioned add-on facade.
 
-Format recognition belongs to presenter adapters. This owner receives normalized
-documents and never imports an XML/TXT presenter or runs a physics solver.
+Format adapters supply normalized documents. PhysicsWorkspace and PpbDocument
+own their validated fields. AddonRegistry owns package and filesystem effects.
 """
 from __future__ import annotations
 
 import copy
+import math
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import wraps
 from hashlib import sha256
+from pathlib import Path
 
+import numpy as np
+
+from .addons import AddonRegistry, decode_state, state_limits, validate_state
 from .environment import _canonical
 from .i18n import t
-from .physics_workspace import PhysicsWorkspace, _PROVIDER_FLOAT_MAX, _finite, _float32, node_matrix
+from .physics_workspace import PhysicsWorkspace, PpbDocument, _finite, node_matrix, ppb_value
 
 
 WORKSPACE_TABS = {
@@ -25,6 +31,20 @@ WORKSPACE_TABS = {
 # Release navigation is deliberately narrower than the scripted workspace API.
 # Keep experimental owners and old recipes usable without offering their pages.
 WORKSPACE_ENABLED_MODES = ("morphs", "colliders", "physics")
+
+
+_WORKSPACE_ACTIONS = {
+    "workspace_mode": (1, 1), "workspace_tab": (1, 1),
+    "morph_restore": (2, 2),
+    "respect_file_visibility": (1, 2),
+    "physics_replace": (1, 1), "physics_set": (2, 2), "physics_weight": (1, 1),
+    "ppb_replace": (1, 1), "ppb_set": (2, 2),
+    "ppb_to_collider": (3, 3), "ppb_from_collider": (3, 3),
+    "ppb_link": (3, 3), "ppb_unlink": (0, 0),
+    "collider_select": (1, 2), "collider_set": (3, 3),
+    "collider_translate": (3, 3), "collider_add": (4, 4),
+    "collider_remove": (1, 2), "collider_reset": (0, 0),
+}
 
 
 def recipe_actions(recipe, source, *, require_source=False):
@@ -62,10 +82,9 @@ class SessionEdit:
         # Every editing owner must retain the same authoritative Config. A deep
         # copy of view/placements/rig must not silently fork its nested settings.
         self.candidate.__dict__.update(copy.deepcopy(owners, {id(origin.cfg): origin.cfg}))
-        self._committed = False
 
     def commit(self):
-        if self._committed:
+        if self.candidate is None:
             raise ValueError(t("workspace.invalid", field="edit"))
         # Replacing the mapping also preserves removal of optional owners; a plain
         # update would retain stale fields deleted from the candidate.
@@ -73,34 +92,34 @@ class SessionEdit:
         self.candidate.__dict__ = {}
         self.candidate = None
         self._origin.__dict__ = state
-        self._committed = True
+
+
+@contextmanager
+def _workspace_batch(bench):
+    """Commit a staged batch only if its final recovery recipe fits."""
+    edit = bench.edit_session(editors=True)
+    candidate = edit.candidate
+    editing = getattr(bench, "_workspace_editing", False)
+    candidate._workspace_editing = True
+    yield candidate
+    candidate._workspace_check_recipe()
+    if editing:
+        candidate._workspace_editing = editing
+    else:
+        candidate.__dict__.pop("_workspace_editing", None)
+    edit.commit()
 
 
 def workspace_edit(method):
-    """Publish direct edits only when their complete recovery recipe remains usable.
-
-    A replay already snapshots all owners and checks its final state once. Direct
-    facade calls stage the same editable owners, including linked PPB geometry.
-    """
     @wraps(method)
     def guarded(self, *args, **kwargs):
-        if getattr(self, "_workspace_editing", False):
+        # A direct edit adds at most seven numeric fields and one geometry action.
+        # Batches check once on exit. Fitting stages arbitrary bundles separately.
+        if (getattr(self, "_workspace_editing", False)
+                or self._workspace_recipe_size() + 8 <= int(self.cfg["workspaceActionLimit"])):
             return method(self, *args, **kwargs)
-        # Existing operations already validate atomically. Away from the recipe
-        # boundary, at most seven source-number edits and one geometry action can
-        # be added by a single call. Fitting stages its own arbitrary-size bundle.
-        # Avoid copying whole rigs/source documents merely to check that count.
-        if self._workspace_recipe_size() + 8 <= int(self.cfg["workspaceActionLimit"]):
-            return method(self, *args, **kwargs)
-        edit = self.edit_session(editors=True)
-        candidate = edit.candidate
-        candidate._workspace_editing = True
-        result = method(candidate, *args, **kwargs)
-        candidate._workspace_editing = False
-        candidate._workspace_check_recipe()
-        candidate.__dict__.pop("_workspace_editing", None)
-        edit.commit()
-        return result
+        with _workspace_batch(self) as candidate:
+            return method(candidate, *args, **kwargs)
     return guarded
 
 
@@ -129,73 +148,6 @@ class MorphPreset:
         return values
 
 
-def _ppb_value(value):
-    value = _finite(value)
-    if abs(value) > _PROVIDER_FLOAT_MAX or value != 0 and _float32(value) == 0:
-        raise ValueError(t("ppbw.float"))
-    return value
-
-
-class _PpbDocument(PhysicsWorkspace):
-    """Bind source IDs once. Staged edits share only the unchanged source and indices."""
-
-    def _validate(self, document):
-        source, fields, radii = super()._validate(document)
-        for field in fields.values():
-            _ppb_value(field["value"])
-        capsules = source.get("capsules")
-        if not isinstance(capsules, list):
-            raise ValueError(t("physicsw.document"))
-        groups = {group["id"] for group in source["groups"]}
-        bindings = {}
-        for cap in capsules:
-            if (not isinstance(cap, dict) or not isinstance(cap.get("id"), str)
-                    or cap["id"] in bindings or cap["id"] not in groups
-                    or type(cap.get("geometry_supported")) is not bool
-                    or not isinstance(cap.get("fields"), dict) or not isinstance(cap.get("geometry"), dict)):
-                raise ValueError(t("physicsw.document"))
-            active = cap["fields"].values()
-            if any(not isinstance(key, str) or key not in fields
-                   or fields[key].get("group") != cap["id"] or fields[key].get("active") is not True
-                   for key in active):
-                raise ValueError(t("physicsw.document"))
-            geometry = cap["geometry"]
-            if any(not isinstance(geometry.get(key), list) or len(geometry[key]) != 3 for key in ("p1", "p2")):
-                raise ValueError(t("physicsw.document"))
-            bindings[cap["id"]] = None
-            if cap["geometry_supported"]:
-                ids = (*geometry["p1"], *geometry["p2"], geometry.get("radius"), geometry.get("enabled"))
-                if any(not isinstance(key, str) or key not in active for key in ids) or len(set(ids)) != 8:
-                    raise ValueError(t("physicsw.document"))
-                if cap.get("frame") == "body-local" and all(fields[key].get("editable") is not False for key in ids[:-1]):
-                    bindings[cap["id"]] = ids[:-1]
-        self._bindings = bindings
-        return source, fields, radii
-
-    def stage(self, edits):
-        candidate = copy.copy(self)
-        candidate._edits = self._edits.copy()
-        for key, value in edits:
-            candidate._edit(key, value)
-        return candidate
-
-    def state(self):
-        result = super().state()
-        for cap in result.get("capsules", ()):
-            cap["transfer_supported"] = cap["geometry_supported"] and self._value(cap["geometry"]["radius"]) > 0
-        return result
-
-    def geometry(self, capsule_id):
-        """Use only active, editable fields in the requested body-local frame."""
-        ids = self._bindings.get(capsule_id) if self._document and isinstance(capsule_id, str) else None
-        if ids is None:
-            raise ValueError(t("ppbw.transfer"))
-        values = [self._value(key) for key in ids]
-        if values[-1] <= 0:
-            raise ValueError(t("ppbw.transfer"))
-        return ids, {"p1": values[:3], "p2": values[3:6], "radius": values[6]}
-
-
 class WorkspaceMixin:
     def edit_session(self, *, editors=False):
         """Stage facade operations without exposing private owners to presenters."""
@@ -221,7 +173,6 @@ class WorkspaceMixin:
         if not (nif and tri):
             raise ValueError(t("workspace.morphSource"))
         return self._restore_preset(preset.values(), nif, tri)
-
 
     def _workspace_recipe_size(self):
         """Count recovery actions without taking expensive public document snapshots."""
@@ -392,21 +343,21 @@ class WorkspaceMixin:
 
     def _ppb_owner(self):
         if not hasattr(self, "_ppb_workspace"):
-            self._ppb_workspace = self._new_document(_PpbDocument)
+            self._ppb_workspace = self._new_document(PpbDocument)
         return self._ppb_workspace
 
     @workspace_edit
     def ppb_replace(self, document):
         if not isinstance(document, dict) or document.get("kind") != "ppb":
             raise ValueError(t("physicsw.document"))
-        candidate = self._new_document(_PpbDocument)
+        candidate = self._new_document(PpbDocument)
         state = candidate.replace(document)
         self._ppb_workspace, self._ppb_binding = candidate, None
         return dict(state, binding=None)
 
     @workspace_edit
     def ppb_set(self, field_id, value):
-        candidate = self._ppb_owner().stage([(field_id, _ppb_value(value))])
+        candidate = self._ppb_owner().stage([(field_id, ppb_value(value))])
         return self._ppb_commit_source(candidate, {field_id})
 
     def _ppb_commit_source(self, candidate, changed_ids):
@@ -461,20 +412,20 @@ class WorkspaceMixin:
                 if key in changes:
                     raw = [changes[key]] if key == "radius" else changes[key]
                     for value in raw:
-                        _ppb_value(float(value))
+                        ppb_value(float(value))
             touched = set(changes)
         else:
             result = rig.translate(bone, index, delta)
             # Check before float32 rounding too: an underflow must not silently become zero.
             for value in delta:
-                _ppb_value(float(value))
+                ppb_value(float(value))
             previous = self.rig._editor_capsule(bone, index)
             offset = rig._editor_vector(delta, "delta")
             for endpoint in (previous.p1, previous.p2):
                 for value, displacement in zip(endpoint, offset):
-                    _ppb_value(float(value) + float(displacement))
+                    ppb_value(float(value) + float(displacement))
             touched = {"p1", "p2"}
-        values = [_ppb_value(value) for value in result["p1"] + result["p2"] + [result["radius"]]]
+        values = [ppb_value(value) for value in result["p1"] + result["p2"] + [result["radius"]]]
         if values[-1] <= 0:
             raise ValueError(t("ppbw.transfer"))
         parts = ("p1",) * 3 + ("p2",) * 3 + ("radius",)
@@ -500,47 +451,185 @@ class WorkspaceMixin:
         cap = matches[0]
         if cap["radius"] <= 0:
             raise ValueError(t("ppbw.transfer"))
-        values = [_ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
+        values = [ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
         owner = self._ppb_owner().stage(zip(ids, values))
         return self._ppb_commit_source(owner, set(ids))
 
     def workspace_replay(self, actions):
         """Bounded allowlist; numerical calls only, never arbitrary attribute access."""
-        allowed = {
-            "workspace_mode": (1, 1), "workspace_tab": (1, 1),
-            "morph_restore": (2, 2),
-            "respect_file_visibility": (1, 2),
-            "physics_replace": (1, 1), "physics_set": (2, 2), "physics_weight": (1, 1),
-            "ppb_replace": (1, 1), "ppb_set": (2, 2),
-            "ppb_to_collider": (3, 3), "ppb_from_collider": (3, 3),
-            "ppb_link": (3, 3), "ppb_unlink": (0, 0),
-            "collider_select": (1, 2), "collider_set": (3, 3),
-            "collider_translate": (3, 3), "collider_add": (4, 4),
-            "collider_remove": (1, 2), "collider_reset": (0, 0),
-        }
         if not isinstance(actions, list) or len(actions) > int(self.cfg["workspaceActionLimit"]):
             raise ValueError(t("workspace.invalid", field="actions"))
         for action in actions:
             if not isinstance(action, dict) or set(action) != {"method", "args"}:
                 raise ValueError(t("workspace.invalid", field="action"))
             name, args = action["method"], action["args"]
-            if not isinstance(name, str) or name not in allowed or not isinstance(args, list):
+            if not isinstance(name, str) or name not in _WORKSPACE_ACTIONS or not isinstance(args, list):
                 raise ValueError(t("workspace.invalid", field="method"))
-            lo, hi = allowed[name]
+            lo, hi = _WORKSPACE_ACTIONS[name]
             if not lo <= len(args) <= hi:
                 raise ValueError(t("workspace.invalid", field="arguments"))
-        # Validate on the facade's isolated owners, then publish once. Owner
-        # registration is shared with selection/export instead of a rollback tuple.
-        edit = self.edit_session(editors=True)
-        candidate = edit.candidate
-        editing = getattr(self, "_workspace_editing", False)
-        candidate._workspace_editing = True
-        for action in actions:
-            getattr(candidate, action["method"])(*action["args"])
-        candidate._workspace_check_recipe()
-        if editing:
-            candidate._workspace_editing = editing
-        else:
-            candidate.__dict__.pop("_workspace_editing", None)
-        edit.commit()
+        with _workspace_batch(self) as candidate:
+            for action in actions:
+                getattr(candidate, action["method"])(*action["args"])
         return self.workspace_state()
+
+
+class AddonSessionMixin:
+    """Detached reads and validated batch edits for the versioned browser SDK."""
+
+    def addon_state_limits(self) -> dict:
+        return state_limits(self.cfg["addonStateMaxBytes"], self.cfg["addonStateMaxDepth"])
+
+    def addon_validate_state(self, value):
+        return validate_state(value, max_bytes=self.cfg["addonStateMaxBytes"],
+                              max_depth=self.cfg["addonStateMaxDepth"])
+
+    def addon_decode_state(self, data: str):
+        return decode_state(data, max_bytes=self.cfg["addonStateMaxBytes"],
+                            max_depth=self.cfg["addonStateMaxDepth"])
+
+    def _addon_packages(self):
+        if not hasattr(self, "_addon_registry"):
+            directory = self.cfg.addon_directory()
+            registry = AddonRegistry(Path(directory), self.cfg["addonLimits"])
+            errors = registry.discover()
+            self._addon_registry = registry
+            self._addon_discovery_errors = errors
+        return self._addon_registry
+
+    def addons(self, *, rescan=False) -> dict:
+        registry = self._addon_packages()
+        if rescan:
+            self._addon_discovery_errors = registry.discover()
+        return {"apiVersion": 1, "addons": registry.list(), "directory": str(registry.folder),
+                "discoveryErrors": copy.deepcopy(self._addon_discovery_errors)}
+
+    def addon_load(self, path) -> dict:
+        return self._addon_packages().load(path)
+
+    def addon_install(self, path) -> dict:
+        return self._addon_packages().install(path)
+
+    def addon_install_bytes(self, data: bytes) -> dict:
+        return self._addon_packages().install_bytes(data)
+
+    def addon_update(self, path) -> dict:
+        return self._addon_packages().update(path)
+
+    def addon_update_bytes(self, data: bytes) -> dict:
+        return self._addon_packages().update_bytes(data)
+
+    def addon_enable(self, identifier: str, enabled: bool) -> dict:
+        return self._addon_packages().set_enabled(identifier, enabled)
+
+    def addon_asset(self, identifier: str, name: str, *, generation=None) -> tuple[bytes, str]:
+        return self._addon_packages().asset(identifier, name, generation=generation)
+
+    def addon_scene(self) -> dict:
+        opened = self.is_open()
+        summary = self.summary() if opened else None
+        visible = set(self.visible_shapes()) if opened else set()
+        ragdoll = self.ragdoll()
+        return {"open": opened,
+                "names": {"nif": Path(summary["nif"]).name if summary else None,
+                          "tri": Path(summary["tri"]).name if summary and summary["tri"] else None,
+                          "skeleton": self.rig.path.name if self.rig else None,
+                          "ragdoll": Path(ragdoll["file"]).name if ragdoll and ragdoll.get("file") else None},
+                "summary": copy.deepcopy(summary),
+                "shapes": [{"name": row["name"], "vertices": row["vertices"],
+                            "triangles": row["triangles"], "visible": row["name"] in visible}
+                           for row in self.shapes()] if opened else [],
+                "workspace": self.workspace_state(),
+                "colliders": self.collider_editor_payload(),
+                "fileVisibility": self.file_visibility()}
+
+    def addon_geometry_frame(self, shape: str) -> dict | None:
+        """A rigid shape uses its unique authored ancestry including the file root.
+
+        Skinned input keeps the original pre-skin convention. Applying a rigid node
+        transform to it would apply part of the bind pose twice.
+        """
+        mesh = self.model.shape(shape)
+        if shape in self.model.duplicate_shape_names:
+            return None
+        info = {"nifSha256": self.model.source_sha256, "shapeBlock": mesh.block}
+        if mesh.has_skin or mesh.skin_bones or mesh.block < 0:
+            return info
+        node = self.model.rest_nodes.get(mesh.block)
+        if self.model.scene_graph_issues or node is None or node.name != shape or node.world is None:
+            return None
+        matrix = node_matrix(node.world.tolist())
+        if matrix is None:
+            return None
+        return {**info, "shapeToModel": matrix, "rootPolicy": "include-authored-root"}
+
+    def addon_geometry(self, shape: str) -> dict:
+        self._require()
+        mesh = self.model.shape(shape)
+        frame = self.addon_geometry_frame(shape)
+        if frame is None:
+            raise ValueError(t("page.addonFrame"))
+        base, current = mesh.verts, self.deformed(shape)
+        if "shapeToModel" in frame:
+            matrix = np.asarray(frame["shapeToModel"])
+            base = base @ matrix[:3, :3].T + matrix[:3, 3]
+            current = current @ matrix[:3, :3].T + matrix[:3, 3]
+        return {"name": shape, "space": "model", **frame, "vertices": current.reshape(-1).tolist(),
+                "baseVertices": base.reshape(-1).tolist(),
+                "triangles": mesh.tris.reshape(-1).tolist(), "boneNames": self.shape_bone_names(shape)}
+
+    def addon_morphs(self) -> dict:
+        return {"names": self.morphs() if self.morph_set else [], "values": self.sliders()}
+
+    def addon_set_morphs(self, values: dict) -> dict:
+        self._require()
+        if (not isinstance(values, dict) or (values and not self.morph_set)
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values.values())):
+            raise ValueError(t("err.addonParams"))
+        try:
+            self.set_sliders(values)  # The slider transaction already validates every name.
+        except (KeyError, ValueError):
+            raise ValueError(t("err.addonParams")) from None
+        return self.addon_morphs()
+
+    def addon_reset_morphs(self) -> dict:
+        self.reset_sliders()
+        return self.addon_morphs()
+
+    def addon_view(self) -> dict:
+        return {"state": self.view_state(precise=True), "presets": self.presets()}
+
+    def addon_set_view(self, changes: dict) -> dict:
+        def numeric(value):
+            return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+        if (not isinstance(changes, dict)
+                or set(changes) - {"preset", "yaw", "pitch", "zoom", "pan", "visibleShapes"}
+                or any(not numeric(changes[key]) for key in ("yaw", "pitch", "zoom") if key in changes)
+                or "zoom" in changes and changes["zoom"] <= 0
+                or "preset" in changes and (not isinstance(changes["preset"], str)
+                    or changes["preset"] not in self.presets())
+                or "pan" in changes and (not isinstance(changes["pan"], list)
+                    or len(changes["pan"]) != 2 or not all(numeric(value)
+                        and abs(value) <= float(np.finfo(np.float32).max) for value in changes["pan"]))
+                or "visibleShapes" in changes and (not isinstance(changes["visibleShapes"], list)
+                    or any(not isinstance(name, str) or not self.is_open()
+                           or name not in self.model.shapes for name in changes["visibleShapes"]))):
+            raise ValueError(t("err.addonParams"))
+        previous = self.view
+        self.view = copy.deepcopy(previous)
+        try:
+            if "preset" in changes:
+                self.preset(changes["preset"])
+            if "yaw" in changes or "pitch" in changes:
+                state = self.view_state(precise=True)
+                self.look(changes.get("yaw", state["yaw"]), changes.get("pitch", state["pitch"]))
+            if "zoom" in changes:
+                self.zoom(changes["zoom"])
+            if "pan" in changes:
+                self.pan(*changes["pan"])
+            if "visibleShapes" in changes:
+                self.only(changes["visibleShapes"])
+            return self.addon_view()
+        except Exception:
+            self.view = previous
+            raise

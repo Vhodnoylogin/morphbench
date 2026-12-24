@@ -53,8 +53,7 @@ from .morphs import MorphSet, SliderState, _offset_rows, _unordered_names
 from .ragdoll import RagdollMap
 from .view import ViewState
 from .placements import Placements
-from .workspace import WorkspaceMixin, workspace_edit
-from .addon_session import AddonSessionMixin
+from .workspace import AddonSessionMixin, WorkspaceMixin, workspace_edit
 
 
 class MorphBench(WorkspaceMixin, AddonSessionMixin):

@@ -75,13 +75,14 @@ class SessionEdit:
     def __init__(self, origin, *, editors=False):
         self._origin = origin
         self.candidate = copy.copy(origin)
-        names = ["view", "_placements", "_sliders", "_workspace_tabs"]
+        names = ("view", "_placements", "_sliders", "_workspace_tabs")
         if editors:
-            names += ["rig", "_physics_workspace", "_ppb_workspace", "_ppb_binding"]
-        owners = {name: getattr(origin, name) for name in names if hasattr(origin, name)}
-        # Every editing owner must retain the same authoritative Config. A deep
-        # copy of view/placements/rig must not silently fork its nested settings.
-        self.candidate.__dict__.update(copy.deepcopy(owners, {id(origin.cfg): origin.cfg}))
+            names += ("rig", "_physics_workspace", "_ppb_workspace", "_ppb_binding")
+        memo = {id(origin.cfg): origin.cfg}  # Keep the same Config across staged owners.
+        for name in names:
+            if (value := getattr(origin, name, None)) is not None:
+                staged = value._stage() if isinstance(value, PhysicsWorkspace) else copy.deepcopy(value, memo)
+                self.candidate.__dict__[name] = staged
 
     def commit(self):
         if self.candidate is None:
@@ -357,7 +358,7 @@ class WorkspaceMixin:
 
     @workspace_edit
     def ppb_set(self, field_id, value):
-        candidate = self._ppb_owner().stage([(field_id, ppb_value(value))])
+        candidate = self._ppb_owner()._stage([(field_id, ppb_value(value))])
         return self._ppb_commit_source(candidate, {field_id})
 
     def _ppb_commit_source(self, candidate, changed_ids):
@@ -430,7 +431,7 @@ class WorkspaceMixin:
             raise ValueError(t("ppbw.transfer"))
         parts = ("p1",) * 3 + ("p2",) * 3 + ("radius",)
         edits = ((key, value) for key, value, part in zip(ids, values, parts) if part in touched)
-        owner = self._ppb_owner().stage(edits)
+        owner = self._ppb_owner()._stage(edits)
         self.rig, self._ppb_workspace = rig, owner
         return result
 
@@ -452,7 +453,7 @@ class WorkspaceMixin:
         if cap["radius"] <= 0:
             raise ValueError(t("ppbw.transfer"))
         values = [ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
-        owner = self._ppb_owner().stage(zip(ids, values))
+        owner = self._ppb_owner()._stage(zip(ids, values))
         return self._ppb_commit_source(owner, set(ids))
 
     def workspace_replay(self, actions):

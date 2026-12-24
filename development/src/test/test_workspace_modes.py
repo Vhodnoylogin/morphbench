@@ -13,6 +13,27 @@ from test_workspace_integration import action, make_bench, run_browser
 
 
 class TestWorkspaceModes(unittest.TestCase):
+    def test_parallel_document_edits_and_replacement_are_isolated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bench = make_bench(common.config(folder))
+            mass = bench.physics_replace(parse_document("fsmp", XML))["fields"][0]["id"]
+            radius = bench.ppb_replace(parse_document("ppb", block()))["capsules"][0]["geometry"]["radius"]
+            bench.physics_set(mass, 3)
+            changes = bench.edit_session(editors=True)
+            other = bench.edit_session(editors=True).candidate
+            changes.candidate.physics_set(mass, 4)
+            changes.candidate.ppb_set(radius, 7)
+            for original in (bench, other):
+                self.assertEqual(original.physics_state()["edits"], {mass: 3})
+                self.assertEqual(original.ppb_export(), block())
+            other.physics_replace(parse_document("cbpc", CBPC))
+            other.ppb_replace(parse_document("ppb", block("Head")))
+            changes.commit()
+            self.assertEqual(bench.physics_state()["edits"], {mass: 4})
+            self.assertIn("capForeR 7", bench.ppb_export())
+            self.assertEqual(other.physics_export(), CBPC)
+            self.assertEqual(other.ppb_export(), block("Head"))
+
     def test_session_edit_has_one_owner_and_failed_replay_leaks_no_editable_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             bench = make_bench(common.config(temporary))

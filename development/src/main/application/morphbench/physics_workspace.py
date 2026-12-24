@@ -151,7 +151,7 @@ def _contact_wire(endpoints, segments):
     lines = []
 
     def curve(points, axis):
-        lines.extend({"axis": axis, "a": a, "b": b} for a, b in zip(points, points[1:]))
+        lines.extend({"axis": axis, "a": a, "b": b} for a, b in itertools.pairwise(points))
 
     def sphere(endpoint):
         centre, radius = endpoint[:3], endpoint[3]
@@ -295,7 +295,7 @@ class PhysicsWorkspace:
             fields_by_id[ident] = field
             spans.append((start, end))
         spans.sort()
-        if any(left[1] > right[0] for left, right in zip(spans, spans[1:])):
+        if any(left[1] > right[0] for left, right in itertools.pairwise(spans)):
             raise ValueError(t("physicsw.document"))
         # JSON has no tuples, custom objects, infinity or non-string dictionary keys.
         def plain(value):
@@ -396,6 +396,14 @@ class PhysicsWorkspace:
         if any(not isinstance(item, dict) for item in candidate.setdefault("warnings", [])):
             raise ValueError(t("physicsw.document"))
         return candidate, fields_by_id, contact_radii
+
+    def _stage(self, edits=()):
+        """Share validated source and indices until replace(). Only numeric edits mutate."""
+        candidate = copy.copy(self)
+        candidate._edits = self._edits.copy()
+        for key, value in edits:
+            candidate._edit(key, value)
+        return candidate
 
     def set(self, field_id, value):
         """Edit an existing numeric field; invalid changes leave the document untouched."""
@@ -645,7 +653,7 @@ class PhysicsWorkspace:
                         point[(index + 1) % 3] = radius * math.cos(angle)
                         point[(index + 2) % 3] = radius * math.sin(angle)
                         points.append(point)
-                    for a, b in zip(points, points[1:]):
+                    for a, b in itertools.pairwise(points):
                         line("angular_glyph", _AXES[index], a, b)
         return result
 
@@ -692,13 +700,6 @@ class PpbDocument(PhysicsWorkspace):
                     bindings[cap["id"]] = ids[:-1]
         self._bindings = bindings
         return source, fields, radii
-
-    def stage(self, edits):
-        candidate = copy.copy(self)
-        candidate._edits = self._edits.copy()
-        for key, value in edits:
-            candidate._edit(key, value)
-        return candidate
 
     def state(self):
         result = super().state()

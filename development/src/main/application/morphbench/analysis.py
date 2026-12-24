@@ -174,6 +174,9 @@ class Proximity:
 
     _OFFSETS = np.array([(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
                          for dz in (-1, 0, 1)], dtype=np.int64)
+    # Limit temporary arrays for the 27 neighbouring cells and for dense distance tables.
+    _CELL_BATCH = 16
+    _PAIR_BATCH = 65536
 
     def __init__(self, follower_verts: np.ndarray, base_verts: np.ndarray, radius: float):
         self.radius = float(radius)
@@ -185,7 +188,21 @@ class Proximity:
     def _keys(cells: np.ndarray) -> np.ndarray:
         # Three cell coordinates in one number; the shift by 2**20 makes them non-negative.
         c = cells + (1 << 20)
-        return (c[:, 0] << 42) | (c[:, 1] << 21) | c[:, 2]
+        return (c[..., 0] << 42) | (c[..., 1] << 21) | c[..., 2]
+
+    @classmethod
+    def _candidates(cls, cells, base_keys):
+        """Yield base indices in neighbour order, preserving input order within a cell."""
+        order = np.argsort(base_keys, kind="stable")
+        keys = base_keys[order]
+        for start in range(0, len(cells), cls._CELL_BATCH):
+            block = cells[start:start + cls._CELL_BATCH]
+            neighbours = cls._keys(block[:, None, :] + cls._OFFSETS)
+            left = np.searchsorted(keys, neighbours, side="left")
+            right = np.searchsorted(keys, neighbours, side="right")
+            for lo, hi in zip(left, right):
+                ranges = [order[x:y] for x, y in zip(lo, hi) if y > x]
+                yield np.concatenate(ranges) if ranges else None
 
     @classmethod
     def _build(cls, fv: np.ndarray, bv: np.ndarray, radius: float):
@@ -195,32 +212,30 @@ class Proximity:
         if n == 0 or bv.shape[0] == 0 or radius <= 0.0:
             return nearest, dist
         bkeys = cls._keys(np.floor(bv / radius).astype(np.int64))
-        border = np.argsort(bkeys, kind="stable")
-        bsorted = bkeys[border]
-        fcells = np.floor(fv / radius).astype(np.int64)
+        cells = np.floor(fv / radius).astype(np.int64)
         # The cover is grouped by the cells themselves, not by the packed keys: two far-apart
         # cells can share a key, and then a group would get someone else's neighbours. On the
         # base side a shared key only adds candidates, which the distance then throws out.
-        _, inverse = np.unique(fcells, axis=0, return_inverse=True)
-        inverse = np.asarray(inverse).reshape(-1)
-        forder = np.argsort(inverse, kind="stable")
-        end = np.cumsum(np.bincount(inverse))
-        start = np.concatenate([[0], end[:-1]])
-        for a, b in zip(start, end):
-            members = forder[a:b]
-            neigh = cls._keys(fcells[members[0]][None, :] + cls._OFFSETS)
-            lo = np.searchsorted(bsorted, neigh, side="left")
-            hi = np.searchsorted(bsorted, neigh, side="right")
-            ranges = [border[x:y] for x, y in zip(lo, hi) if y > x]
-            if not ranges:
+        order = np.lexsort(cells.T[::-1])
+        cells = cells[order]
+        cuts = np.flatnonzero(np.any(cells[1:] != cells[:-1], axis=1)) + 1
+        bounds = np.concatenate(([0], cuts, [n]))
+        candidates = cls._candidates(cells[bounds[:-1]], bkeys)
+        for a, b, cand in zip(bounds[:-1], bounds[1:], candidates):
+            if cand is None:
                 continue
-            cand = np.concatenate(ranges)
-            d = np.linalg.norm(fv[members][:, None, :] - bv[cand][None, :, :], axis=2)
-            j = d.argmin(axis=1)
-            best = d[np.arange(members.shape[0]), j]
-            ok = best <= radius
-            nearest[members[ok]] = cand[j[ok]]
-            dist[members[ok]] = best[ok]
+            x, y, z = np.ascontiguousarray(bv[cand].T)
+            batch = max(1, cls._PAIR_BATCH // len(cand))
+            for start in range(a, b, batch):
+                members = order[start:min(start + batch, b)]
+                u, v, w = fv[members].T[:, :, None]
+                # Round to Float32 distances before choosing the first tied candidate.
+                d = np.sqrt((u - x)**2 + (v - y)**2 + (w - z)**2)
+                j = d.argmin(axis=1)
+                best = d[np.arange(len(members)), j]
+                ok = best <= radius
+                nearest[members[ok]] = cand[j[ok]]
+                dist[members[ok]] = best[ok]
         return nearest, dist
 
     @property
@@ -587,8 +602,8 @@ class Analyzer:
         """
         touched = self.morphs.for_morph(morph_name)
         base_morph = touched.get(base)
-        base_max = base_morph.max_shift if base_morph else 0.0
         base_shape = self.model.shapes.get(base)
+        base_max = base_morph.max_shift if base_shape is None and base_morph else 0.0
         moved = shift = None
         if base_shape is not None:
             moved = np.zeros(base_shape.vertex_count, dtype=bool)
@@ -596,8 +611,9 @@ class Analyzer:
             if base_morph is not None and not base_morph.is_empty:
                 keep = base_morph.indices < base_shape.vertex_count
                 lens = base_morph.lengths()[keep]
-                moved[base_morph.indices[keep]] = True
-                shift[base_morph.indices[keep]] = lens
+                indices = base_morph.indices[keep]
+                moved[indices] = True
+                shift[indices] = lens
                 # The shift of the skin goes by the same vertices as the shifted area:
                 # numbers past the end of the shape do not count.
                 base_max = float(lens.max()) if lens.size else 0.0

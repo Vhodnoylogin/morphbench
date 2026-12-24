@@ -90,6 +90,28 @@ class TestProximity(unittest.TestCase):
         self.assertEqual(p.nearest.tolist(), [-1, -1])
         self.assertTrue(np.isinf(p.distance).all())
 
+    def test_ties_use_rounded_distance_then_neighbour_and_input_order(self):
+        # Both distances round to 1, even though the first squared distance is larger.
+        p = Proximity([[0, 0, 0]], [[1, 0.0003, 0], [1, 0, 0]], 1)
+        self.assertEqual(p.nearest.tolist(), [0])
+        self.assertEqual(p.distance.tolist(), [1.0])
+        p = Proximity([[0, 0, 0]], [[1, 0, 0], [-1, 0, 0]], 1)
+        self.assertEqual(p.nearest.tolist(), [1])
+
+    def test_many_sparse_cells_and_a_dense_cell_match_exhaustive_search(self):
+        rng = np.random.default_rng(719)
+        for scale in (0.5, 5.0):
+            with self.subTest(scale=scale):
+                base = rng.uniform(0, scale, (320, 3)).astype(np.float32)
+                cover = rng.uniform(0, scale, (275, 3)).astype(np.float32)
+                radius = 1.0 if scale < 1 else 0.5
+                p = Proximity(cover, base, radius)
+                distances = np.linalg.norm(cover[:, None] - base, axis=2)
+                nearest = distances.argmin(axis=1)
+                best = distances.min(axis=1)
+                np.testing.assert_array_equal(p.nearest, np.where(best <= radius, nearest, -1))
+                np.testing.assert_array_equal(p.distance, np.where(best <= radius, best, np.inf))
+
 
 class TestLayers(unittest.TestCase):
 

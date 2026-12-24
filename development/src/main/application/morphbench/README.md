@@ -48,6 +48,5 @@ driven without a window can be driven by a script.
 - **No text in the code.** Every string a person reads is a key into `..\locale\<lang>\*.json`,
   reached through `t("some.key", name=value)`. A local variable is never called `t`.
 
-The reasoning behind the individual decisions lives in the module docstrings — `api.py`,
-`i18n.py`, `journal.py` and `environment.py` each open with several paragraphs of *why*. Read
-the head of a file before changing its body.
+`environment.py` uses `mb_paths.py` for both flat and structured layouts. A qualified
+package import requires its own sibling helper even when a top-level copy is available.

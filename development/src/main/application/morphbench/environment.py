@@ -17,6 +17,14 @@ import sys
 import time
 from pathlib import Path
 
+# Packaged sources must use their own sibling even when a top-level helper exists.
+if __package__ == "morphbench":
+    import mb_paths
+else:
+    from .. import mb_paths
+
+file_exists = mb_paths.readable_file
+
 # The games of the one engine family nifly reads; the order is the preference when a root
 # has to be picked.
 _GAME_KEYS = (
@@ -44,23 +52,11 @@ def dir_exists(path) -> bool:
     is there if it can be listed. That is the whole reason this helper exists: swap it for a
     plain `Path.is_dir()` and the tool loses every folder it was started to browse.
     """
-    import os
     try:
         os.listdir(path)
         return True
     except OSError:
         return os.path.isdir(path)
-
-
-def file_exists(path) -> bool:
-    """Is the file there - in a way that holds under usvfs as well: a virtual file answers
-    "no" to the attribute check but opens all the same. So the file is there if it can be
-    opened."""
-    try:
-        with open(path, "rb"):
-            return True
-    except OSError:
-        return False
 
 
 def process_alive(pid: int) -> bool:
@@ -126,7 +122,6 @@ def write_new_file(path, data: bytes) -> Path:
 
 def _canonical(path) -> str:
     """An absolute path written one way: no "..", one case, no trailing slash."""
-    import os
     return os.path.normcase(os.path.normpath(os.path.abspath(str(path))))
 
 
@@ -209,7 +204,6 @@ class Environment:
         there is a meshes folder, and the first names in Data. Under usvfs this is also the
         check of whether the substitution is in force: the real Data of Skyrim keeps its
         meshes in archives, loose folders show up only through the VFS."""
-        import os
         out = []
         for g in self.game_roots():
             data = Path(g["root"]) / "Data"

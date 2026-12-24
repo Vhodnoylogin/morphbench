@@ -59,16 +59,21 @@ class PackageError(ValueError):
         super().__init__(code + (": " + json.dumps(details, ensure_ascii=False) if details else ""))
 
 
-def message(error: PackageError, root: Path) -> str:
+def distribution_texts(root: Path) -> dict:
     """Read startup/update messages without importing the application or its config."""
     texts = {}
     language = os.environ.get("MORPHBENCH_LANG", "en").split("_")[0].split("-")[0]
-    for lang in ("en", language):
+    for lang in dict.fromkeys(("en", language)):
         try:
             texts.update(json.loads((root / "locale" / lang / "distribution.json").read_text(
                 encoding="utf-8-sig")))
         except (OSError, ValueError):
             pass
+    return texts
+
+
+def message(error: PackageError, root: Path) -> str:
+    texts = distribution_texts(root)
     return str(texts.get("distribution." + error.code, error.code)) + (
         ": " + json.dumps(error.details, ensure_ascii=False) if error.details else "")
 
@@ -78,11 +83,8 @@ def digest(data: bytes) -> str:
 
 
 def file_digest(path: Path) -> str:
-    checksum = hashlib.sha256()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            checksum.update(block)
-    return checksum.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def canonical(value: dict) -> bytes:

@@ -12,17 +12,13 @@ sys.dont_write_bytecode = True
 # Never import a stale timestamp-based cache of the updater/application after replacement.
 sys.pycache_prefix = str(ROOT / ".morphbench-no-bytecode")
 sys.path.insert(0, str(ROOT))
-from mb_distribution import PackageError, installation_home, message, recover, update  # noqa: E402
+from mb_distribution import (  # noqa: E402
+    PackageError, distribution_texts, installation_home, message, recover, update,
+)
 
 
 def main(argv=None) -> int:
-    texts = {}
-    for language in ("en", os.environ.get("MORPHBENCH_LANG", "en").split("_")[0].split("-")[0]):
-        try:
-            texts.update(json.loads((ROOT / "locale" / language / "distribution.json").read_text(
-                encoding="utf-8-sig")))
-        except (OSError, ValueError):
-            pass
+    texts = distribution_texts(ROOT)
     parser = argparse.ArgumentParser(description=texts.get("distribution.usage"))
     parser.add_argument("--target", type=Path, default=installation_home(ROOT), help=texts.get("distribution.target"))
     source = parser.add_mutually_exclusive_group(required=True)

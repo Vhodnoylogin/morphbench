@@ -51,6 +51,28 @@ class TestLayoutPaths(unittest.TestCase):
         (app.parent / "application-manifest.json").write_text("{}", encoding="utf-8")
         return app
 
+    def test_isolated_package_requires_its_own_path_helper(self):
+        package = self.root / "candidate"
+        shutil.copytree(ROOT / "morphbench", package / "morphbench",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        (package / "__init__.py").touch()
+        probe = """
+import sys
+sys.path[:0] = sys.argv[1:]
+import mb_paths, morphbench
+assert morphbench.config.default_plugins is mb_paths.default_plugins
+import candidate.morphbench as nested
+from candidate import mb_paths as sibling
+assert nested.config.default_plugins is sibling.default_plugins
+assert sibling is not mb_paths
+"""
+        command = [sys.executable, "-I", "-B", "-c", probe, str(self.root), str(ROOT)]
+        missing = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("mb_paths", missing.stderr)
+        shutil.copy2(ROOT / "mb_paths.py", package)
+        subprocess.run(command, capture_output=True, check=True, timeout=30)
+
     def test_existing_flat_paths_and_custom_config_location_are_unchanged(self):
         app = self.app(self.root / "flat")
         settings = self.root / "custom settings"

@@ -239,6 +239,7 @@ class PhysicsWorkspace:
             raise ValueError(t("physicsw.size"))
         self._max_chars, self._max_fields = max_chars, max_fields
         self._document = None
+        self._fields = {}
         self._edits = {}
         self._contact_radii = set()
         if document is not None:
@@ -246,6 +247,11 @@ class PhysicsWorkspace:
 
     def replace(self, document):
         """Atomically accept a normalized, JSON-safe document from a format adapter."""
+        self._document, self._fields, self._contact_radii = self._validate(document)
+        self._edits = {}
+        return self.state()
+
+    def _validate(self, document):
         if not isinstance(document, dict) or not isinstance(document.get("text"), str):
             raise ValueError(t("physicsw.document"))
         candidate = copy.deepcopy(document)
@@ -269,13 +275,13 @@ class PhysicsWorkspace:
                     or type(source_mesh["id"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", source_mesh["id"])):
                 raise ValueError(t("physicsw.document"))
             validate_source_name(source_mesh["name"])
-        ids, spans = set(), []
+        fields_by_id, spans = {}, []
         source = candidate["text"]
         for field in fields:
             if not isinstance(field, dict):
                 raise ValueError(t("physicsw.document"))
             ident, start, end = field.get("id"), field.get("start"), field.get("end")
-            if (not isinstance(ident, str) or not ident or ident in ids
+            if (not isinstance(ident, str) or not ident or ident in fields_by_id
                     or type(start) is not int or type(end) is not int
                     or not 0 <= start < end <= len(source)
                     or not _NUMBER.fullmatch(source[start:end])):
@@ -286,7 +292,7 @@ class PhysicsWorkspace:
             if value != float(source[start:end]):
                 raise ValueError(t("physicsw.document"))
             field["value"] = value
-            ids.add(ident)
+            fields_by_id[ident] = field
             spans.append((start, end))
         spans.sort()
         if any(left[1] > right[0] for left, right in zip(spans, spans[1:])):
@@ -323,7 +329,6 @@ class PhysicsWorkspace:
                     raise ValueError(t("physicsw.document"))
             group_ids.add(item["id"])
         record_ids, contact_radii, contact_coordinates = set(), set(), set()
-        fields_by_id = {field["id"]: field for field in fields}
         for item in candidate.setdefault("records", []):
             if (not isinstance(item, dict) or item.get("type") not in ("raw", "limits", "contact")
                     or not isinstance(item.get("id"), str) or item["id"] in record_ids):
@@ -370,7 +375,7 @@ class PhysicsWorkspace:
                     ends = geometry.get(side)
                     if (not isinstance(ends, list) or len(ends) != count
                             or any(not isinstance(end, list) or len(end) != 4
-                                   or any(value is not None and (not isinstance(value, str) or value not in ids)
+                                   or any(value is not None and (not isinstance(value, str) or value not in fields_by_id)
                                           for value in end) for end in ends)):
                         raise ValueError(t("physicsw.document"))
                     bound = [ident for end in ends for ident in end if ident is not None]
@@ -390,16 +395,18 @@ class PhysicsWorkspace:
             raise ValueError(t("physicsw.document"))
         if any(not isinstance(item, dict) for item in candidate.setdefault("warnings", [])):
             raise ValueError(t("physicsw.document"))
-        self._document, self._edits = candidate, {}
-        self._contact_radii = contact_radii
-        return self.state()
+        return candidate, fields_by_id, contact_radii
 
     def set(self, field_id, value):
         """Edit an existing numeric field; invalid changes leave the document untouched."""
+        self._edit(field_id, value)
+        return self.state()
+
+    def _edit(self, field_id, value):
         value = _finite(value)
         if self._document is None:
             raise ValueError(t("physicsw.empty"))
-        field = next((item for item in self._document["fields"] if item["id"] == field_id), None)
+        field = self._fields.get(field_id) if isinstance(field_id, str) else None
         if field is None:
             raise ValueError(t("physicsw.field", field=field_id))
         if field.get("editable", True) is False:
@@ -415,11 +422,13 @@ class PhysicsWorkspace:
             if self._document["kind"] in ("fsmp", "cbpc") and abs(value) > _PROVIDER_FLOAT_MAX:
                 raise ValueError(t("physicsw.providerFloat"))
             self._edits[field_id] = value
-        return self.state()
 
     def recipe_size(self):
         """Setup plus numeric edits, without copying the source document."""
         return 0 if self._document is None else 1 + len(self._edits)
+
+    def _value(self, key):
+        return self._edits.get(key, self._fields[key]["value"])
 
     def state(self):
         if self._document is None:
@@ -460,8 +469,9 @@ class PhysicsWorkspace:
         if (radius <= 0 or type(angular_segments) is not int or not 1 <= angular_segments <= 256
                 or type(contact_segments) is not int or not 3 <= contact_segments <= 256):
             raise ValueError(t("physicsw.geometry"))
-        state = self.state()
-        values = {field["id"]: field["value"] for field in state["fields"]}
+        # Only returned records and warnings need detached copies. The original
+        # spans and the field index stay immutable for the lifetime of a document.
+        state = self._document or {"kind": None, "records": [], "warnings": []}
         contact_weight = _float32(weight)
         contact_mix = _float32(contact_weight * _float32(0.01))
         # CBPC stores one final scale per node. Resolve this at preview time so
@@ -482,7 +492,7 @@ class PhysicsWorkspace:
             out = []
             for item in items:
                 if isinstance(item, str):
-                    item = values.get(item)
+                    item = self._value(item) if item in self._fields else None
                 if type(item) not in (int, float) or not -_PROVIDER_FLOAT_MAX <= item <= _PROVIDER_FLOAT_MAX:
                     return None
                 out.append(float(item))

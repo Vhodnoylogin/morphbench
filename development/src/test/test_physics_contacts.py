@@ -195,7 +195,11 @@ class TestContactGeometry(unittest.TestCase):
         with self.assertRaises(ValueError):
             owner.set(radius_id, -2)
         self.assertEqual(owner.state(), before)
-        owner.set(radius_id, 2)
+        edited = owner.set(radius_id, 2)
+        preview = owner.envelopes({"A": IDENTITY})
+        preview["records"][0]["geometry"]["low"].clear()
+        preview["warnings"].append({"code": "local"})
+        self.assertEqual(owner.state(), edited)
         self.assertEqual(owner.envelopes({"A": IDENTITY})["records"][0]["world_endpoints"], [[0, 0, 0, 2]])
         self.assertEqual(owner.export_text(), "[A]\n0,0,0,2\n")
 

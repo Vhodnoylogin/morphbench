@@ -111,6 +111,20 @@ class TestPPBLink(unittest.TestCase):
             self.bench.ppb_link("g0", "A", 0)
         self.assertEqual(before, self.snapshot())
 
+    def test_last_rejected_field_leaves_both_endpoints_and_source_unchanged(self):
+        source = copy.deepcopy(self.document)
+        next(f for f in source["fields"] if f["parameter"] == "R")["minimum"] = 1
+        snapshot = self.bench.ppb_replace(source)
+        self.bench.ppb_link(self.group, "A", 0)
+        self.bench.collider_set("B", 0, p1=[9, 8, 7], p2=[6, 5, 4], radius=.5)
+        before = self.snapshot()
+        snapshot["document"]["fields"].clear()
+        snapshot["capsules"].clear()
+        with self.assertRaises(ValueError):
+            self.bench.ppb_from_collider(self.group, "B", 0)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(self.bench.ppb_export(), self.text)
+
     def test_invalid_link_or_geometry_keeps_owners_selection_and_history(self):
         self.bench.ppb_link(self.group, "A", 0)
         self.bench.collider_select("B", 0)

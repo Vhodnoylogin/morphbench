@@ -6,12 +6,13 @@ documents and never imports an XML/TXT presenter or runs a physics solver.
 from __future__ import annotations
 
 import copy
-import struct
+from dataclasses import dataclass
 from functools import wraps
 from hashlib import sha256
 
 from .environment import _canonical
 from .i18n import t
+from .physics_workspace import PhysicsWorkspace, _PROVIDER_FLOAT_MAX, _finite, _float32, node_matrix
 
 
 WORKSPACE_TABS = {
@@ -103,9 +104,6 @@ def workspace_edit(method):
     return guarded
 
 
-from dataclasses import dataclass
-
-
 @dataclass(frozen=True)
 class MorphPreset:
     source: object
@@ -129,6 +127,73 @@ class MorphPreset:
                 raise ValueError(t("workspace.invalid", field="sliders"))
             values[row[0]] = row[1]
         return values
+
+
+def _ppb_value(value):
+    value = _finite(value)
+    if abs(value) > _PROVIDER_FLOAT_MAX or value != 0 and _float32(value) == 0:
+        raise ValueError(t("ppbw.float"))
+    return value
+
+
+class _PpbDocument(PhysicsWorkspace):
+    """Bind source IDs once. Staged edits share only the unchanged source and indices."""
+
+    def _validate(self, document):
+        source, fields, radii = super()._validate(document)
+        for field in fields.values():
+            _ppb_value(field["value"])
+        capsules = source.get("capsules")
+        if not isinstance(capsules, list):
+            raise ValueError(t("physicsw.document"))
+        groups = {group["id"] for group in source["groups"]}
+        bindings = {}
+        for cap in capsules:
+            if (not isinstance(cap, dict) or not isinstance(cap.get("id"), str)
+                    or cap["id"] in bindings or cap["id"] not in groups
+                    or type(cap.get("geometry_supported")) is not bool
+                    or not isinstance(cap.get("fields"), dict) or not isinstance(cap.get("geometry"), dict)):
+                raise ValueError(t("physicsw.document"))
+            active = cap["fields"].values()
+            if any(not isinstance(key, str) or key not in fields
+                   or fields[key].get("group") != cap["id"] or fields[key].get("active") is not True
+                   for key in active):
+                raise ValueError(t("physicsw.document"))
+            geometry = cap["geometry"]
+            if any(not isinstance(geometry.get(key), list) or len(geometry[key]) != 3 for key in ("p1", "p2")):
+                raise ValueError(t("physicsw.document"))
+            bindings[cap["id"]] = None
+            if cap["geometry_supported"]:
+                ids = (*geometry["p1"], *geometry["p2"], geometry.get("radius"), geometry.get("enabled"))
+                if any(not isinstance(key, str) or key not in active for key in ids) or len(set(ids)) != 8:
+                    raise ValueError(t("physicsw.document"))
+                if cap.get("frame") == "body-local" and all(fields[key].get("editable") is not False for key in ids[:-1]):
+                    bindings[cap["id"]] = ids[:-1]
+        self._bindings = bindings
+        return source, fields, radii
+
+    def stage(self, edits):
+        candidate = copy.copy(self)
+        candidate._edits = self._edits.copy()
+        for key, value in edits:
+            candidate._edit(key, value)
+        return candidate
+
+    def state(self):
+        result = super().state()
+        for cap in result.get("capsules", ()):
+            cap["transfer_supported"] = cap["geometry_supported"] and self._value(cap["geometry"]["radius"]) > 0
+        return result
+
+    def geometry(self, capsule_id):
+        """Use only active, editable fields in the requested body-local frame."""
+        ids = self._bindings.get(capsule_id) if self._document and isinstance(capsule_id, str) else None
+        if ids is None:
+            raise ValueError(t("ppbw.transfer"))
+        values = [self._value(key) for key in ids]
+        if values[-1] <= 0:
+            raise ValueError(t("ppbw.transfer"))
+        return ids, {"p1": values[:3], "p2": values[3:6], "radius": values[6]}
 
 
 class WorkspaceMixin:
@@ -208,10 +273,12 @@ class WorkspaceMixin:
         return {"mode": mode, "tab": tab,
                 "tabs": list(tabs)}
 
+    def _new_document(self, cls):
+        return cls(max_chars=int(self.cfg["physicsMaxChars"]), max_fields=int(self.cfg["physicsMaxFields"]))
+
     def _physics_owner(self):
         if not hasattr(self, "_physics_workspace"):
-            from .physics_workspace import PhysicsWorkspace
-            self._physics_workspace = PhysicsWorkspace(max_chars=int(self.cfg["physicsMaxChars"]), max_fields=int(self.cfg["physicsMaxFields"]))
+            self._physics_workspace = self._new_document(PhysicsWorkspace)
         return self._physics_workspace
 
     def _physics_nif_identity(self):
@@ -270,7 +337,6 @@ class WorkspaceMixin:
     @workspace_edit
     def physics_weight(self, value):
         """Select a static contact-preview weight; never mutate a mesh or provider config."""
-        from .physics_workspace import _finite
         value = _finite(value)
         if not 0 <= value <= 100:
             raise ValueError(t("physicsw.contactWeight"))
@@ -283,7 +349,6 @@ class WorkspaceMixin:
     def fsmp_mesh_source(self):
         """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
         from collections import Counter
-        from .physics_workspace import node_matrix
 
         model = self.model
         if model is None or not model.source_sha256 or not model.fsmp_bindings or model.scene_graph_issues:
@@ -326,145 +391,51 @@ class WorkspaceMixin:
                       runtime_stage=runtime_stage, runtime_animation=runtime_animation)
 
     def _ppb_owner(self):
-        """Separate source document; it is never applied to a skeleton implicitly."""
         if not hasattr(self, "_ppb_workspace"):
-            from .physics_workspace import PhysicsWorkspace
-            self._ppb_workspace = PhysicsWorkspace(max_chars=int(self.cfg["physicsMaxChars"]),
-                                                   max_fields=int(self.cfg["physicsMaxFields"]))
+            self._ppb_workspace = self._new_document(_PpbDocument)
         return self._ppb_workspace
 
     @workspace_edit
     def ppb_replace(self, document):
         if not isinstance(document, dict) or document.get("kind") != "ppb":
             raise ValueError(t("physicsw.document"))
-        from .physics_workspace import PhysicsWorkspace
-        candidate = PhysicsWorkspace(max_chars=int(self.cfg["physicsMaxChars"]),
-                                     max_fields=int(self.cfg["physicsMaxFields"]))
-        candidate.replace(document)
-        normalized = candidate.state()
-        for field in normalized["fields"]:
-            self._ppb_value(field.get("value"))
-        capsules = normalized.get("capsules")
-        if not isinstance(capsules, list):
-            raise ValueError(t("physicsw.document"))
-        fields = {field["id"]: field for field in normalized["fields"]}
-        groups = {group["id"] for group in normalized["groups"]}
-        seen = set()
-        for cap in capsules:
-            if (not isinstance(cap, dict) or not isinstance(cap.get("id"), str)
-                    or cap["id"] in seen or cap["id"] not in groups
-                    or type(cap.get("geometry_supported")) is not bool
-                    or not isinstance(cap.get("fields"), dict) or not isinstance(cap.get("geometry"), dict)):
-                raise ValueError(t("physicsw.document"))
-            seen.add(cap["id"])
-            bindings = cap["fields"]
-            if any(not isinstance(ident, str) or ident not in fields
-                   or fields[ident].get("group") != cap["id"] or fields[ident].get("active") is not True
-                   for ident in bindings.values()):
-                raise ValueError(t("physicsw.document"))
-            geometry = cap["geometry"]
-            if any(not isinstance(geometry.get(key), list) or len(geometry[key]) != 3 for key in ("p1", "p2")):
-                raise ValueError(t("physicsw.document"))
-            if cap["geometry_supported"]:
-                ids = geometry["p1"] + geometry["p2"] + [geometry.get("radius"), geometry.get("enabled")]
-                if (len(set(ident for ident in ids if isinstance(ident, str))) != 8
-                        or any(not isinstance(ident, str) or ident not in bindings.values() for ident in ids)):
-                    raise ValueError(t("physicsw.document"))
-        self._ppb_workspace = candidate
-        self._ppb_binding = None
-        return self.ppb_state()
-
-    @staticmethod
-    def _ppb_value(value):
-        from .physics_workspace import _finite
-        result = _finite(value)
-        # The provider's source scalar is an IEEE-754 float, not a user-adjustable limit.
-        if (abs(result) > float.fromhex("0x1.fffffep+127")
-                or result != 0 and struct.unpack("f", struct.pack("f", result))[0] == 0):
-            raise ValueError(t("ppbw.float"))
-        return result
+        candidate = self._new_document(_PpbDocument)
+        state = candidate.replace(document)
+        self._ppb_workspace, self._ppb_binding = candidate, None
+        return dict(state, binding=None)
 
     @workspace_edit
     def ppb_set(self, field_id, value):
-        candidate = copy.deepcopy(self._ppb_owner())
-        candidate.set(field_id, self._ppb_value(value))
-        self._ppb_commit_source(candidate, {field_id})
-        return self.ppb_state()
+        candidate = self._ppb_owner().stage([(field_id, _ppb_value(value))])
+        return self._ppb_commit_source(candidate, {field_id})
 
     def _ppb_commit_source(self, candidate, changed_ids):
         """Publish source edits and their bound geometry together, after validation."""
         binding = getattr(self, "_ppb_binding", None)
         if binding:
-            ids, _ = self._ppb_geometry(binding["capsule"])
+            ids, _ = self._ppb_owner().geometry(binding["capsule"])
             if changed_ids.intersection(ids):
-                _, values = self._ppb_geometry(binding["capsule"], candidate.state())
+                _, changes = candidate.geometry(binding["capsule"])
                 self._require_rig()
                 rig = copy.deepcopy(self.rig)
-                rig.set_capsule(binding["bone"], binding["index"],
-                                {"p1": values[:3], "p2": values[3:6], "radius": values[6]})
+                rig.set_capsule(binding["bone"], binding["index"], changes)
                 self.rig = rig
         self._ppb_workspace = candidate
+        return self.ppb_state()
 
     def ppb_state(self):
-        state = self._ppb_owner().state()
-        state["binding"] = copy.deepcopy(getattr(self, "_ppb_binding", None))
-        fields = {field["id"]: field["value"] for field in state["fields"]}
-        for cap in state.get("capsules", []):
-            if not isinstance(cap, dict):
-                continue
-            geometry = cap.get("geometry", {})
-            ids = (geometry.get("p1", []) + geometry.get("p2", []) + [geometry.get("radius")]
-                   if isinstance(geometry, dict) and isinstance(geometry.get("p1"), list)
-                   and isinstance(geometry.get("p2"), list) else [])
-            cap["transfer_supported"] = (cap.get("geometry_supported") is True and len(ids) == 7
-                                         and all(isinstance(ident, str) and ident in fields for ident in ids)
-                                         and fields[ids[-1]] > 0)
-        return state
+        return dict(self._ppb_owner().state(), binding=copy.deepcopy(getattr(self, "_ppb_binding", None)))
 
     def ppb_export(self):
         return self._ppb_owner().export_text()
 
-    def _ppb_geometry(self, capsule_id, state=None):
-        """Validated generic field bindings supplied by the format adapter.
-
-        The user chooses a source group and a target capsule explicitly. No bone,
-        side, child ordering, missing defaults or runtime provider state is guessed.
-        """
-        state = self.ppb_state() if state is None else state
-        capsules = state.get("capsules", [])
-        if not isinstance(capsules, list):
-            raise ValueError(t("ppbw.transfer"))
-        matches = [item for item in capsules if isinstance(item, dict) and item.get("id") == capsule_id]
-        if len(matches) != 1:
-            raise ValueError(t("ppbw.transfer"))
-        capsule = matches[0]
-        geometry = capsule.get("geometry")
-        if capsule.get("geometry_supported") is not True or capsule.get("frame") != "body-local" or not isinstance(geometry, dict):
-            raise ValueError(t("ppbw.transfer"))
-        fields = {field["id"]: field for field in state["fields"]}
-        ids = []
-        for key in ("p1", "p2"):
-            vector = geometry.get(key)
-            if not isinstance(vector, list) or len(vector) != 3:
-                raise ValueError(t("ppbw.transfer"))
-            ids.extend(vector)
-        ids.append(geometry.get("radius"))
-        if (any(not isinstance(ident, str) or ident not in fields for ident in ids)
-                or len(set(ids)) != 7
-                or any(fields[ident].get("editable", True) is False or fields[ident].get("active") is not True for ident in ids)):
-            raise ValueError(t("ppbw.transfer"))
-        values = [self._ppb_value(fields[ident]["value"]) for ident in ids]
-        if values[-1] <= 0:
-            raise ValueError(t("ppbw.transfer"))
-        return ids, values
-
     @workspace_edit
     def ppb_link(self, capsule_id, bone, index):
         """Explicitly bind one current source record to an existing editable NIF capsule."""
-        _, values = self._ppb_geometry(capsule_id)
+        _, changes = self._ppb_owner().geometry(capsule_id)
         self._require_rig()
         candidate = copy.deepcopy(self.rig)
-        candidate.set_capsule(bone, index, {"p1": values[:3], "p2": values[3:6], "radius": values[6]})
+        candidate.set_capsule(bone, index, changes)
         self.rig = candidate
         self._ppb_binding = {"capsule": capsule_id, "bone": bone, "index": int(index)}
         return self.ppb_state()
@@ -482,47 +453,46 @@ class WorkspaceMixin:
     def _ppb_edit_collider(self, bone, index, changes=None, delta=None):
         """Stage both owners; only the explicitly edited geometry spans are written back."""
         binding = self._ppb_binding
-        ids, _ = self._ppb_geometry(binding["capsule"])
-        rig, owner = copy.deepcopy(self.rig), copy.deepcopy(self._ppb_owner())
+        ids, _ = self._ppb_owner().geometry(binding["capsule"])
+        rig = copy.deepcopy(self.rig)
         if delta is None:
             result = rig.set_capsule(bone, index, changes)
             for key in ("p1", "p2", "radius"):
                 if key in changes:
                     raw = [changes[key]] if key == "radius" else changes[key]
                     for value in raw:
-                        self._ppb_value(float(value))
+                        _ppb_value(float(value))
             touched = set(changes)
         else:
             result = rig.translate(bone, index, delta)
             # Check before float32 rounding too: an underflow must not silently become zero.
             for value in delta:
-                self._ppb_value(float(value))
+                _ppb_value(float(value))
             previous = self.rig._editor_capsule(bone, index)
             offset = rig._editor_vector(delta, "delta")
             for endpoint in (previous.p1, previous.p2):
                 for value, displacement in zip(endpoint, offset):
-                    self._ppb_value(float(value) + float(displacement))
+                    _ppb_value(float(value) + float(displacement))
             touched = {"p1", "p2"}
-        values = [self._ppb_value(value) for value in result["p1"] + result["p2"] + [result["radius"]]]
+        values = [_ppb_value(value) for value in result["p1"] + result["p2"] + [result["radius"]]]
         if values[-1] <= 0:
             raise ValueError(t("ppbw.transfer"))
-        for key, indices in (("p1", range(3)), ("p2", range(3, 6)), ("radius", (6,))):
-            if key in touched:
-                for number in indices:
-                    owner.set(ids[number], values[number])
+        parts = ("p1",) * 3 + ("p2",) * 3 + ("radius",)
+        edits = ((key, value) for key, value, part in zip(ids, values, parts) if part in touched)
+        owner = self._ppb_owner().stage(edits)
         self.rig, self._ppb_workspace = rig, owner
         return result
 
     @workspace_edit
     def ppb_to_collider(self, capsule_id, bone, index):
         """Copy explicit source geometry to one user-selected existing NIF capsule."""
-        _, values = self._ppb_geometry(capsule_id)
-        return self.collider_set(bone, index, {"p1": values[:3], "p2": values[3:6], "radius": values[6]})
+        _, changes = self._ppb_owner().geometry(capsule_id)
+        return self.collider_set(bone, index, changes)
 
     @workspace_edit
     def ppb_from_collider(self, capsule_id, bone, index):
         """Copy selected NIF geometry to existing source spans, preserving every other byte."""
-        ids, _ = self._ppb_geometry(capsule_id)
+        ids, _ = self._ppb_owner().geometry(capsule_id)
         state = self.collider_edit_state()
         matches = [cap for cap in state["capsules"] if cap["bone"] == bone and cap["index"] == index]
         if len(matches) != 1:
@@ -530,12 +500,9 @@ class WorkspaceMixin:
         cap = matches[0]
         if cap["radius"] <= 0:
             raise ValueError(t("ppbw.transfer"))
-        values = [self._ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
-        owner = copy.deepcopy(self._ppb_owner())
-        for ident, value in zip(ids, values):
-            owner.set(ident, value)
-        self._ppb_commit_source(owner, set(ids))
-        return self.ppb_state()
+        values = [_ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
+        owner = self._ppb_owner().stage(zip(ids, values))
+        return self._ppb_commit_source(owner, set(ids))
 
     def workspace_replay(self, actions):
         """Bounded allowlist; numerical calls only, never arbitrary attribute access."""

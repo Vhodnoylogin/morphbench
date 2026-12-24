@@ -77,6 +77,21 @@ class AddonError(ValueError):
         self.code = code
 
 
+def _storage_error():
+    return AddonError("storageError", t("err.addonStorage"))
+
+
+@contextmanager
+def _registry_io(identifier=None):
+    """A missing requested plugin has its own code. Other I/O failures affect storage."""
+    try:
+        yield
+    except OSError as error:
+        if identifier is not None and isinstance(error, FileNotFoundError):
+            raise AddonError("notFound", t("err.addonMissing", id=identifier)) from None
+        raise _storage_error() from None
+
+
 def state_limits(max_bytes: int, max_depth: int) -> dict:
     limits = {"maxBytes": max_bytes, "maxDepth": max_depth}
     if any(type(value) is not int or value <= 0 for value in limits.values()):
@@ -217,7 +232,7 @@ class AddonRegistry:
         try:
             self.folder = Path(folder).resolve()
         except (TypeError, ValueError, OSError):
-            raise AddonError("storageError", t("err.addonStorage")) from None
+            raise _storage_error() from None
         self.packages = self.folder / "packages"
         self.generations = self.folder / "generations"
         self.state_file = self.folder / "state.json"
@@ -257,7 +272,7 @@ class AddonRegistry:
             current = _no_link(self.lock_file)
             if (not stat.S_ISREG(opened.st_mode)
                     or not os.path.samestat(opened, current)):
-                raise AddonError("storageError", t("err.addonStorage"))
+                raise _storage_error()
             handle.seek(0)
             try:
                 if os.name == "nt":
@@ -277,7 +292,7 @@ class AddonRegistry:
                 handle.flush()
             yield
         except OSError:
-            raise AddonError("storageError", t("err.addonStorage")) from None
+            raise _storage_error() from None
         finally:
             if handle is not None:
                 try:
@@ -299,13 +314,11 @@ class AddonRegistry:
         self.folder.mkdir(parents=True, exist_ok=True)
         if (not stat.S_ISDIR(_no_link(self.folder).st_mode)
                 or self.folder.resolve() != self.folder):
-            raise AddonError("storageError", t("err.addonStorage"))
-        self.packages.mkdir(exist_ok=True)
-        if not stat.S_ISDIR(_no_link(self.packages).st_mode):
-            raise AddonError("storageError", t("err.addonStorage"))
-        self.generations.mkdir(exist_ok=True)
-        if not stat.S_ISDIR(_no_link(self.generations).st_mode):
-            raise AddonError("storageError", t("err.addonStorage"))
+            raise _storage_error()
+        for folder in (self.packages, self.generations):
+            folder.mkdir(exist_ok=True)
+            if not stat.S_ISDIR(_no_link(folder).st_mode):
+                raise _storage_error()
 
     def _state(self) -> dict:
         try:
@@ -313,7 +326,7 @@ class AddonRegistry:
         except FileNotFoundError:
             return {"version": 2, "enabled": {}, "generations": {}}
         if not stat.S_ISREG(info.st_mode):
-            raise AddonError("storageError", t("err.addonStorage"))
+            raise _storage_error()
         try:
             # State growth is bounded by package IDs, and still never read unboundedly.
             with self.state_file.open("rb") as source:
@@ -340,7 +353,7 @@ class AddonRegistry:
                     raise ValueError()
             return {"version": 2, "enabled": state["enabled"], "generations": generations}
         except (OSError, ValueError, UnicodeError):
-            raise AddonError("storageError", t("err.addonStorage")) from None
+            raise _storage_error() from None
 
     def _write_state(self, state: dict) -> None:
         # NamedTemporaryFile is closed before replace, which is necessary on Windows.
@@ -398,7 +411,6 @@ class AddonRegistry:
         self._limit("maxFiles", len(records))
         entries = {}
         prefixes = {}
-        kinds = {}
         for name, is_dir, size, record in records:
             name = _path(name)
             folded = name.casefold()
@@ -407,19 +419,15 @@ class AddonRegistry:
             parts = name.split("/")
             for index in range(1, len(parts) + 1):
                 prefix = "/".join(parts[:index])
-                key = prefix.casefold()
-                directory = index < len(parts) or is_dir
-                if ((key in prefixes and prefixes[key] != prefix)
-                        or (key in kinds and kinds[key] != directory)):
+                entry = (prefix, index < len(parts) or is_dir)
+                if prefixes.setdefault(prefix.casefold(), entry) != entry:
                     raise AddonError("duplicatePath", t("err.addonDuplicate", path=name))
-                prefixes[key] = prefix
-                kinds[key] = directory
             if not is_dir:
                 if Path(name).suffix.lower() not in _MIME:
                     raise AddonError("unsupportedFile", t("err.addonFileType", path=name))
                 self._limit("maxFileBytes", size)
             entries[folded] = (name, is_dir, record)
-        self._limit("maxFiles", len(kinds))
+        self._limit("maxFiles", len(prefixes))
         return entries
 
     def _archive(self, archive: zipfile.ZipFile):
@@ -441,13 +449,22 @@ class AddonRegistry:
             total += info.file_size
             self._limit("maxTotalBytes", total)
             records.append((name, is_dir, info.file_size, info))
+        return self._package(records, archive)
+
+    def _package(self, records, archive=None):
+        """Use exact on-disk spelling for both manifest and entry in either source."""
         entries = self._member_names(records)
-        manifest_info = entries.get("addon.json")
-        if not manifest_info or manifest_info[0] != "addon.json" or manifest_info[1]:
+        info = entries.get("addon.json")
+        if not info or info[0] != "addon.json" or info[1]:
             raise AddonError("invalidManifest", t("err.addonManifest"))
-        self._limit("maxManifestBytes", manifest_info[2].file_size)
-        manifest = self._manifest(archive.read(manifest_info[2]))
-        self._compatible(manifest)
+        if archive is None:
+            with info[2].open("rb") as source:
+                manifest = self._manifest(source.read(self.limits["maxManifestBytes"] + 1))
+        else:
+            self._limit("maxManifestBytes", info[2].file_size)
+            manifest = self._manifest(archive.read(info[2]))
+            # Installed folders can still be listed with an incompatible API.
+            self._compatible(manifest)
         entry = entries.get(manifest["entry"].casefold())
         if not entry or entry[1] or entry[0] != manifest["entry"]:
             raise AddonError("invalidManifest", t("err.addonManifest"))
@@ -456,12 +473,12 @@ class AddonRegistry:
     def _discard(self, path: Path) -> None:
         # Called only with the stage or unique generation created by this transaction.
         if path.parent not in (self.folder, self.generations):
-            raise AddonError("storageError", t("err.addonStorage"))
+            raise _storage_error()
         info = _no_link(path)
         if (not stat.S_ISDIR(info.st_mode) or self.folder.resolve() != self.folder
                 or not stat.S_ISDIR(_no_link(path.parent).st_mode)
                 or path.resolve().parent != path.parent):
-            raise AddonError("storageError", t("err.addonStorage"))
+            raise _storage_error()
         shutil.rmtree(path)
 
     def install(self, path) -> dict:
@@ -536,13 +553,11 @@ class AddonRegistry:
         """
         errors = []
         with self._lock:
-            try:
+            with _registry_io():
                 self._storage()
                 state = self._state()
                 known = self._identifiers(state)
                 sources = sorted(self.folder.iterdir())
-            except OSError:
-                raise AddonError("storageError", t("err.addonStorage")) from None
             for identifier in sorted(known - set(state["enabled"])):
                 try:
                     self._set_enabled(identifier, True, initial=True)
@@ -626,12 +641,12 @@ class AddonRegistry:
                         # non-directory storage target must never be traversed.
                         old_folder = self._package_folder(identifier, state)
                         if not stat.S_ISDIR(_no_link(old_folder).st_mode):
-                            raise AddonError("storageError", t("err.addonStorage"))
+                            raise _storage_error()
                     generation = uuid.uuid4().hex
                     destination = self.generations / generation
                     # Do not replace a pre-existing path, including an empty directory.
                     if os.path.lexists(destination):
-                        raise AddonError("storageError", t("err.addonStorage"))
+                        raise _storage_error()
                     stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=self.folder))
                     total = 0
                     for name, is_dir, info in entries.values():
@@ -660,14 +675,12 @@ class AddonRegistry:
                     published = None
                     return dict(manifest, generation=generation, enabled=enabled,
                                 compatible=True, status="enabled" if enabled else "disabled")
-            except AddonError:
-                raise
-            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error):
+            except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error):
                 raise AddonError("invalidArchive", t("err.addonArchive", path="")) from None
             except FileNotFoundError:
                 raise AddonError("notFound", t("err.addonMissing", id=identifier)) from None
             except OSError:
-                raise AddonError("storageError", t("err.addonStorage")) from None
+                raise _storage_error() from None
             finally:
                 if stage is not None:
                     self._discard(stage)
@@ -719,16 +732,7 @@ class AddonRegistry:
                 self._limit("maxTotalBytes", total)
                 records.append((path.relative_to(folder).as_posix(), is_dir, size, path))
                 self._limit("maxFiles", len(records))
-        entries = self._member_names(records)
-        manifest_info = entries.get("addon.json")
-        if not manifest_info or manifest_info[0] != "addon.json" or manifest_info[1]:
-            raise AddonError("invalidManifest", t("err.addonManifest"))
-        with manifest_info[2].open("rb") as source:
-            manifest = self._manifest(source.read(self.limits["maxManifestBytes"] + 1))
-        entry = entries.get(manifest["entry"].casefold())
-        if not entry or entry[1] or entry[0] != manifest["entry"]:
-            raise AddonError("invalidManifest", t("err.addonManifest"))
-        return manifest, entries
+        return self._package(records)
 
     def _entry(self, identifier: str, state: dict) -> dict:
         generation = self._generation(identifier, state)
@@ -745,21 +749,16 @@ class AddonRegistry:
                         status="enabled" if enabled else "disabled")
         except (AddonError, OSError) as error:
             if not isinstance(error, AddonError):
-                error = AddonError("storageError", t("err.addonStorage"))
+                error = _storage_error()
             return {"id": identifier, "generation": generation, "enabled": False, "compatible": False,
                     "status": "invalid", "error": {"code": error.code, "message": str(error)}}
 
     def list(self) -> list[dict]:
-        with self._lock:
-            try:
-                self._storage()
-                state = self._state()
-                return [self._entry(identifier, state)
-                        for identifier in sorted(self._identifiers(state))]
-            except AddonError:
-                raise
-            except OSError:
-                raise AddonError("storageError", t("err.addonStorage")) from None
+        with self._lock, _registry_io():
+            self._storage()
+            state = self._state()
+            return [self._entry(identifier, state)
+                    for identifier in sorted(self._identifiers(state))]
 
     def set_enabled(self, identifier: str, enabled: bool) -> dict:
         if type(enabled) is not bool:
@@ -768,52 +767,38 @@ class AddonRegistry:
 
     def _set_enabled(self, identifier: str, enabled: bool, *, initial=False) -> dict:
         identifier = _identifier(identifier)
-        with self._lock, self._writer():
-            try:
-                state = self._state()
-                # Discovery's earlier directory snapshot is only a candidate list.
-                # Another process may have persisted a deliberate decision since it
-                # was read. First activation is conditional under this writer lock.
-                if initial and identifier in state["enabled"]:
-                    return self._entry(identifier, state)
-                if enabled:
-                    manifest, _ = self._installed(identifier, state)
-                    self._compatible(manifest)
-                else:
-                    _no_link(self._package_folder(identifier, state))
-                state["enabled"][identifier] = enabled
-                self._write_state(state)
+        with self._lock, self._writer(), _registry_io(identifier):
+            state = self._state()
+            # Discovery's earlier directory snapshot is only a candidate list.
+            # Another process may have persisted a deliberate decision since it
+            # was read. First activation is conditional under this writer lock.
+            if initial and identifier in state["enabled"]:
                 return self._entry(identifier, state)
-            except FileNotFoundError:
-                raise AddonError("notFound", t("err.addonMissing", id=identifier)) from None
-            except AddonError:
-                raise
-            except OSError:
-                raise AddonError("storageError", t("err.addonStorage")) from None
+            if enabled:
+                manifest, _ = self._installed(identifier, state)
+                self._compatible(manifest)
+            else:
+                _no_link(self._package_folder(identifier, state))
+            state["enabled"][identifier] = enabled
+            self._write_state(state)
+            return self._entry(identifier, state)
 
     def asset(self, identifier: str, path: str, *, generation=None) -> tuple[bytes, str]:
         identifier = _identifier(identifier)
         path = _path(path)
-        with self._lock:
-            try:
-                self._storage()
-                state = self._state()
-                if generation is not None and generation != self._generation(identifier, state):
-                    raise AddonError("staleGeneration", t("err.addonGeneration", id=identifier))
-                manifest, entries = self._installed(identifier, state)
-                self._compatible(manifest)
-                if not state["enabled"].get(identifier, False):
-                    raise AddonError("disabled", t("err.addonDisabled", id=identifier))
-                entry = entries.get(path.casefold())
-                if not entry or entry[1] or entry[0] != path:
-                    raise AddonError("notFound", t("err.addonMissing", id=identifier))
-                with entry[2].open("rb") as source:
-                    data = source.read(self.limits["maxFileBytes"] + 1)
-                self._limit("maxFileBytes", len(data))
-                return data, _MIME[Path(path).suffix.lower()]
-            except FileNotFoundError:
-                raise AddonError("notFound", t("err.addonMissing", id=identifier)) from None
-            except AddonError:
-                raise
-            except OSError:
-                raise AddonError("storageError", t("err.addonStorage")) from None
+        with self._lock, _registry_io(identifier):
+            self._storage()
+            state = self._state()
+            if generation is not None and generation != self._generation(identifier, state):
+                raise AddonError("staleGeneration", t("err.addonGeneration", id=identifier))
+            manifest, entries = self._installed(identifier, state)
+            self._compatible(manifest)
+            if not state["enabled"].get(identifier, False):
+                raise AddonError("disabled", t("err.addonDisabled", id=identifier))
+            entry = entries.get(path.casefold())
+            if not entry or entry[1] or entry[0] != path:
+                raise AddonError("notFound", t("err.addonMissing", id=identifier))
+            with entry[2].open("rb") as source:
+                data = source.read(self.limits["maxFileBytes"] + 1)
+            self._limit("maxFileBytes", len(data))
+            return data, _MIME[Path(path).suffix.lower()]

@@ -1,23 +1,7 @@
-"""Message catalogue: the code carries keys, the texts live in locale files.
+"""Named message keys with English fallback and named %(value)s substitutions.
 
-Why this is a layer of its own. While messages sat inline in the code, translating the tool
-meant editing Python, and a stray quote could break the logic. Here the text is separated
-from the code completely: a translator copies a locale file, replaces the right-hand sides
-and drops it into `locale\\` - the code is neither touched nor at risk.
-
-A key is a short latin label (`err.noShape`), never an English sentence. Sentences get
-reworded during proofreading, and if the sentence is also the key, every translation comes
-loose from the code at once; a label never changes.
-
-Substitution is by name (`%(name)s`), never by position: another language puts the words
-in another order.
-
-A missing key does not break anything: the English text is used, and if there is none,
-the key itself is shown - visible, searchable, and harmless.
-
-Adding a language: copy `locale\\en.json`, translate the right-hand sides, leave the keys
-alone, name the file by the language code. `language` in the settings selects it; `auto`
-takes the language of the operating system.
+Copy a language folder under locale/ and translate the values. Unknown keys
+remain visible so a missing translation cannot interrupt the current action.
 """
 from __future__ import annotations
 
@@ -90,29 +74,13 @@ class Catalogue:
         return sorted(names)
 
     def _read(self, language: str) -> dict[str, str]:
-        """Every text of one language.
-
-        A language is a folder holding any number of files, one per section
-        (`cli.json`, `page.json`, `journal.json`). They are merged into one dictionary,
-        so a new section arrives as a NEW FILE and no existing file is rewritten - which
-        is the whole point: two people adding two sections do not collide. A single
-        `<lang>.json` next to the folders is read as well, for a language small enough
-        not to need splitting.
-
-        The same key declared in two files of one language is a layout mistake, not a
-        precedence rule: the first one wins and the clash is reported rather than
-        swallowed.
-        """
+        """Merge the optional flat file and sorted sections, reporting duplicate keys."""
         texts: dict[str, str] = {}
         owner: dict[str, str] = {}
         clashes = []
-        paths = []
         flat = self.folder / ("%s.json" % language)
-        if flat.is_file():
-            paths.append(flat)
-        folder = self.folder / language
-        if folder.is_dir():
-            paths += sorted(folder.glob("*.json"))
+        paths = [flat] if flat.is_file() else []
+        paths.extend(sorted((self.folder / language).glob("*.json")))
         for path in paths:
             try:
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -120,7 +88,6 @@ class Catalogue:
                 self.problem = "%s: %s" % (path.name, e)
                 continue
             for key, value in data.items():
-                key = str(key)
                 if key.startswith("#"):          # a note to the translator, not a text
                     continue
                 if key in texts:
@@ -143,7 +110,7 @@ class Catalogue:
             self.problem = None
             self.base = self._read(BASE)
             self.texts = {} if wanted == BASE else self._read(wanted)
-            self.language = wanted if (self.texts or wanted == BASE) else BASE
+            self.language = wanted if self.texts else BASE
         return self.language
 
     # ---- lookup -----------------------------------------------------------------------

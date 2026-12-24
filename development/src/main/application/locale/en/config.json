@@ -7,5 +7,10 @@
   "config.pyniflyMissing": "PyNifly add-on not found; name its folder with the pynifly key in %(config)s",
   "config.unreadable": "%(path)s could not be read (%(error)s); this run works from the built-in defaults and the file is left as it is",
   "config.notObject": "%(path)s does not hold a set of settings but something else; this run works from the built-in defaults and the file is left as it is",
-  "config.notWritten": "%(path)s could not be written (%(error)s); this run works from the built-in defaults and keeps no settings file"
+  "config.notWritten": "%(path)s could not be written (%(error)s); this run works from the built-in defaults and keeps no settings file",
+  "#journal": "The journal: a level it does not know, a sink that dropped out, a stream that is not there. The level names (debug, info, warn, error) are settings the code reads, not texts, and stay as they are in every language.",
+  "journal.badLevel": "unknown journal level %(level)r; known levels: %(known)s",
+  "journal.configProblem": "journal settings: %(problem)s",
+  "journal.noStream": "there is no stream to write to",
+  "journal.sinkDown": "sink %(sink)s dropped out: %(error)s"
 }

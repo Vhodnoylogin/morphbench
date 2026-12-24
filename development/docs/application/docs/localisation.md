@@ -94,42 +94,32 @@ The way round is to rebuild the phrase so the number stands apart from the word:
 `capsules: %(count)d`. That is a way round and not a fix, and it is fairer to say so than to
 expect of the catalogue what is not in it.
 
-## Why a language is a folder, not a file
+## Language folders
 
-Inside `locale\de\` there is any number of `.json` files, one per section, and they are merged into
-one dictionary when read. This is not decoration. **A new section arrives as a new file**, so
-nothing that already exists is rewritten — two people adding two sections never touch the same file,
-and neither does the next version of the tool touch what you translated last month. One huge
-`de.json` would make every change a change to the same file, and every merge a fight over it.
+A shipped language lives in one folder such as `locale\en\`. The catalogue merges all
+JSON files in file-name order. Keep related prefixes together and each key in just
+one file. Third-party translations can still use other groupings or one `locale\de.json`.
+The updater, launcher and release tool also load their own files directly.
 
-The code can still read a single `locale\de.json` for a language small enough not to need splitting,
-but the shipped layout is folders only, and a check enforces that. Use a folder.
-
-The file name matches the prefix of the keys inside it — `serve.json` holds the `serve.*` keys. The
-code does not require this, because everything is merged anyway; people do, because it is the only
-way to find where a line lives.
-
-## The section files
-
-| File | What it covers |
+| File | Contents |
 |---|---|
-| `assets.json` | The page's own files: what is said when one of them is missing. |
-| `catalog.json` | The mesh catalogue: no such entry, nothing to browse. |
-| `cbpc.json` | CBPC physics settings: the header written into the files, and the verdicts of checking a ready one. |
-| `cli.json` | The command line — the usage text, every `--help` line, column headings and refusals. The largest file by far. |
-| `colliders.json` | Collision capsules: reading them out of the skeleton, fitting them to the skin, writing them back. |
-| `config.json` | Settings: a wrong path to PyNifly, PyNifly nowhere to be found, or `morphbench.json` itself unreadable or unwritable. |
-| `core.json` | Refusals from the core: every shape hidden, an unknown physics engine, an empty set of sliders. |
-| `environment.json` | MO2, usvfs and the game roots. Empty today — the layer answers yes or no and hands back paths, and whoever calls it writes the message. The file exists so the first text of the section has a home. |
-| `journal.json` | The log: an unknown level, a sink that dropped out, a stream that is not there. The level names themselves (`debug`, `info`, `warn`, `error`) are settings, not texts, and stay English in every language. |
-| `launcher.json` | The `morphbench.exe` window — read by the window itself, see below. |
-| `model.json` | The mesh: no such shape, no morph file, a file older than the tool understands. |
-| `page.json` | The viewer page in the browser: section titles, buttons, notes and the refusals its script shows. |
-| `release.json` | What `release.py` prints while it builds the release archive. See [building.md](building.md). |
-| `serve.json` | The local server: what it says about a port, and what a request is refused with. |
-| `smp.json` | Faster HDT-SMP settings: the header of the XML written out, and the verdicts of checking a ready file. |
-| `text.json` | The console tables: headings, verdicts, and the note under an empty table. |
-| `view.json` | The state of the view: camera, light, colouring. |
+| `addons.json` | Plugin management, errors and controls |
+| `cbpc.json`, `smp.json` | Format headers and checks for bone chains |
+| `cli.json` | Command help, headings and messages |
+| `colliders.json` | Skeleton capsules, editor, PPB snippet export and ragdolls |
+| `config.json` | Settings, library paths and logging errors |
+| `core.json` | Mesh catalogue, geometry, morphs and camera |
+| `distribution.json` | Installation, recovery and startup checks |
+| `editor.json` | Manual editor, workspace actions and PPB source warnings |
+| `launcher.json` | Launcher window |
+| `page.json` | Viewer labels, controls and missing assets |
+| `physics_workspace.json` | Physics documents, previews and evidence |
+| `release.json` | [Build tool](building.md) output |
+| `serve.json` | Server and HTTP errors |
+| `slots.json` | Placement authoring and export |
+| `text.json` | Console tables |
+| `visibility.json` | Authored visibility and inspection |
+| `workspace.json` | Navigation between modes |
 
 Two of these read oddly because of where their words end up. `cli.json` holds the `--help` text,
 which is assembled when the parser is built, not when it is printed — so the language is settled

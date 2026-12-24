@@ -83,8 +83,9 @@ Use `--recover` instead of `--package` for explicit recovery.
 Update the persistent MO2 mod source, then rebuild Root Builder's deployment. Do not update
 a temporary deployment that Root Builder will later clear. First sync changed settings and
 plugins back into the mod source using Root Builder. If Launcher and Application are separate
-mods, extract the Application ZIP over its existing `root/Morphbench` source or use its updater
-with an intact sibling Runtime available. Temporary deployment cleanup is outside Morphbench's
+mods, use the updater with an intact sibling Runtime or replace the inventoried Application
+files from a clean extraction. Preserve settings, plugins and custom translations. Extracting
+over older sources can leave obsolete modules and duplicate translation keys. Temporary deployment cleanup is outside Morphbench's
 standalone updater preservation guarantee.
 
 Flat installations still use their original EXE, settings and `addons` directory or explicit

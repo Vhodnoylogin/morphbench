@@ -126,5 +126,8 @@
   "page.pluginZipOptions": "Upload or update a ZIP",
   "page.addonFrameLoading": "Loading plugin…",
   "page.addonFrameError": "The plugin did not finish loading. Reload its workspace or check that the package is enabled.",
-  "page.addonFrameReload": "Reload plugin"
+  "page.addonFrameReload": "Reload plugin",
+  "#assets": "The page's own files: what the assembler says when one of them is not there.",
+  "assets.missing": "the page file %(name)s is not in %(folder)s",
+  "assets.outside": "%(name)s leads outside the page folder"
 }

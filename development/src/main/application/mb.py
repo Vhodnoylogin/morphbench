@@ -819,9 +819,9 @@ class Command:
 
     __slots__ = ("name", "help_key", "handler", "mesh", "args")
 
-    def __init__(self, name: str, handler, mesh: str = MESH_REQUIRED, args=()):
+    def __init__(self, name: str, help_key: str, handler, mesh: str = MESH_REQUIRED, args=()):
         self.name = name
-        self.help_key = "cli.cmd." + name
+        self.help_key = help_key
         self.handler = handler
         self.mesh = mesh
         self.args = tuple(args)
@@ -879,18 +879,23 @@ PAGE_ARGS = (
     Arg("--slots-project", help_key="cli.opt.slots.project"),
 )
 
+
+def _command(name, handler, mesh=MESH_REQUIRED, args=()):
+    return Command(name, "cli.cmd." + name, handler, mesh, args)
+
+
 # Command order is part of --help.
 COMMANDS = (
-    Command("addons", cmd_addons, mesh=MESH_NONE,
+    _command("addons", cmd_addons, mesh=MESH_NONE,
             args=_options("addons", "install", "load", "update", "enable", "disable")),
-    Command("summary", cmd_summary),
-    Command("visibility", cmd_visibility),
-    Command("shapes", cmd_shapes),
-    Command("bones", cmd_bones, args=(Arg("--shape"), Arg("--find"))),
-    Command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
-    Command("empty", cmd_empty),
-    Command("missing", cmd_missing, args=(Arg("names", nargs="+"),)),
-    Command("strain", cmd_strain, args=(
+    _command("summary", cmd_summary),
+    _command("visibility", cmd_visibility),
+    _command("shapes", cmd_shapes),
+    _command("bones", cmd_bones, args=(Arg("--shape"), Arg("--find"))),
+    _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
+    _command("empty", cmd_empty),
+    _command("missing", cmd_missing, args=(Arg("names", nargs="+"),)),
+    _command("strain", cmd_strain, args=(
         Arg("--morph"),
         Arg("--amount", type=float, default=1.0),
         Arg("--threshold", type=float, help_key="cli.opt.strain.threshold"),
@@ -899,24 +904,24 @@ COMMANDS = (
         Arg("--top", type=int, default=10, help_key="cli.opt.strain.top"),
         Arg("--by", choices=["max", "gain"], default="max", help_key="cli.opt.strain.by"),
     )),
-    Command("budget", cmd_budget, args=(
+    _command("budget", cmd_budget, args=(
         Arg("--threshold", type=float, help_key="cli.opt.budget.threshold"),
     )),
-    Command("layers", cmd_layers, args=(
+    _command("layers", cmd_layers, args=(
         Arg("--morph", required=True),
         Arg("--base", help_key="cli.opt.layers.base"),
         Arg("--adjacent", action="store_true", help_key="cli.opt.layers.adjacent"),
     )),
-    Command("binding", cmd_binding, args=(
+    _command("binding", cmd_binding, args=(
         Arg("--shape", help_key="cli.opt.binding.shape"),
         Arg("--morph", required=True),
     )),
-    Command("chains", cmd_chains, args=(
+    _command("chains", cmd_chains, args=(
         Arg("--engine", choices=("smp", "cbpc"),
             help_key="cli.opt.chains.engine"),
         *_options("chains", "only", "assign"),
     )),
-    Command("physics", cmd_physics, args=(
+    _command("physics", cmd_physics, args=(
         Arg("--engine", choices=("smp", "cbpc"), required=True,
             help_key="cli.opt.physics.engine"),
         *_options("physics", "assign", "out", "check"),
@@ -924,7 +929,7 @@ COMMANDS = (
         Arg("--slider", action="append", default=[]),
         Arg("--only", help_key="cli.opt.physics.only"),
     )),
-    Command("bounds", cmd_bounds, args=(
+    _command("bounds", cmd_bounds, args=(
         Arg("--shape", help_key="cli.opt.bounds.shape"),
         Arg("--margin", type=float, help_key="cli.opt.bounds.margin"),
         # `--out` is the spelling every other writing command uses; `--write` is kept
@@ -932,16 +937,16 @@ COMMANDS = (
         Arg("--out", "--write", dest="write", help_key="cli.opt.bounds.write"),
         Arg("--shrink", action="store_true", help_key="cli.opt.bounds.shrink"),
     )),
-    Command("colliders", cmd_colliders, mesh=MESH_OPTIONAL, args=(
+    _command("colliders", cmd_colliders, mesh=MESH_OPTIONAL, args=(
         Arg("--find", help_key="cli.opt.colliders.find"),
         Arg("--clearance", action="store_true", help_key="cli.opt.colliders.clearance"),
     )),
-    Command("focus", cmd_focus, args=(
+    _command("focus", cmd_focus, args=(
         Arg("--bone", help_key="cli.opt.focus.bone"),
         Arg("--morph"),
         Arg("--shape"),
     )),
-    Command("fit", cmd_fit, mesh=MESH_OPTIONAL, args=(
+    _command("fit", cmd_fit, mesh=MESH_OPTIONAL, args=(
         Arg("--entry"),
         Arg("--root"),
         Arg("--find", help_key="cli.opt.fit.find"),
@@ -955,13 +960,13 @@ COMMANDS = (
         Arg("--slider", action="append", default=[]),
         Arg("--only"),
     )),
-    Command("render", cmd_render, mesh=MESH_OPTIONAL, args=VIEW_ARGS),
-    Command("sheet", cmd_sheet, mesh=MESH_OPTIONAL, args=VIEW_ARGS + (
+    _command("render", cmd_render, mesh=MESH_OPTIONAL, args=VIEW_ARGS),
+    _command("sheet", cmd_sheet, mesh=MESH_OPTIONAL, args=VIEW_ARGS + (
         Arg("--views"),
         Arg("--prefix", default="view"),
     )),
-    Command("web", cmd_web, mesh=MESH_OPTIONAL, args=VIEW_ARGS + PAGE_ARGS),
-    Command("workspace", cmd_workspace, mesh=MESH_OPTIONAL, args=(
+    _command("web", cmd_web, mesh=MESH_OPTIONAL, args=VIEW_ARGS + PAGE_ARGS),
+    _command("workspace", cmd_workspace, mesh=MESH_OPTIONAL, args=(
         Arg("--physics-config", help_key="cli.opt.workspace.config"),
         Arg("--ppb-config", help_key="cli.opt.workspace.ppbconfig"),
         Arg("--ppb-out", help_key="cli.opt.workspace.ppbout"),
@@ -973,7 +978,7 @@ COMMANDS = (
         Arg("--slider", action="append", default=[], help_key="cli.opt.workspace.slider"),
         *_options("workspace", "runtime-evidence", "runtime-stage", "runtime-animation"),
     )),
-    Command("slots", cmd_slots, mesh=MESH_OPTIONAL, args=(
+    _command("slots", cmd_slots, mesh=MESH_OPTIONAL, args=(
         Arg("--project", help_key="cli.opt.slots.project"),
         Arg("--provider", default="morphbench", help_key="cli.opt.slots.provider"),
         Arg("--action", action="append", default=[], help_key="cli.opt.slots.action"),
@@ -982,13 +987,13 @@ COMMANDS = (
         *_options("slots", "session-out", "preset-out", "out", "package"),
     )),
     # Commands that need no mesh: the surroundings, the catalogue, the page with the list.
-    Command("env", cmd_env, mesh=MESH_NONE),
-    Command("catalog", cmd_catalog, mesh=MESH_NONE, args=(
+    _command("env", cmd_env, mesh=MESH_NONE),
+    _command("catalog", cmd_catalog, mesh=MESH_NONE, args=(
         Arg("root", nargs="?", help_key="cli.opt.catalog.root"),
         Arg("--all", action="store_true", help_key="cli.opt.catalog.all"),
         Arg("--find", help_key="cli.opt.catalog.find"),
     )),
-    Command("serve", cmd_serve, mesh=MESH_NONE, args=PAGE_ARGS + (
+    _command("serve", cmd_serve, mesh=MESH_NONE, args=PAGE_ARGS + (
         Arg("--skeleton", help_key="cli.opt.top.skeleton"),
         Arg("--root", help_key="cli.opt.serve.root"),
         Arg("--nif", help_key="cli.opt.serve.nif"),

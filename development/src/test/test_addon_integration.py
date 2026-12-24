@@ -66,6 +66,14 @@ class TestAddonSession(unittest.TestCase):
             bench.addon_set_morphs({"Up": 0.25})
         self.assertEqual(bench.sliders(), {})
 
+    def test_morph_batch_respects_the_names_exposed_by_the_facade(self):
+        bench = self.bench
+        bench.set_slider("Wide", 0.25)
+        with mock.patch.object(bench, "morphs", return_value=["Wide"]):
+            with self.assertRaises(ValueError):
+                bench.addon_set_morphs({"Wide": 1.0, "Up": 1.0})
+            self.assertEqual(bench.sliders(), {"Wide": 0.25})
+
     def test_view_batch_validation_is_atomic_and_uses_existing_methods(self):
         bench = self.bench
         previous = bench.addon_view()

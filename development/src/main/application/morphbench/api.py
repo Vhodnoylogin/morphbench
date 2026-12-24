@@ -319,7 +319,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
             "vertices": self.model.vertex_count,
             "bones": (len(self.model.bone_names()) if self.model.vertex_count
                       else len(self.rig.matrices) if self.rig else 0),
-            "morphs": len(_unordered_names(self.morph_set, unique=False)) if self.morph_set else 0,
+            "morphs": len(_unordered_names(self.morph_set)) if self.morph_set else 0,
             "skeleton": str(self.rig.path) if self.rig else None,
             "colliders": self.rig.capsule_count() if self.rig else 0,
             "ragdoll": self.ragdoll(),
@@ -416,7 +416,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         values = {str(k): float(v) for k, v in values.items() if float(v) != 0.0}
         if not values:
             raise ValueError(t("core.emptySet"))
-        have = _unordered_names(self.morph_set)
+        have = _unordered_names(self.morph_set, values)
         for name in values:
             if name not in have:
                 raise KeyError(t("core.noSlider", name=name))

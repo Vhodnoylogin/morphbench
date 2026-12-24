@@ -290,6 +290,27 @@ class TestMorphSetLookup(unittest.TestCase):
                     with self.assertRaises(KeyError):
                         bench.strain_set({"Wide": 1})
 
+    def test_short_queries_keep_one_snapshot_across_wide_and_small_shapes(self):
+        ms = common.morph_set(*(common.empty_morph(str(i), "body") for i in range(128)),
+                              common.empty_morph("127", "fur"), common.empty_morph("OnlyFur", "fur"))
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.sample_model(), ms)
+            query = ["OnlyFur", "missing", "0", "127", "missing"]
+            self.assertEqual(bench.missing_morphs(query), ["missing", "missing"])
+            self.assertEqual(bench.missing_morphs(iter(query)), ["missing", "missing"])
+            self.assertEqual(bench.missing_morphs(bench.morphs()), [])
+
+            class Edit:
+                def __float__(self):
+                    del ms.by_shape["body"]["0"]
+                    return 0.25
+
+            self.assertEqual(bench.set_sliders({"OnlyFur": Edit(), "0": 1}),
+                             {"OnlyFur": 0.25, "0": 1.0})
+            self.assertEqual(bench.missing_morphs(query), ["missing", "0", "missing"])
+            with self.assertRaises(KeyError):
+                bench.strain_set()
+
     def test_validation_order_and_zero_filter(self):
         with tempfile.TemporaryDirectory() as folder:
             bench = common.bench(folder, common.sample_model(), common.sample_morphs())

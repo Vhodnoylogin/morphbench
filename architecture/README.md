@@ -38,6 +38,7 @@ Historical source locators, commit IDs and hashes in JSON refer to their origina
   [product tests](../development/src/test/README.md) to check implementation behavior.
 - The [name membership model](verification/product-architecture/morphbench-name-membership-w4.json)
   records proposal `3373098153514000006`. The implementation now reads the current shape
-  dictionaries for membership and counts. Public enumeration stays sorted. Custom name
+  dictionaries for membership and counts. For short queries it intersects each large
+  dictionary with the requested names before validation. Public enumeration stays sorted. Custom name
   views, request order, duplicate missing names and error precedence are covered by
   [the morph tests](../development/src/test/test_morphs.py).

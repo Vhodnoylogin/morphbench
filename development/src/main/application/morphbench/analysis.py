@@ -292,7 +292,7 @@ class Analyzer:
     def declared_but_absent(self, expected: list[str]) -> list[str]:
         """Sliders that were expected in the file and not found there. This is how a morph the
         builder lost silently shows up: the recipe has it, the file has no trace of it."""
-        have = _unordered_names(self.morphs)
+        have = _unordered_names(self.morphs, expected)
         return [name for name in expected if name not in have]
 
     # ---- tearing ----------------------------------------------------------------------

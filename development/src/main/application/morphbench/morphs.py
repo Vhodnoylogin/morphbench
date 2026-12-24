@@ -49,7 +49,7 @@ class SliderState:
         if not values:
             return staged
         session._require_morphs()
-        names = _unordered_names(session.morph_set)
+        names = _unordered_names(session.morph_set, values)
         for name, value in values.items():
             if name not in names:
                 raise KeyError(t("core.noSlider", name=name))
@@ -294,9 +294,22 @@ class MorphSet:
         result.source_sha256 = digest
         return result
 
-    def _name_set(self) -> set[str]:
-        """Read every shape afresh. Callers can edit or replace the mappings."""
-        return set().union(*self.by_shape.values())
+    def _name_set(self, requested=None) -> set[str]:
+        """Snapshot current keys, optionally restricting membership work to a short query."""
+        seen = set()
+        # Never consume an iterator or invoke a custom key before validation.
+        limit = 4 * len(requested) if type(requested) in (dict, list) else None
+        plain_names = None
+        for shape in self.by_shape.values():
+            # Copying the dictionary keys is cheaper when the query approaches their size.
+            if limit is not None and type(shape) is dict and len(shape) > limit:
+                if plain_names is None:
+                    plain_names = all(type(n) is str for n in requested)
+                if plain_names:
+                    seen.update(shape.keys() & requested)
+                    continue
+            seen.update(shape)
+        return seen
 
     def names(self) -> list[str]:
         return sorted(self._name_set())
@@ -319,15 +332,15 @@ class MorphSet:
 
     def __repr__(self) -> str:
         return "MorphSet(%r, %s, shapes=%d, sliders=%d)" % (
-            self.path.name, self.kind, len(self.by_shape), len(_unordered_names(self, unique=False)))
+            self.path.name, self.kind, len(self.by_shape), len(_unordered_names(self)))
 
 
 _DEFAULT_NAMES = MorphSet.names
 
 
-def _unordered_names(morphs: MorphSet, *, unique: bool = True) -> set[str] | list[str]:
-    """Read native keys directly. For an override, respect its names and count repeats in summaries."""
+def _unordered_names(morphs: MorphSet, requested=None) -> set[str] | list[str]:
+    """Check requested names or count all names, including repeats in custom views."""
     names = morphs.names
     if getattr(names, "__func__", None) is _DEFAULT_NAMES and names.__self__ is morphs:
-        return morphs._name_set()
-    return set(names()) if unique else names()
+        return morphs._name_set(requested)
+    return names() if requested is None else set(names())

@@ -31,7 +31,9 @@ and one measurement of edges per pair.
 """
 from __future__ import annotations
 
+import heapq
 import itertools
+import math
 
 import numpy as np
 
@@ -232,6 +234,10 @@ class Proximity:
     def covered(self) -> np.ndarray:
         """Mask of the cover vertices with the base shape under them within the radius."""
         return self.nearest >= 0
+
+
+class _UnorderedPair(Exception):
+    """A NaN score requires the original full sort to preserve its ordering."""
 
 
 class Analyzer:
@@ -500,20 +506,35 @@ class Analyzer:
         threshold = self.strain_threshold if threshold is None else float(threshold)
         amount = float(amount)
         names = self.active_morphs()
-        singles = {n: self.strain_extent({n: amount}, threshold) for n in names}
-        rows = []
-        for a, b in itertools.combinations(names, 2):
-            mx, over, where = self.strain_extent({a: amount, b: amount}, threshold)
-            rows.append({"a": a, "b": b, "amount": amount, "maxStrain": mx,
-                         "overThreshold": over, "shape": where,
-                         "maxA": singles[a][0], "maxB": singles[b][0],
-                         "gain": mx - max(singles[a][0], singles[b][0]),
-                         "threshold": threshold})
-        if by == "gain":
-            rows.sort(key=lambda r: (-r["gain"], -r["maxStrain"], r["a"], r["b"]))
-        else:
-            rows.sort(key=lambda r: (-r["maxStrain"], r["a"], r["b"]))
-        return rows[:top] if top else rows
+        singles = {n: self.strain_extent({n: amount}, threshold)[0] for n in names}
+
+        def scores(*, bounded=False):
+            for a, b in itertools.combinations(names, 2):
+                mx, over, where = self.strain_extent({a: amount, b: amount}, threshold)
+                gain = mx - max(singles[a], singles[b])
+                if bounded and (math.isnan(mx) or math.isnan(gain)):
+                    raise _UnorderedPair
+                yield a, b, mx, gain, over, where
+
+        def rank(pair):
+            a, b, mx, gain, _, _ = pair
+            return (-gain, -mx, a, b) if by == "gain" else (-mx, a, b)
+
+        # The default report retains only the ten worst pairs. Full reports and negative
+        # slice limits still use the original stable ordering, as do unordered scores.
+        selected = None
+        if isinstance(top, int) and 0 < top < math.comb(len(names), 2):
+            try:
+                selected = heapq.nsmallest(top, scores(bounded=True), key=rank)
+            except _UnorderedPair:
+                pass
+        if selected is None:
+            selected = sorted(scores(), key=rank)
+            if top:
+                del selected[top:]
+        return [{"a": a, "b": b, "amount": amount, "maxStrain": mx, "overThreshold": over,
+                 "shape": where, "maxA": singles[a], "maxB": singles[b], "gain": gain,
+                 "threshold": threshold} for a, b, mx, gain, over, where in selected]
 
     def budget(self, threshold: float | None = None, low: float = 0.0, high: float = 1.0,
                resolution: float = 0.005) -> list[dict]:

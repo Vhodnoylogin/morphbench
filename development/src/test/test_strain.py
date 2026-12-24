@@ -375,6 +375,27 @@ class TestStrainPairs(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.an.strain_pairs(by="worst")
 
+    def test_top_matches_complete_report_including_ties_and_slice_limits(self):
+        for by in ("max", "gain"):
+            for amount in (0.0, 0.23357, -1.0):
+                all_rows = self.an.strain_pairs(amount, by=by, top=None)
+                for top in (1, 2, 3, 12, 0, -1):
+                    with self.subTest(by=by, amount=amount, top=top):
+                        rows = self.an.strain_pairs(amount, by=by, top=top)
+                        self.assertEqual(rows, all_rows[:top] if top else all_rows)
+
+    def test_nonfinite_measurements_keep_full_sort_order(self):
+        # NaN has no total order. A heap may choose different names than a stable sort.
+        self.an.active_morphs = lambda: list("ABCDE")
+        values = dict(zip(("AB", "AC", "AD", "AE", "BC", "BD", "BE", "CD", "CE", "DE"),
+                          (3.0, float("nan"), 5.0, 0.0, 4.0, 2.0, 3.0, 2.0, 1.0, 4.0)))
+        self.an.strain_extent = lambda names, threshold: (values.get("".join(names), 0.0), 0, "body")
+        for by in ("max", "gain"):
+            full = self.an.strain_pairs(top=None, by=by)
+            short = self.an.strain_pairs(top=3, by=by)
+            self.assertEqual([(r["a"], r["b"]) for r in short],
+                             [(r["a"], r["b"]) for r in full[:3]])
+
     def test_amount_scales_pairs(self):
         """At half the sliders the pair gives 1 and each alone gives 0.5: a gain of 0.5."""
         rows = self.an.strain_pairs(0.5, top=1)

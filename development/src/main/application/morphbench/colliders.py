@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .bounds import rounded_point
 from .config import Config
 from .environment import file_exists, same_file
 from .model import load_nifly, open_nif, reading_nif
@@ -135,12 +136,16 @@ class Capsule:
         """Length of the axis between the ends - without the caps on them."""
         # Two finite file-space float32 endpoints can have a distance larger than
         # float32. Measure in doubles so editor summaries remain valid JSON.
-        return float(np.linalg.norm(self.p2.astype(np.float64) - self.p1.astype(np.float64)))
+        return float(np.linalg.norm(np.subtract(self.p2, self.p1, dtype=np.float64)))
+
+    def _lengths(self):
+        length = self.length
+        return length, length + 2.0 * self.radius
 
     @property
     def total(self) -> float:
         """Length of the whole capsule: the axis plus the two half-spheres."""
-        return self.length + 2.0 * self.radius
+        return self._lengths()[1]
 
     @property
     def centre(self) -> np.ndarray:
@@ -211,14 +216,16 @@ class Capsule:
         return verts, np.asarray(tris, dtype=np.int32)
 
     def as_dict(self) -> dict:
-        return {
-            "bone": self.bone, "index": self.index,
-            "p1": [round(float(c), 3) for c in self.p1],
-            "p2": [round(float(c), 3) for c in self.p2],
-            "radius": round(self.radius, 3),
-            "length": round(self.length, 3),
-            "total": round(self.total, 3),
-        }
+        return self._row(precise=False)
+
+    def _row(self, *, precise):
+        """Editor endpoints and radius must survive the next edit at full precision."""
+        length, total = self._lengths()
+        return {"bone": self.bone, "index": self.index,
+                "p1": self.p1.tolist() if precise else rounded_point(self.p1),
+                "p2": self.p2.tolist() if precise else rounded_point(self.p2),
+                "radius": self.radius if precise else round(self.radius, 3),
+                "length": round(length, 3), "total": round(total, 3)}
 
     def copy(self) -> "Capsule":
         """An independent capsule, including the source material and block identity."""
@@ -235,9 +242,7 @@ SPLIT_METHODS = ("axis", "kmeans")
 
 def principal_axis(points: np.ndarray) -> np.ndarray:
     pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
-    rel = pts - pts.mean(axis=0)
-    _, _, vh = np.linalg.svd(rel, full_matrices=False)
-    return vh[0] / max(float(np.linalg.norm(vh[0])), 1e-6)
+    return Capsule._principal(pts - pts.mean(axis=0))
 
 
 def split_points(points: np.ndarray, count: int, method: str = "kmeans",
@@ -297,22 +302,20 @@ class CollisionBody:
         self.shape_children = tuple(shape_children) if shape_children is not None else None
         self.editable = bool(editable)
         self.fixed_topology = fixed_topology
-        # How the body was read out of the file: this snapshot is what tells whether it has
-        # changed, and writing replaces the shape of changed bodies only.
-        self.original = self._snapshot()
+        self.original = [(c.p1.copy(), c.p2.copy(), c.radius, c.material, c.block) for c in capsules]
         self._original_capsules = [cap.copy() for cap in capsules]
-
-    def _snapshot(self) -> list[tuple]:
-        return [(c.p1.copy(), c.p2.copy(), c.radius, c.material, c.block) for c in self.capsules]
 
     @property
     def changed(self) -> bool:
-        now = self._snapshot()
-        if len(now) != len(self.original):
+        if len(self.capsules) != len(self.original):
             return True
-        return any(not (np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
-                        and a[2:] == b[2:])
-                   for a, b in zip(now, self.original))
+        return any((cap.radius, cap.material, cap.block) != old[2:]
+                   or not np.array_equal(cap.p1, old[0]) or not np.array_equal(cap.p2, old[1])
+                   for cap, old in zip(self.capsules, self.original))
+
+    def _editor_fields(self, changed):
+        return {"kind": self.kind, "shapeKind": self.shape_kind, "editable": self.editable,
+                "fixedTopology": self.fixed_topology, "changed": changed}
 
     def require_editable(self, *, topology: bool = False) -> None:
         """A partly understood shape cannot safely be replaced by its known capsules."""
@@ -440,32 +443,27 @@ class ColliderSet:
                     matrices[name] = cls._matrix(node.global_transform)
                 except Exception:                   # a node without a transform is not a bone
                     pass
-                col = getattr(node, "collision_object", None)
-                body = getattr(col, "body", None) if col is not None else None
+                body = getattr(getattr(node, "collision_object", None), "body", None)
                 if body is None:
                     continue
                 shape = getattr(body, "shape", None)
                 caps = cls._capsules_of(name, shape)
                 shape_kind = type(shape).__name__
-                shape_children = ([type(child).__name__ for child in shape.children]
-                                  if shape_kind == "bhkListShape" else None)
-                editable = cls._shape_editable(shape)
-                fixed_topology = cls._has_nested_list(shape)
-                if editable:
-                    if block_sizes is None:
-                        layout = cls._source_layout(path)
-                        block_sizes = dict(enumerate(layout.sizes)) if layout is not None else {}
-                    editable = cls._can_rebuild_shape(shape, block_sizes)
+                kind = type(body).__name__
                 if not caps:
                     if shape is not None:
-                        unsupported.append({"bone": name, "kind": type(body).__name__,
-                                            "shapeKind": shape_kind, "editable": False,
-                                            "changed": False, "count": 0})
+                        unsupported.append({"bone": name, "kind": kind, "shapeKind": shape_kind,
+                                            "editable": False, "changed": False, "count": 0})
                     continue
-                kind = type(body).__name__
+                shape_children = ([type(child).__name__ for child in shape.children]
+                                  if shape_kind == "bhkListShape" else None)
+                if block_sizes is None and cls._shape_editable(shape):
+                    layout = cls._source_layout(path)
+                    block_sizes = dict(enumerate(layout.sizes)) if layout is not None else {}
+                editable = block_sizes is not None and cls._shape_editable(shape, block_sizes)
                 entry = CollisionBody(name, caps, cls._physics_of(body, names), kind,
                                       shape_kind, editable, shape_children,
-                                      fixed_topology=fixed_topology)
+                                      fixed_topology=cls._has_nested_list(shape))
                 if "Phantom" in kind:
                     bumper = entry
                 else:
@@ -542,15 +540,19 @@ class ColliderSet:
         return m
 
     @classmethod
-    def _shape_editable(cls, shape) -> bool:
-        """Only replace trees whose native shape types the writer can retain."""
+    def _shape_editable(cls, shape, block_sizes=None) -> bool:
+        """Check shape support, then exact sizes once the native layout is available."""
         kind = type(shape).__name__
         if kind == "bhkCapsuleShape":
-            return True
-        if kind == "bhkListShape":
-            children = list(shape.children)
-            return bool(children) and all(cls._shape_editable(child) for child in children)
-        return False
+            return block_sizes is None or block_sizes.get(shape.id) == 48
+        if kind != "bhkListShape":
+            return False
+        children = list(shape.children)
+        # Count, IDs, material, two 12-byte array descriptions and a filter count.
+        # PyNifly omits filter entries. Reject any unrepresented data or empty child list.
+        if block_sizes is not None and block_sizes.get(shape.id) != 36 + 4 * len(children):
+            return False
+        return bool(children) and all(cls._shape_editable(child, block_sizes) for child in children)
 
     @classmethod
     def _has_nested_list(cls, shape, inside_list: bool = False) -> bool:
@@ -568,21 +570,6 @@ class ColliderSet:
             return source if source.consistent() else None
         except (OSError, ValueError, IndexError, struct.error):
             return None
-
-    @classmethod
-    def _can_rebuild_shape(cls, shape, block_sizes: dict[int, int]) -> bool:
-        kind = type(shape).__name__
-        if kind == "bhkCapsuleShape":
-            return block_sizes.get(shape.id) == 48
-        if kind != "bhkListShape":
-            return False
-        children = shape.children
-        # A Skyrim list has a child count, child IDs, material, two 12-byte array
-        # descriptions and a filter count. PyNifly copies the descriptions but
-        # cannot copy filter entries; refuse a list with any unrepresented data.
-        if block_sizes.get(shape.id) != 36 + 4 * len(children):
-            return False
-        return all(cls._can_rebuild_shape(child, block_sizes) for child in children)
 
     @classmethod
     def _capsules_of(cls, bone: str, shape, index: int = 0) -> list[Capsule]:
@@ -807,15 +794,10 @@ class ColliderSet:
             body.require_editable()
         return body.capsules[int(index)]
 
-    def _editor_row(self, capsule: Capsule) -> dict:
+    def _editor_row(self, capsule: Capsule, changed=None) -> dict:
         body = self.body(capsule.bone)
-        # Editing uses full precision; the rounded report rows must never quantise the next
-        # edit or a graphical translation before it reaches the file writer.
-        return {**capsule.as_dict(), "p1": capsule.p1.tolist(), "p2": capsule.p2.tolist(),
-                "radius": capsule.radius, "material": capsule.material, "sourceBlock": capsule.block,
-                "kind": body.kind, "shapeKind": body.shape_kind,
-                "editable": body.editable, "fixedTopology": body.fixed_topology,
-                "changed": body.changed}
+        return {**capsule._row(precise=True), "material": capsule.material, "sourceBlock": capsule.block,
+                **body._editor_fields(body.changed if changed is None else changed)}
 
     def edit_state(self) -> dict:
         """An independent JSON-ready state in game units, explicitly in each body's frame."""
@@ -823,24 +805,23 @@ class ColliderSet:
             bone, index = self.selected
             caps = self.body(bone).capsules
             self.selected = (bone, min(index, len(caps) - 1)) if caps else None
+        changed = self.changed_bodies()
+        dirty = set(changed)
         return {"available": True, "source": str(self.path), "frame": "body-local",
                 "units": "game", "selected":
                     ({"bone": self.selected[0], "index": self.selected[1]}
                      if self.selected is not None else None),
-                "capsules": [self._editor_row(cap) for body in self.bodies.values()
+                "capsules": [self._editor_row(cap, cap.bone in dirty) for body in self.bodies.values()
                              for cap in body.capsules],
-                "bodies": [{"bone": body.bone, "kind": body.kind,
-                            "shapeKind": body.shape_kind, "editable": body.editable,
-                            "fixedTopology": body.fixed_topology,
-                            "changed": body.changed, "count": len(body.capsules)}
-                           for body in self.bodies.values()] + [dict(row) for row in self.unsupported],
-                "changed": self.changed_bodies()}
+                "bodies": [{"bone": body.bone, **body._editor_fields(name in dirty), "count": len(body.capsules)}
+                           for name, body in self.bodies.items()] + [dict(row) for row in self.unsupported],
+                "changed": changed}
 
     def editor_payload(self) -> dict:
         """Local editable geometry and its distinct body/node world transforms."""
         return {**self.edit_state(),
                 "editActions": copy.deepcopy(self.edit_actions),
-                "originalCapsules": [{**self._editor_row(cap), "changed": False}
+                "originalCapsules": [self._editor_row(cap, False)
                                      for body in self.bodies.values() for cap in body._original_capsules],
                 "bodyMatrices": {bone: frame.tolist() for bone in self.bodies
                                  if (frame := self.projection_frame(bone)) is not None},
@@ -893,9 +874,7 @@ class ColliderSet:
         """Move both ends rigidly by a body-local displacement."""
         cap = self._editor_capsule(bone, index)
         offset = self._editor_vector(delta, "delta").astype(np.float64)
-        return self.set_capsule(bone, index,
-                                {"p1": cap.p1.astype(np.float64) + offset,
-                                 "p2": cap.p2.astype(np.float64) + offset})
+        return self.set_capsule(bone, index, {"p1": cap.p1 + offset, "p2": cap.p2 + offset})
 
     def add_capsule(self, bone: str, p1, p2, radius) -> dict:
         """Append a capsule to an existing supported body, inheriting its material."""
@@ -1132,7 +1111,7 @@ class ColliderSet:
             target = cls._add_list(target, source if was_list else None, body.material)
         for cap in body.capsules:
             if cap.block == -1:
-                target.add_shape(cls._capsule_props(bhkCapsuleShapeProps, cap))
+                target.add_shape(cls._capsule_props(bhkCapsuleShapeProps(), cap))
             else:
                 cls._write_existing_capsule(target, native[cap.block], original[cap.block], cap, layout)
 
@@ -1148,8 +1127,8 @@ class ColliderSet:
             props.childCount = 0
         return target.add_shape(props)
 
-    @staticmethod
-    def _write_existing_capsule(target, source, before: Capsule, after: Capsule,
+    @classmethod
+    def _write_existing_capsule(cls, target, source, before: Capsule, after: Capsule,
                                 layout: NifPatch) -> None:
         if (before.material == after.material and before.radius == after.radius
                 and np.array_equal(before.p1, after.p1) and np.array_equal(before.p2, after.p2)
@@ -1163,25 +1142,18 @@ class ColliderSet:
         offset = layout.offsets[source.id]
         if any(layout.raw[offset + 8:offset + 16]):
             raise ValueError(t("colliderEditor.capsuleData", bone=after.bone, index=after.index))
-        props = copy.copy(source.properties)
-        props.bhkMaterial = int(after.material)
-        if not np.array_equal(before.p1, after.p1):
-            props.point1 = tuple(float(x) / HAVOK_SCALE for x in after.p1)
-        if not np.array_equal(before.p2, after.p2):
-            props.point2 = tuple(float(x) / HAVOK_SCALE for x in after.p2)
-        if before.radius != after.radius:
-            props.bhkRadius = props.radius1 = props.radius2 = float(after.radius) / HAVOK_SCALE
-        target.add_shape(props)
+        target.add_shape(cls._capsule_props(copy.copy(source.properties), after, before))
 
     @staticmethod
-    def _capsule_props(props_class, cap: Capsule):
-        """A capsule into a PyNifly buffer: Havok units, and all three radii the same."""
-        props = props_class()
+    def _capsule_props(props, cap: Capsule, before: Capsule | None = None):
+        """Write Havok units into a new or copied buffer. Keep untouched native values."""
         props.bhkMaterial = int(cap.material)
-        r = float(cap.radius) / HAVOK_SCALE
-        props.bhkRadius = props.radius1 = props.radius2 = r
-        props.point1 = tuple(float(x) / HAVOK_SCALE for x in cap.p1)
-        props.point2 = tuple(float(x) / HAVOK_SCALE for x in cap.p2)
+        if before is None or before.radius != cap.radius:
+            props.bhkRadius = props.radius1 = props.radius2 = float(cap.radius) / HAVOK_SCALE
+        if before is None or not np.array_equal(before.p1, cap.p1):
+            props.point1 = tuple(float(x) / HAVOK_SCALE for x in cap.p1)
+        if before is None or not np.array_equal(before.p2, cap.p2):
+            props.point2 = tuple(float(x) / HAVOK_SCALE for x in cap.p2)
         return props
 
     # ---- output -----------------------------------------------------------------------

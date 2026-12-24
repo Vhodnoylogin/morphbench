@@ -16,13 +16,19 @@ from __future__ import annotations
 import numpy as np
 
 
+def rounded_point(point, digits=3):
+    """Unbox NumPy coordinates together, keeping Python's rounding at ties."""
+    if type(point) is np.ndarray and point.dtype.kind == "f":
+        point = point.tolist()
+    return [round(float(value), digits) for value in point]
+
+
 def box_dict(bounds) -> dict | None:
     """Report axis-aligned bounds in model units, rounded only for display."""
     lo, hi = bounds if bounds is not None else (None, None)
     if lo is None:
         return None
-    return {"min": [round(float(x), 1) for x in lo],
-            "max": [round(float(x), 1) for x in hi]}
+    return {"min": rounded_point(lo, 1), "max": rounded_point(hi, 1)}
 
 
 def vertex_rows(vertices: np.ndarray, indices: np.ndarray) -> np.ndarray:
@@ -62,8 +68,7 @@ class Sphere:
         return float(np.linalg.norm(pts - self.centre, axis=1).max()) if pts.size else 0.0
 
     def as_dict(self) -> dict:
-        return {"centre": [round(float(c), 3) for c in self.centre],
-                "radius": round(self.radius, 3)}
+        return {"centre": rounded_point(self.centre), "radius": round(self.radius, 3)}
 
     def __repr__(self) -> str:
         return "Sphere(%s, r=%.2f)" % (self.centre.round(2).tolist(), self.radius)

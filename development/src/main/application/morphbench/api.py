@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import Analyzer
-from .bounds import Reach, Sphere, box_dict, vector_lengths, vertex_rows
+from .bounds import Reach, Sphere, box_dict, rounded_point, vector_lengths, vertex_rows
 from .chains import find_chains
 from .catalog import Catalog, resolve_morph_source
 from .colliders import ColliderSet
@@ -1251,11 +1251,8 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
 
         def entry(name, pts):
             centre, radius = sphere_of(pts)
-            if precise:
-                return {"name": name, "centre": [float(x) for x in centre],
-                        "radius": float(radius)}
-            return {"name": name, "centre": [round(float(x), 2) for x in centre],
-                    "radius": round(radius, 2)}
+            return {"name": name, "centre": centre.tolist() if precise else rounded_point(centre, 2),
+                    "radius": radius if precise else round(radius, 2)}
 
         bones = []
         for b in self.model.bone_names():
@@ -1268,6 +1265,6 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                 points = self._morph_points(morph)
                 if points is not None:
                     morphs.append(entry(morph, points))
-        shapes = [entry(n, self.model.shape(n).verts) for n in self.model.shape_names()
-                  if self.model.shape(n).vertex_count]
+        shapes = [entry(n, shape.verts) for n in self.model.shape_names()
+                  if (shape := self.model.shape(n)).vertex_count]
         return {"bones": bones, "morphs": morphs, "shapes": shapes}

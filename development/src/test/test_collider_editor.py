@@ -105,6 +105,18 @@ class TestColliderEditor(unittest.TestCase):
         self.bench.collider_set("A", 0, {"radius": 2.00000001})
         self.assertEqual(self.bench.collider_edit_state()["changed"], ["A"])
 
+    def test_editor_marks_whole_bundle_and_keeps_original_rows_clean(self):
+        first = body("A", cap("A"), cap("A", 1))
+        self.bench.rig = rig(first, body("B", cap("B")))
+        first.capsules[-1].p2[0] = 0.125
+        state = self.bench.collider_editor_payload()
+        self.assertEqual(state["changed"], ["A"])
+        self.assertEqual([row["changed"] for row in state["bodies"]], [True, False])
+        self.assertEqual([row["changed"] for row in state["capsules"]], [True, True, False])
+        self.assertFalse(any(row["changed"] for row in state["originalCapsules"]))
+        first.capsules[-1].p2[0] = 0
+        self.assertEqual(self.bench.collider_edit_state()["changed"], [])
+
     def test_add_remove_reindexes_and_inherits_material(self):
         added = self.bench.collider_add("A", [1, 0, 0], [2, 0, 0], 3)
         self.assertEqual(added["index"], 1)
@@ -180,10 +192,15 @@ class TestColliderEditor(unittest.TestCase):
         mixed = type("bhkListShape", (), {"children": [capsule, convex]})()
         wrapper = type("bhkConvexTransformShape", (), {"child": mixed})()
         self.assertTrue(ColliderSet._shape_editable(capsule))
-        self.assertFalse(ColliderSet._shape_editable(sphere))
-        self.assertFalse(ColliderSet._shape_editable(convex))
-        self.assertFalse(ColliderSet._shape_editable(mixed))
-        self.assertFalse(ColliderSet._shape_editable(wrapper))
+        for shape in (sphere, convex, mixed, wrapper):
+            self.assertFalse(ColliderSet._shape_editable(shape))
+        capsule.id = 1
+        group = type("bhkListShape", (), {"id": 2, "children": [capsule]})()
+        self.assertTrue(ColliderSet._shape_editable(group, {1: 48, 2: 40}))
+        for sizes in ({}, {1: 48}, {1: 47, 2: 40}, {1: 48, 2: 44}):
+            self.assertFalse(ColliderSet._shape_editable(group, sizes))
+        group.children.clear()
+        self.assertFalse(ColliderSet._shape_editable(group, {2: 36}))
 
 
 class TestColliderEditorSave(unittest.TestCase):

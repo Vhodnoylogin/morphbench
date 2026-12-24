@@ -37,7 +37,7 @@ import math
 
 import numpy as np
 
-from .bounds import vector_lengths, vertex_groups
+from .bounds import vector_lengths, vertex_groups, vertex_rows
 from .i18n import t
 from .morphs import _offset_rows, _unordered_names
 
@@ -299,7 +299,7 @@ class Analyzer:
     @staticmethod
     def _edges(tris: np.ndarray) -> np.ndarray:
         # Sort integer columns directly, so shared edges are adjacent in either winding.
-        a, b, c = tris.T
+        a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
         start, end = np.concatenate((a, b, c)), np.concatenate((b, c, a))
         lo, hi = np.minimum(start, end), np.maximum(start, end)
         del start, end
@@ -326,7 +326,7 @@ class Analyzer:
             return None
         edges, _, before = base
         moved = morph.apply(self.model.shapes[shape_name].verts, amount)
-        vectors = moved.take(edges[:, 0], axis=0) - moved.take(edges[:, 1], axis=0)
+        vectors = vertex_rows(moved, edges[:, 0]) - vertex_rows(moved, edges[:, 1])
         return edges, self._strain(before, vectors)
 
     def vertex_strain(self, shape_name: str, morph_name: str,
@@ -379,7 +379,7 @@ class Analyzer:
             if edges.shape[0] == 0:
                 self._baseline[shape_name] = None
             else:
-                span = shape.verts.take(edges[:, 1], axis=0) - shape.verts.take(edges[:, 0], axis=0)
+                span = vertex_rows(shape.verts, edges[:, 1]) - vertex_rows(shape.verts, edges[:, 0])
                 self._baseline[shape_name] = (edges, span, vector_lengths(span))
         return self._baseline[shape_name]
 
@@ -413,7 +413,7 @@ class Analyzer:
             return None
         edges, span, before = base
         # Keep the addition before the subtraction for Float32 rounding.
-        vectors = span + disp.take(edges[:, 1], axis=0) - disp.take(edges[:, 0], axis=0)
+        vectors = span + vertex_rows(disp, edges[:, 1]) - vertex_rows(disp, edges[:, 0])
         return edges, self._strain(before, vectors)
 
     @staticmethod
@@ -429,7 +429,7 @@ class Analyzer:
         worst = strain > threshold
         worst_bounds = None
         if worst.any():
-            pts = shape.verts.take(edges[worst].T.ravel(), axis=0)
+            pts = vertex_rows(shape.verts, edges[worst].T.ravel())
             worst_bounds = (pts.min(axis=0), pts.max(axis=0))
         return StrainStat(shape_name, morph, int(edges.shape[0]), float(strain.max()),
                           float(np.percentile(strain, 99)), int(worst.sum()), threshold,

@@ -64,6 +64,10 @@ class TestStrainByHand(unittest.TestCase):
         self.assertEqual(self.an.edges("body").tolist(), EDGES)
         self.assertIs(self.an.edges("body"), self.an.edges("body"))
 
+    def test_only_first_three_columns_supply_vertex_numbers(self):
+        faces = np.column_stack((TRIS, [91, 92]))
+        self.assertEqual(Analyzer._edges(faces).tolist(), EDGES)
+
     def test_edge_strain(self):
         """Strain along the edges: (1,3) -> sqrt(2)-1, (2,3) -> 1, the rest 0."""
         edges, strain = self.an.edge_strain("body", "Pull")

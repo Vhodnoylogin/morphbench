@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import Analyzer
-from .bounds import Reach, Sphere, vector_lengths
+from .bounds import Reach, Sphere, vector_lengths, vertex_rows
 from .chains import find_chains
 from .catalog import Catalog, resolve_morph_source
 from .colliders import ColliderSet
@@ -1240,7 +1240,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                 continue
             s = self.model.shape(shape_name)
             indices = m.indices[_offset_rows(m.indices, s.vertex_count)]
-            chunks.append(s.verts.take(indices, axis=0))
+            chunks.append(vertex_rows(s.verts, indices))
         if not chunks:
             return None
         return chunks[0] if len(chunks) == 1 else np.vstack(chunks)

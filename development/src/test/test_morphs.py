@@ -138,6 +138,15 @@ class TestApply(unittest.TestCase):
         m.indices[:] = 99
         np.testing.assert_array_equal(m.apply(self.verts, 0.5), self.verts)
 
+    def test_boolean_indices_remain_vertex_masks_in_application_and_focus(self):
+        mask = np.ones(len(self.verts), dtype=bool)
+        m = Morph("All", "body", mask, self.verts.copy())
+        np.testing.assert_array_equal(m.apply(self.verts), self.verts * 2)
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.model(common.grid("body", 2, 2)), common.morph_set(m))
+            bench.focus_morph("All")
+            self.assertEqual(bench.view_state()["focus"]["centre"], [0.5, 0.5, 0.0])
+
 
 class TestDisplacementStats(unittest.TestCase):
     def test_stats_keep_finite_max_and_mean_across_the_float32_input_range(self):

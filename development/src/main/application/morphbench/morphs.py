@@ -29,7 +29,7 @@ from struct import error as StructError
 
 import numpy as np
 
-from .bounds import vector_lengths
+from .bounds import vector_lengths, vertex_rows
 from .config import Config
 from .environment import file_exists
 from .i18n import t
@@ -205,7 +205,7 @@ class Morph:
         rows = _offset_rows(self.indices, len(out))
         indices = self.indices[rows]
         # Gather before writing so a repeated index still uses the last offset.
-        moved = out.take(indices, axis=0)
+        moved = vertex_rows(out, indices)
         moved += self.offsets[rows] * np.float32(amount)
         out[indices] = moved
 

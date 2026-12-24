@@ -16,6 +16,11 @@ from __future__ import annotations
 import numpy as np
 
 
+def vertex_rows(vertices: np.ndarray, indices: np.ndarray) -> np.ndarray:
+    """Gather signed file indices quickly and preserve NumPy indexing for other inputs."""
+    return vertices.take(indices, axis=0) if indices.dtype.kind == "i" else vertices[indices]
+
+
 def vector_lengths(vectors: np.ndarray) -> np.ndarray:
     """Euclidean lengths without a general reduction over each three-component vector."""
     if vectors.shape[-1] != 3 or vectors.dtype not in (np.float32, np.float64):

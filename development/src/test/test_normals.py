@@ -16,7 +16,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-import solids  # noqa: E402
 
 from morphbench.model import vertex_normals  # noqa: E402
 
@@ -44,7 +43,7 @@ class TestVertexNormals(unittest.TestCase):
         """On a cube wound outwards the normal of every vertex points away from the centre:
         the dot product with the radius vector is positive, and at a corner where three equal
         faces meet it is exactly the diagonal (±1,±1,±1)/√3."""
-        c = solids.cube(half=2.0, centre=(1.0, -3.0, 0.5))
+        c = common.cube(half=2.0, centre=(1.0, -3.0, 0.5))
         n = vertex_normals(c.verts, c.tris)
         radial = c.verts - np.array([1.0, -3.0, 0.5], dtype=np.float32)
         dots = np.einsum("ij,ij->i", n, radial / np.linalg.norm(radial, axis=1, keepdims=True))
@@ -52,7 +51,7 @@ class TestVertexNormals(unittest.TestCase):
         # Vertex 0 holds two triangles of each of the three faces - every weight is equal.
         self.assertTrue(np.allclose(n[0], -np.ones(3) / np.sqrt(3.0), atol=1e-6), n[0])
         for tri in c.tris:
-            face = solids.face_normal(c.verts, tri)
+            face = common.face_normal(c.verts, tri)
             for i in tri:
                 self.assertGreater(float(n[i] @ face), 0.0, (tri, i))
 
@@ -71,7 +70,7 @@ class TestVertexNormals(unittest.TestCase):
 
     def test_unit_length(self):
         """Every normal is of unit length, even where triangles of different areas meet."""
-        c = solids.cube(half=3.0)
+        c = common.cube(half=3.0)
         for verts, tris in ((c.verts, c.tris),
                             (np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [1, 0, 0], [0, 0, 1]],
                                       np.float32),

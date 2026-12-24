@@ -1,39 +1,8 @@
-"""The presentation layer: the same page, but from a local port and with a choice of model.
+"""Loopback page, scene APIs and the frozen launcher protocol.
 
-A file on disk holds one body, and to look at another the page has to be built again. The
-server lifts that limit: it keeps the facade open, hands out the page on request, and on
-request opens another mesh from the browse list in that same facade. Everything it can do
-is facade calls - `catalog`, `open_entry`, `environment` and the packing done by
-`WebPage`. There is not one computation here, just as in the other layers.
-
-The standard library and nothing above it: `ThreadingHTTPServer` on the port from the
-settings. Requests selecting the main scene share one facade; independent preview payloads
-use a fresh facade. Both take the same lock for the whole operation because the native reader
-is shared. The page the server hands out talks to that server alone -
-by going to another request, `/?name=...`; it makes no request that leaves the machine,
-and neither does the file on disk.
-
-The browse root is optional: the server comes up without one - with an empty list and a
-field for the folder on the page - and the root can be named later, through `/api/root`.
-That is how a launch from inside MO2 passes it on: `ServerLink` on the other side asks
-whether the server is alive and hands it the game's Data.
-
-Routes:
-
-    GET /                                    the page with the open body (or an empty canvas)
-    GET /?name=<path from the root>&root=<folder>  open a mesh by name and return the page
-    GET /?index=N&root=<folder>&all=1        ...by its number in the browse list; all=1 - meshes without morphs too
-    GET /?root=<folder>                      the page with the listing of another folder
-    GET /api/environment                     bench.environment()
-    GET /api/catalog?root=&all=0|1&rescan=0|1    bench.catalog(...)
-    GET /api/payload?index=|name=&root=      open_entry, then WebPage(bench).payload()
-    GET /api/preview-payload?index=|name=&root=  the same payload from an independent facade
-    GET /api/root?root=<folder>              make the folder the server's root; without root - which one it is now
-    GET /api/shutdown                        stop the server: the answer goes out, the loop ends
-
-A refusal in /api/* is JSON {"error": ...} with a code: 400 - the request could not be read
-or no root is set, 404 - no such entry or folder, 403 - under MO2, a folder outside the
-game's Data. On the page the same refusal is shown as text in the "Model" section.
+Requests selecting the main scene share one facade. Previews have their own,
+but both hold the same lock through the native reader. A launcher inside MO2
+can supply the browse root later via ServerLink. See docs/http.md for routes.
 """
 from __future__ import annotations
 
@@ -60,11 +29,7 @@ from morphbench.journal import Journal, from_config
 from .assets import PREFIX, PageAssets
 from .web import WebPage
 
-#: The words a query flag counts as "on". This is protocol, not text: it is read out of a
-#: URL, so it stays latin whatever language the run speaks. The last one is the Russian
-#: "yes", accepted since before the catalogue existed and kept so that a link already
-#: typed by hand goes on working; it is written as an escape to leave no Cyrillic in the
-#: source.
+# Keep the legacy Russian "yes" spelling in links in every UI language.
 _TRUE = ("1", "true", "yes", "on", "\u0434\u0430")
 #: The signature in the Server: header - `ServerLink` tells our own server from another
 #: program on the same port by it.
@@ -226,19 +191,7 @@ class WebServer:
         return self
 
     def watch_parent(self, pid: int) -> None:
-        """Leave together with whoever raised the server.
-
-        The server lives in a process of its own, and the launcher window, closed peacefully,
-        stops it itself. Killed HARD (a crash, "End task", a log-off) it does not get the
-        chance, and an invisible process is left behind: it holds the port, it goes on
-        reading files through MO2's substitution, which for it is already out of date, and
-        MO2 no longer counts it as a running program. Worse, the entry point is idempotent,
-        and the next launch will quietly attach to exactly that one. So the server waits for
-        its parent itself.
-
-        The watch is optional: without a process number there is none and the behaviour is
-        as it was - a server raised from a console waits for nobody's death.
-        """
+        """Stop orphaned servers before a later launch reuses a stale MO2 view."""
         pid = int(pid)
         if pid <= 0:
             return
@@ -250,15 +203,15 @@ class WebServer:
         def watch() -> None:
             wait_process(pid)
             self.journal.warn(t("serve.leavingWithParent", pid=pid))
-            self.httpd.shutdown()
-            # The port is let go right here. Stopping the loop alone is not enough: the
-            # listening socket would stay open and the server would become a black hole -
-            # the connection is accepted, no answer comes, and the client waits until its
-            # own limit.
-            self.close()
+            self._shutdown()
 
         self._watcher = threading.Thread(target=watch, daemon=True, name="parent-watch")
         self._watcher.start()
+
+    def _shutdown(self) -> None:
+        # A stopped loop still accepts connections until the socket is closed.
+        self.httpd.shutdown()
+        self.close()
 
     def stop(self) -> None:
         if self._thread is not None:
@@ -342,16 +295,8 @@ class WebServer:
                         self.bench.catalog(str(self.root), self.with_morphs))}
 
     def api_shutdown(self) -> dict:
-        """Stop the server at a client's asking - the launcher window's or `serve --stop`'s.
-
-        The answer has to leave before the serving loop stops, and `shutdown()` waits for
-        that loop and cannot be called from the request's own thread - hence a thread of its
-        own."""
-        def shutdown():
-            self.httpd.shutdown()
-            # start() has no foreground run()/finally to release its socket.
-            self.close()
-        threading.Thread(target=shutdown, daemon=True).start()
+        """Let the request return while another thread waits for the loop to stop."""
+        threading.Thread(target=self._shutdown, daemon=True).start()
         return {"stopping": True, "url": self.url}
 
     def api_physics_import(self, body):
@@ -614,39 +559,39 @@ class _Handler(BaseHTTPRequestHandler):
         guarded_shutdown = url.path == "/api/launcher/v1/shutdown"
         # Frozen native clients use this adapter, independently of workbench routes.
         # Keep its v1 meanings when internal APIs/layouts evolve.
-        url = url._replace(path=_LAUNCHER_ROUTES.get(url.path, url.path))
+        path = _LAUNCHER_ROUTES.get(url.path, url.path)
         query = Query(url.query)
         owner = self.owner
         try:
-            if (url.path == "/" or url.path.startswith("/api/")) and (
+            if (path == "/" or path.startswith("/api/")) and (
                     self._foreign_origin() or self.headers.get("Sec-Fetch-Dest") == "iframe"):
                 raise RequestError(403, t("workspace.origin"))
-            if url.path == "/":
+            if path == "/":
                 html, status = owner.page(query)
                 self._send_html(html, status)
-            elif url.path == "/api/environment":
+            elif path == "/api/environment":
                 self._send_json(owner.api_environment())
-            elif url.path == "/api/catalog":
+            elif path == "/api/catalog":
                 self._send_json(owner.api_catalog(query))
-            elif url.path == "/api/payload":
+            elif path == "/api/payload":
                 self._send_json(owner.api_payload(query))
-            elif url.path == "/api/preview-payload":
+            elif path == "/api/preview-payload":
                 self._send_json(owner.api_preview_payload(query))
-            elif url.path == "/api/root":
+            elif path == "/api/root":
                 self._send_json(owner.api_root(query))
-            elif url.path == "/api/workspace":
+            elif path == "/api/workspace":
                 self._send_json(owner.api_workspace())
-            elif url.path == "/api/addons":
+            elif path == "/api/addons":
                 self._send_json(owner.api_addons(rescan=query.flag("rescan")))
-            elif url.path == "/api/shutdown":
+            elif path == "/api/shutdown":
                 if (guarded_shutdown and "pid" in query.values
                         and query.get("pid") != str(os.getpid())):
                     raise RequestError(409, t("serve.ownerMismatch"))
                 self._send_json(owner.api_shutdown())
-            elif url.path.startswith(("/addons/", "/addon-assets/")):
-                pinned = url.path.startswith("/addon-assets/")
+            elif path.startswith(("/addons/", "/addon-assets/")):
+                pinned = path.startswith("/addon-assets/")
                 prefix = "/addon-assets/" if pinned else "/addons/"
-                relative = url.path[len(prefix):]
+                relative = path[len(prefix):]
                 body, kind = owner.addon_asset(relative, generation=query.get("generation"),
                                                pinned=pinned)
                 pieces = unquote(relative).split("/")
@@ -664,17 +609,23 @@ class _Handler(BaseHTTPRequestHandler):
                     "style-src " + package_url + " 'unsafe-inline'; img-src " + package_url + " data:; "
                     "connect-src 'none'; form-action 'none'; base-uri 'none'; "
                     "frame-src 'none'; object-src 'none'; sandbox allow-scripts"})
-            elif url.path.startswith(PREFIX):
-                body, kind = owner.assets.blob(url.path[len(PREFIX):])
+            elif path.startswith(PREFIX):
+                body, kind = owner.assets.blob(path[len(PREFIX):])
                 self._send(body, kind)
-            elif url.path == "/favicon.ico":
+            elif path == "/favicon.ico":
                 # The page carries its own icon; browsers ask anyway - empty, and quietly.
                 self.send_response(204)
                 self.end_headers()
             else:
-                raise RequestError(404, t("serve.noSuchPath", path=url.path))
-        except Exception as e:  # noqa: BLE001 - any refusal goes to the client as a code and a text
-            self._send_json({"error": _message(e), **({"code": e.code} if hasattr(e, "code") else {})}, _status_of(e))
+                raise RequestError(404, t("serve.noSuchPath", path=path))
+        except Exception as exc:  # noqa: BLE001 - HTTP error boundary
+            self._failure(exc)
+
+    def _failure(self, exc):
+        body = {"error": _message(exc)}
+        if hasattr(exc, "code"):
+            body["code"] = exc.code
+        self._send_json(body, _status_of(exc))
 
     def _foreign_origin(self):
         origin = self.headers.get("Origin")
@@ -684,41 +635,42 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         try:
             path = urlsplit(self.path).path
-            if path not in ("/api/physics/import", "/api/workspace", "/api/workspace/skeleton",
-                            "/api/addons/install", "/api/addons/update", "/api/addons/enabled", "/api/addons/load"):
+            owner = self.owner
+            uploads = {"/api/addons/install": owner.api_addon_install,
+                       "/api/addons/update": owner.api_addon_update}
+            edits = {"/api/physics/import": owner.api_physics_import,
+                     "/api/workspace": owner.api_workspace,
+                     "/api/workspace/skeleton": owner.api_skeleton,
+                     "/api/addons/enabled": owner.api_addons,
+                     "/api/addons/load": owner.api_addon_load}
+            uploading = path in uploads
+            if not uploading and path not in edits:
                 raise RequestError(404, t("serve.noSuchPath", path=path))
-            uploading = path in ("/api/addons/install", "/api/addons/update")
             if (self._foreign_origin() or self.headers.get_content_type() !=
                     ("application/zip" if uploading else "application/json")):
                 raise RequestError(403, t("workspace.origin"))
             length = int(self.headers.get("Content-Length", "0"))
-            limit = (self.owner.cfg["addonLimits"]["maxArchiveBytes"] if uploading
-                     else self.owner.cfg["workspaceRequestLimit"])
+            limit = (owner.cfg["addonLimits"]["maxArchiveBytes"] if uploading
+                     else owner.cfg["workspaceRequestLimit"])
             if length <= 0 or length > int(limit):
                 raise RequestError(413, t("workspace.large"))
             if uploading:
-                operation = (self.owner.api_addon_update if path == "/api/addons/update"
-                             else self.owner.api_addon_install)
-                self._send_json(operation(self.rfile.read(length)))
+                self._send_json(uploads[path](self.rfile.read(length)))
                 return
+
             def bad_constant(value):
                 raise ValueError(t("workspace.invalid", field=value))
             try:
                 body = json.loads(self.rfile.read(length).decode("utf-8"), parse_constant=bad_constant)
             except (UnicodeError, json.JSONDecodeError):
                 raise ValueError(t("workspace.invalid", field="JSON")) from None
-            if path == "/api/physics/import":
-                self._send_json(self.owner.api_physics_import(body))
-            elif path == "/api/addons/enabled":
-                self._send_json(self.owner.api_addons(body))
-            elif path == "/api/addons/load":
-                self._send_json(self.owner.api_addon_load(body))
-            elif path == "/api/workspace":
-                self._send_json(self.owner.api_workspace(body))
+            result = edits[path](body)
+            if path == "/api/workspace/skeleton":
+                self._send(result, "application/octet-stream")
             else:
-                self._send(self.owner.api_skeleton(body), "application/octet-stream")
-        except Exception as exc:  # noqa: BLE001
-            self._send_json({"error": _message(exc), **({"code": exc.code} if hasattr(exc, "code") else {})}, _status_of(exc))
+                self._send_json(result)
+        except Exception as exc:  # noqa: BLE001 - HTTP error boundary
+            self._failure(exc)
 
     # ---- the journal ------------------------------------------------------------------
     def _quiet(self) -> bool:
@@ -730,10 +682,8 @@ class _Handler(BaseHTTPRequestHandler):
         # The parse may not have reached the path (a mangled first line of the request) -
         # then it is not a poll.
         url = urlsplit(getattr(self, "path", "") or "")
-        url = url._replace(path=_LAUNCHER_ROUTES.get(url.path, url.path))
-        if url.path in ("/api/environment", "/favicon.ico"):
-            return True
-        return url.path == "/api/root" and "root=" not in url.query
+        path = _LAUNCHER_ROUTES.get(url.path, url.path)
+        return path in ("/api/environment", "/favicon.ico") or (path == "/api/root" and "root=" not in url.query)
 
     def _write(self, level, text: str) -> None:
         """A record through the owner's journal. The journal does not throw, and neither

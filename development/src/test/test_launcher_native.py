@@ -57,6 +57,8 @@ class TestNativeLauncher(unittest.TestCase):
         cls.folder = Path(cls.box.name)
         cls.executable = cls.folder / "morphbench.exe"
         cls.harness = cls.folder / "startup-check.exe"
+        cls.echo = cls.folder / "echo.py"
+        cls.echo.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
         source = str(REPOSITORY / "development/src/main/launcher/morphbench.cs")
         common = [str(compiler), "/nologo", "/codepage:65001", "/r:System.Windows.Forms.dll"]
         subprocess.run(common + ["/target:winexe", "/out:" + str(cls.executable), source],
@@ -116,6 +118,31 @@ class TestNativeLauncher(unittest.TestCase):
                 self.fail(f"Host exited {process.returncode} without a complete child report")
             time.sleep(0.02)
         self.fail("Python child did not report before its deadline")
+
+    def roundtrip(self, values):
+        quoted = [subprocess.run([str(self.harness), "quote", value],
+                                 check=True, capture_output=True, text=True,
+                                 encoding="utf-8", timeout=10).stdout for value in values]
+        command = subprocess.list2cmdline([sys.executable, "-I", str(self.echo)])
+        result = subprocess.run(command + " " + " ".join(quoted), check=True,
+                                capture_output=True, text=True, encoding="utf-8", timeout=10)
+        self.assertEqual(json.loads(result.stdout), values)
+
+    def test_directory_paths_and_switch_boundaries(self):
+        for path in ("D:\\", "D:\\Skyrim VR Modding\\meshes",
+                     "D:\\Skyrim VR Modding\\meshes\\", "\\\\server\\share\\",
+                     "D:\\Моды Skyrim\\меши\\"):
+            with self.subTest(path=path):
+                self.roundtrip([path, "--root", "next value", "--json"])
+
+    def test_quotes_and_backslash_runs(self):
+        for value in ('a"b', 'a\\"b', 'a\\\\"b', '"quoted"',
+                      'a"b\\', "ends in two\\\\"):
+            with self.subTest(value=value):
+                self.roundtrip([value, "--next"])
+
+    def test_empty_whitespace_and_shell_characters(self):
+        self.roundtrip(["", " ", "a\tb", "a\nb", "& | < > ^ %PATH% $(echo x)", "last"])
 
     def test_whole_executable_forwards_argv_cwd_environment_and_exit_code(self):
         self.prepare_child()

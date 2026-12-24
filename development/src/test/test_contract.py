@@ -35,7 +35,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-import solids  # noqa: E402
 
 import mb  # noqa: E402 - common put the program root on sys.path
 from morphbench import MorphBench  # noqa: E402
@@ -93,7 +92,7 @@ class Contract(unittest.TestCase):
                                 boneMinVertices=2,
                                 chainEngines={"tail": "smp", "ear": "cbpc"})
         pynifly = common.load_pynifly(cls.cfg)
-        cube = solids.cube()
+        cube = common.cube()
         verts = cube.verts.tolist()
         half = len(verts) // 2
         # The shape is called `body` because that is the `baseShape` default: commands that

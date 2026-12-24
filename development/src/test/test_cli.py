@@ -20,7 +20,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-import solids  # noqa: E402
 from test_catalog import ALL_MESHES, WITH_MORPHS, make_tree, mo2  # noqa: E402
 
 import mb  # noqa: E402 - common put the program root on sys.path
@@ -201,7 +200,7 @@ class TestRender(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.cfg = common.config(self.tmp.name, imageWidth=64, imageHeight=64)
         pynifly = common.load_pynifly(self.cfg)
-        c = solids.cube()
+        c = common.cube()
         self.nif = common.write_nif(pynifly, Path(self.tmp.name) / "cube.nif", {"cube": {
             "verts": c.verts.tolist(), "tris": c.tris.tolist(),
             "uvs": [(0.0, 0.0)] * 8, "normals": [(0.0, 0.0, 1.0)] * 8}})

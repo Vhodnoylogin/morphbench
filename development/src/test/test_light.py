@@ -21,7 +21,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
-import solids  # noqa: E402
 
 from morphbench.view import ViewState  # noqa: E402
 
@@ -218,7 +217,7 @@ class TestRasterLight(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def build(self, **overrides):
-        return common.bench(self.tmp.name, common.model(solids.cube("cube")), None,
+        return common.bench(self.tmp.name, common.model(common.cube("cube")), None,
                             imageWidth=self.SIZE, imageHeight=self.SIZE, **overrides)
 
     @staticmethod
@@ -266,7 +265,7 @@ class TestRasterLight(unittest.TestCase):
         counts = {}
         for shading in ("flat", "smooth"):
             with tempfile.TemporaryDirectory() as tmp:
-                bench = common.bench(tmp, common.model(solids.cube()), None,
+                bench = common.bench(tmp, common.model(common.cube()), None,
                                      imageWidth=48, imageHeight=40, shading=shading)
                 bench.preset("quarter")
                 img = Raster(bench).image()

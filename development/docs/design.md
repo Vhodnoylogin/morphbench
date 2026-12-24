@@ -203,8 +203,7 @@ the `morphbench\` package. The language is pinned to `en` by `run.py` and `commo
 several checks compare message text word for word.
 
 **No suite reads a file of the mod build.** Bodies are built in memory from `Shape`, `Bone`,
-`BodyModel`, `Morph`, `MorphSet` (builders in `development/src/test/common.py`, the outward-wound cube in
-`development/src/test/solids.py`) and attached with `MorphBench.attach`. Settings go to a temporary folder, so the
+`BodyModel`, `Morph`, `MorphSet` (builders including the outward-wound cube in `development/src/test/common.py`) and attached with `MorphBench.attach`. Settings go to a temporary folder, so the
 real `morphbench.json` is never touched. Running under MO2 is imitated by replacing
 `Environment.inside_mo2`, installed games by replacing `Environment.game_roots`.
 
@@ -256,7 +255,4 @@ a malformed locale file, a key left as an English sentence.
 
 Keep English and Russian user documentation aligned.
 
-The reasoning behind individual decisions lives where the decision does — in the module docstrings.
-`morphbench/api.py`, `morphbench/i18n.py`, `morphbench/journal.py`, `morphbench/environment.py`,
-`presenters/assets.py` and `presenters/serve.py` each open with several paragraphs of *why*. Read
-the head of a file before changing its body.
+See the module docstrings for local design constraints and the HTTP [route reference](application/docs/http.md) for request and response formats.

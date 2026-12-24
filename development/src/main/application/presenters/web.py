@@ -1,42 +1,14 @@
-"""The presentation layer: a self-contained page with the viewer in a browser.
+"""Pack the facade's scene into one payload for disk or loopback viewing.
 
-One HTML file and nothing outside it: no libraries, no fonts, no images, no requests.
-Everything needed to turn a body around and pull the sliders is folded inside - geometry,
-morphs, the keys for colouring, the aim targets, the views and the settings. It opens from
-disk, over file://, and lives as long as the file does: the page can be put next to a report
-of a run.
-
-It computes nothing itself - in the same sense as the rasteriser. Vertices, triangles, bone
-numbers, morph offsets and strain are taken from the facade and packed into one block of
-JSON; the binary arrays go as typed arrays in base64. Morph offsets keep the legacy int16
-stream and carry exact Float32 offsets when that stream loses precision. Strain stores only
-the vertices that are not zero. The page's script mirrors the objects of the
-core: every button has a `MorphBench` method of the same name, and at the bottom of the panel
-the current state is visible in the shape `view_state()` gives it, along with the `mb.py
-render` command line that will yield the same frame without a window.
-
-The palettes are carried over from the rasteriser one for one, the camera repeats
-`ViewState.basis()` and `framing()`, the light `light_vector()` and the powers from that same
-state, and vertex normals are worked out by `vertex_normals` from model.py - which is why the
-frame of the page matches the PNG.
-
-The collision capsules - when a skeleton is open for the mesh - are folded in as ready
-triangles, just as `collider_mesh()` and `bumper_mesh()` give them; the page lays them over
-the body the way the rasteriser does: translucent, in the colour and opacity from the
-settings, with a depth of their own and without hiding the body. The layer is switched by
-`show_colliders`, the same method as the facade's.
-
-The same page can also arrive from the local server (`mb.py serve`): then the block of JSON
-carries the meshes under the browse root and the environment as well, and a choice of model
-appears on the panel. The geometry is packed the same way in both cases, and a page from the
-server talks to its own server alone - by going to another request, without a single request
-outside.
+The rasteriser and browser share view state, targets, lights and collision
+geometry. Pack typed arrays little-endian, retain exact offsets when int16
+loses precision, and store strain sparsely. PageAssets links or inlines the
+same scripts. Only the server can offer another mesh under the browse root.
 """
 from __future__ import annotations
 
 import base64
 import json
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -73,16 +45,13 @@ class WebPage:
     @staticmethod
     def _b64(arr, dtype) -> str:
         """The bytes of an array in base64; byte order little-endian, as JS reads them."""
-        return base64.b64encode(np.ascontiguousarray(arr, dtype=dtype).tobytes()).decode("ascii")
-
-    @staticmethod
-    def _index_type(vertex_count: int) -> str:
-        """Vertex numbers: two bytes while there are fewer than 65536, four otherwise."""
-        return "u16" if vertex_count < 65536 else "u32"
+        return base64.b64encode(np.ascontiguousarray(arr, dtype=dtype)).decode("ascii")
 
     @classmethod
-    def _indices(cls, idx, vertex_count: int) -> str:
-        return cls._b64(idx, "<u2" if cls._index_type(vertex_count) == "u16" else "<u4")
+    def _indices(cls, indices, vertex_count: int, key: str = "indices") -> dict:
+        """Choose the index width and its wire label together, even for sparse subsets."""
+        kind, dtype = ("u16", "<u2") if vertex_count < 65536 else ("u32", "<u4")
+        return {"indexType": kind, key: cls._b64(indices, dtype)}
 
     # ---- parts of the mesh ------------------------------------------------------------
     def _shape(self, name: str) -> dict:
@@ -94,8 +63,7 @@ class WebPage:
             "vertexCount": count,
             "addonFrame": self.bench.addon_geometry_frame(name),
             "vertices": self._b64(shape.verts, "<f4"),
-            "indexType": self._index_type(count),
-            "triangles": self._indices(shape.tris, count),
+            **self._indices(shape.tris, count, "triangles"),
             "boneKey": self._b64(self.bench.bone_key(name), "<i2"),
             "boneNames": self.bench.shape_bone_names(name),
             # Bones with weights that are not empty - the core decides by them whose capsule
@@ -117,8 +85,7 @@ class WebPage:
         count = int(verts.shape[0])
         return {"vertexCount": count,
                 "vertices": cls._b64(verts, "<f4"),
-                "indexType": cls._index_type(count),
-                "triangles": cls._indices(tris, count)}
+                **cls._indices(tris, count, "triangles")}
 
     def _colliders(self) -> dict | None:
         """The capsules of the bodies in pieces by bone (the facade's `collider_meshes`) and
@@ -153,8 +120,7 @@ class WebPage:
         scale = float(np.float32(ideal_scale)) or ideal_scale
         q = np.clip(np.rint(off.astype(np.float64) / scale), -32767, 32767).astype(np.int16)
         packed = {"count": int(idx.size), "scale": scale,
-                  "indexType": self._index_type(vertex_count),
-                  "indices": self._indices(idx, vertex_count),
+                  **self._indices(idx, vertex_count),
                   "offsets": self._b64(q, "<i2")}
         # JavaScript multiplies the quantized component in binary64 and then calls fround.
         with np.errstate(over="ignore"):
@@ -173,8 +139,7 @@ class WebPage:
         idx = np.nonzero(key > 0.0)[0]
         values = np.clip(np.rint(255.0 * key[idx] / top), 0, 255).astype(np.uint8)
         return {"count": int(idx.size), "max": top,
-                "indexType": self._index_type(vertex_count),
-                "indices": self._indices(idx, vertex_count),
+                **self._indices(idx, vertex_count),
                 "values": self._b64(values, "u1")}
 
     # ---- the settings the page needs --------------------------------------------------
@@ -182,15 +147,10 @@ class WebPage:
         """The only source of numbers for the page: not one of them is fixed in the script."""
         cfg = self.cfg
         return {
-            "addonStateMaxBytes": cfg["addonStateMaxBytes"],
-            "addonStateMaxDepth": cfg["addonStateMaxDepth"],
-            "addonExportMaxBytes": cfg["addonExportMaxBytes"],
-            "addonExportAuthorizeTimeoutMs": cfg["addonExportAuthorizeTimeoutMs"],
-            "addonExportPendingTtlMs": cfg["addonExportPendingTtlMs"],
-            "addonExportUrlTtlMs": cfg["addonExportUrlTtlMs"],
-            "addonMaxPreviews": cfg["addonMaxPreviews"],
-            "addonPreviewLoadTimeoutMs": cfg["addonPreviewLoadTimeoutMs"],
-            "addonFrameLoadTimeoutMs": cfg["addonFrameLoadTimeoutMs"],
+            **{key: cfg[key] for key in (
+                "addonStateMaxBytes", "addonStateMaxDepth", "addonExportMaxBytes",
+                "addonExportAuthorizeTimeoutMs", "addonExportPendingTtlMs", "addonExportUrlTtlMs",
+                "addonMaxPreviews", "addonPreviewLoadTimeoutMs", "addonFrameLoadTimeoutMs")},
             "background": [float(x) for x in cfg["background"]],
             "lightFollowCamera": bool(cfg["lightFollowCamera"]),
             "lightCameraDirection": [float(x) for x in cfg["lightCameraDirection"]],
@@ -213,10 +173,12 @@ class WebPage:
             "colliderColour": [float(x) for x in cfg["colliderColour"]],
             "colliderOpacity": float(cfg["colliderOpacity"]),
             "collidersFollowParts": bool(cfg["collidersFollowParts"]),
-            **{key: cfg[key] for key in ("placementLimit", "placementVariantLimit", "placementRecipeLimit", "placementRadius", "placementCoordinateLimit",
-               "placementRotationTolerance", "placementStep", "placementColour", "placementOpacity",
-               "placementMarkerFraction", "placementAxisColours", "colliderSegments")},
-            **{key: cfg[key] for key in ("workspaceActionLimit", "physicsMaxChars", "physicsMaxFields", "workspaceRequestLimit", "editorStep", "editorPickPixels")},
+            **{key: cfg[key] for key in (
+                "placementLimit", "placementVariantLimit", "placementRecipeLimit",
+                "placementRadius", "placementCoordinateLimit", "placementRotationTolerance",
+                "placementStep", "placementColour", "placementOpacity", "placementMarkerFraction",
+                "placementAxisColours", "colliderSegments", "workspaceActionLimit",
+                "physicsMaxChars", "physicsMaxFields", "workspaceRequestLimit", "editorStep", "editorPickPixels")},
         }
 
     # ---- the server: what the page knows about it -------------------------------------
@@ -299,22 +261,24 @@ class WebPage:
         """Everything the page knows about the mesh, the settings and - if there is one -
         the server, in one dictionary."""
         bench = self.bench
-        data = self._body() if bench.is_open() else self._no_body()
-        if not bench.is_open() and bench.has_skeleton():
+        opened = bench.is_open()
+        data = self._body() if opened else self._no_body()
+        if not opened and bench.has_skeleton():
+            ragdoll = bench.ragdoll()
             data["colliders"] = self._colliders()
             data["names"]["skeleton"] = bench.rig.path.name
-            data["names"]["ragdoll"] = self._file_name(bench.ragdoll())
+            data["names"]["ragdoll"] = self._file_name(ragdoll)
             data["summary"] = {"nif": None, "tri": None, "triKind": None,
                                "shapes": 0, "vertices": 0, "bones": len(bench.slots_anchors()),
                                "morphs": 0, "skeleton": str(bench.rig.path),
-                               "ragdoll": bench.ragdoll(), "colliders": bench.rig.capsule_count()}
+                               "ragdoll": ragdoll, "colliders": bench.rig.capsule_count()}
         data.update({
             "settings": self._settings(),
             "presets": bench.presets(),
             "view": bench.view_state(precise=True),
             "sliders": bench.sliders(),
             "morphSource": bench.morph_source(),
-            "morphBinding": bench.morph_binding() if bench.is_open() else None,
+            "morphBinding": bench.morph_binding() if opened else None,
             "server": self._server(),
             # The page's labels travel ready-made: a script in the browser cannot reach
             # the language catalogue.
@@ -347,14 +311,13 @@ class WebPage:
         The data sits in a <script type="application/json"> block; the sequence `</` inside
         the strings is escaped, so that the name of a part cannot close the block.
         """
-        data = json.dumps(self.payload(), ensure_ascii=False, separators=(",", ":"),
-                          allow_nan=False)
+        payload = self.payload()
+        data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         data = data.replace("</", "<\\/")
-        name = (Path(self.bench.summary()["nif"]).name if self.bench.is_open()
-                else t("page.noMesh"))
+        name = payload["names"]["nif"]
         return self.assets.page({
             "__MB_LANG__": _escape(language()),
-            "__MB_TITLE__": _escape("morphbench — %s" % name),
+            "__MB_TITLE__": _escape("morphbench — %s" % (name if name is not None else t("page.noMesh"))),
             # Two labels stand in the markup itself, before the script runs: the hint about
             # the mouse and the word for a browser without WebGL2 - which is read exactly
             # when the script did not go.

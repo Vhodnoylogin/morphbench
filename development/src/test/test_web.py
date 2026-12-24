@@ -1,12 +1,6 @@
-# -*- coding: utf-8 -*-
-"""The page with the viewer: built from a bench in memory and reaching for nothing outside.
-
-The page has to be self-contained - it must open from disk without a network - so it cannot
-hold a single link to http:// or https://. If the `presenters.web` layer is not there yet,
-the set is skipped: it is written apart, and a missing module is not a failure of the core.
-"""
+"""A self-contained viewer built from an in-memory bench, with no network links."""
+import base64
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -15,18 +9,21 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
-
-try:
-    from presenters.web import WebPage
-except ImportError as e:  # noqa: N816
-    WebPage = None
-    IMPORT_ERROR = e
+from presenters.web import WebPage
 
 
-@unittest.skipIf(WebPage is None, "there is no presenters/web.py yet: %s" % (
-    IMPORT_ERROR if WebPage is None else ""))
+def _unpack(b64, dtype):
+    return np.frombuffer(base64.b64decode(b64), dtype=dtype)
+
+
+def _index_dtype(kind):
+    return {"u16": "<u2", "u32": "<u4"}[kind]
+
+
 class TestWebPage(unittest.TestCase):
 
     def setUp(self):
@@ -56,46 +53,47 @@ class TestWebPage(unittest.TestCase):
         """The numbers folded into the page are the ones the facade gives: vertices and the
         bone key bit for bit, exact offsets with a legacy int16 stream, uint8 strain within
         one quantum, and the state of the view as the same dictionary."""
-        import base64
-        import numpy as np
-
-        def unpack(b64, dtype):
-            return np.frombuffer(base64.b64decode(b64), dtype=dtype)
-
-        def index_dtype(kind):
-            return "<u2" if kind == "u16" else "<u4"
-
         payload = WebPage(self.bench).payload()
         counts = {}
         for shape in payload["shapes"]:
             name = shape["name"]
             counts[name] = shape["vertexCount"]
-            np.testing.assert_array_equal(unpack(shape["boneKey"], "<i2"), self.bench.bone_key(name))
-            np.testing.assert_array_equal(unpack(shape["vertices"], "<f4").reshape(-1, 3),
+            np.testing.assert_array_equal(_unpack(shape["boneKey"], "<i2"), self.bench.bone_key(name))
+            np.testing.assert_array_equal(_unpack(shape["vertices"], "<f4").reshape(-1, 3),
                                           self.bench.model.shape(name).verts)
         self.assertTrue(payload["deltas"], "the sample has morphs - the offsets must be folded in")
         for morph, per_shape in payload["deltas"].items():
             for name, d in per_shape.items():
                 raw = self.bench.morph_deltas(name, morph)
                 keep = raw["indices"] < counts[name]
-                idx = unpack(d["indices"], index_dtype(d["indexType"]))
-                q = unpack(d["offsets"], "<i2").reshape(-1, 3).astype(np.float32)
+                idx = _unpack(d["indices"], _index_dtype(d["indexType"]))
+                q = _unpack(d["offsets"], "<i2").reshape(-1, 3).astype(np.float32)
                 np.testing.assert_array_equal(idx, raw["indices"][keep])
                 err = float(np.abs(q * d["scale"] - raw["offsets"][keep]).max())
                 self.assertLessEqual(err, d["scale"] / 2 + 1e-6, (morph, name))
-                offsets = (unpack(d["exactOffsets"], "<f4").reshape(-1, 3) if "exactOffsets" in d
+                offsets = (_unpack(d["exactOffsets"], "<f4").reshape(-1, 3) if "exactOffsets" in d
                            else (q.astype(np.float64) * d["scale"]).astype(np.float32))
                 np.testing.assert_array_equal(offsets, raw["offsets"][keep])
         for morph, per_shape in payload["strain"].items():
             for name, s in per_shape.items():
                 full = self.bench.strain_key(name, morph)
-                idx = unpack(s["indices"], index_dtype(s["indexType"]))
-                values = unpack(s["values"], "u1").astype(np.float32) * s["max"] / 255.0
+                idx = _unpack(s["indices"], _index_dtype(s["indexType"]))
+                values = _unpack(s["values"], "u1").astype(np.float32) * s["max"] / 255.0
                 self.assertEqual(sorted(idx.tolist()), np.nonzero(full > 0)[0].tolist())
                 self.assertLessEqual(float(np.abs(values - full[idx]).max()), s["max"] / 510 + 1e-6)
         # The page builds its frame from these numbers, so it gets them without rounding.
         self.assertEqual(payload["view"], self.bench.view_state(precise=True))
         self.assertEqual(payload["sliders"], self.bench.sliders())
+
+    def test_index_width_uses_vertex_count_even_for_a_single_triangle(self):
+        tris = np.array([[0, 2, 1]], dtype=">u4")[:, ::-1]
+        for count, kind in ((65535, "u16"), (65536, "u32")):
+            with self.subTest(count=count):
+                verts = np.arange(count * 3, dtype=">f4").reshape(-1, 3)[::-1]
+                chunk = WebPage._chunk(verts, tris)
+                self.assertEqual(chunk["indexType"], kind)
+                np.testing.assert_array_equal(_chunk_verts(chunk), verts)
+                np.testing.assert_array_equal(_chunk_tris(chunk), tris)
 
     def test_browser_deformation_preserves_offsets_below_the_legacy_quantum(self):
         from test_workspace_integration import run_browser
@@ -226,16 +224,6 @@ for (const shape of browser.shapes.values()) assert.deepEqual(shape.pos, shape.b
         self.assertNotIn("https://", text)
 
 
-def _unpack(b64, dtype):
-    import base64
-    import numpy as np
-    return np.frombuffer(base64.b64decode(b64), dtype=dtype)
-
-
-def _index_dtype(kind):
-    return "<u2" if kind == "u16" else "<u4"
-
-
 def _rig(with_bumper: bool = False):
     """A skeleton in memory, by the helpers from test_colliders: a capsule on the Hand and
     Fur bones of the sample (Hand holds the skin, Fur the shell) and, if asked for, a bumper.
@@ -253,7 +241,6 @@ def _chunk_tris(chunk):
     return _unpack(chunk["triangles"], _index_dtype(chunk["indexType"])).reshape(-1, 3)
 
 
-@unittest.skipIf(WebPage is None, "there is no presenters/web.py yet")
 class TestWebPageColliders(unittest.TestCase):
     """The capsule layer: without a skeleton the page holds none of it, with a skeleton the
     capsules are folded in whole - in pieces by bone, by the same triangles the facade gives
@@ -281,7 +268,6 @@ class TestWebPageColliders(unittest.TestCase):
     def test_with_skeleton_in_memory(self):
         """The capsules on the page - in pieces by bone, with the names of the bones, and in
         each of them the same vertices and triangles as in the facade's collider_meshes()."""
-        import numpy as np
         self.bench.rig = _rig()
         payload = WebPage(self.bench).payload()
         got = payload["colliders"]

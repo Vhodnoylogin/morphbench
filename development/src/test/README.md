@@ -29,8 +29,7 @@ read English texts whatever language the machine speaks. Without that, a check c
 message word for word would pass for one person and fail for another.
 
 No suite reads a file of the mod build: the body is built in memory out of `Shape`, `Bone`,
-`BodyModel`, `Morph`, `MorphSet` (the shared builders are in `common.py`, the closed cube wound
-outwards is in `solids.py`) and attached to the facade through `MorphBench.attach`. The settings
+`BodyModel`, `Morph`, `MorphSet` (the shared builders, including the outward-wound cube, are in `common.py`) and attached to the facade through `MorphBench.attach`. The settings
 are created in a temporary folder (`Config(<tmp>/morphbench.json)`), so the real
 `morphbench.json` is never touched; inside the checks `mb.py` is handed a facade with those same
 settings by replacing `mb.MorphBench`. A run under MO2 is imitated by replacing
@@ -41,9 +40,8 @@ not one real build folder anywhere.
 |---|---|---|
 | `test_release.py` | no | truthful bundle manifests, version/runtime preflight, preservation of a previous stage on missing dependencies, launcher sources, dependency test/stub cleanup with licences preserved, unpacked stdlib and import paths |
 | `test_distribution.py` | no | application-only ZIP ownership/native-content checks; two updates preserving settings, add-ons and Runtime; modified-file/collision refusals; cross-process shared/exclusive installation leases; real process crashes, rollback and committed-cleanup recovery |
-| `test_launcher_args.py` | no; Windows/.NET compiler | compiles the production launcher helper and round-trips Windows arguments, including trailing backslashes, drive roots, quotes, spaces and following switches |
 | `test_config.py` | no | independent nested fallback settings, preserved malformed files and wholesale user nested values |
-| `test_launcher_native.py` | no; Windows/.NET compiler | actual minimal EXE, hidden bundled child, opaque argv/cwd/environment, exit code/waiting and startup errors without dialogs |
+| `test_launcher_native.py` | no, Windows and .NET compiler required | production EXE, hidden child, cwd, environment, exit code, waiting, startup errors without dialogs and argument round-trips with quotes, whitespace, trailing backslashes and switches |
 | `test_launcher_application.py`, `test_launcher_window.py` | no; Win32 window checks require Windows | pure policy, real local HTTP/session ownership, hidden controls, close races, parent death/reused PID and Browse accept/cancel without dialogs |
 | `test_workspace_modes.py` | no; Node for browser mirror | release navigation, disabled experimental links/recipes, keyboard skipping and independent mode overlays; scripted experimental APIs remain available |
 | `test_tri.py` | yes | a real TRIP written by `TripFile` reads back through `MorphSet.from_file` to the precision of the int16 quantum; an FRTRI written by `TriFile` |
@@ -64,9 +62,8 @@ not one real build folder anywhere.
 | `test_physics.py` | no | swinging physics end to end: chains handed to engines, capsules per link, the `smp` and `cbpc` layers; a chain given to nobody stays out of the output while the header still lists everyone. Plus `TestWithheld`: `chains` and `physics` are built and the parser does not take them |
 | `test_catalog.py` | partly | `Catalog` over a tree of empty files: weight suffixes, letter case, format from the header, subfolders, `get` by number / name / substring, the cache and `rescan`; `Environment` under an imitated MO2 and imitated games; the facade's `catalog` / `open_entry` (one check on a real NIF) |
 | `test_cli.py` | partly | `mb.py env --json`, `catalog --json/--all/--find`, `serve --status/--stop`; `render` with `--zoom-at`, `--light`, `--light-dir`, `--light-power` on a real NIF |
-| `test_serve.py` | yes | `presenters.serve`: the server on a background thread on port 0, `/api/environment`, `/api/catalog`, `/api/payload`, the page with its canvas, 400/403/404 answered as JSON, 403 under an imitated MO2, `stop()` frees the port; skipped while the module is missing |
-| `test_serve_root.py` | no | `serve` started with no root at all: the page comes out with an empty list, the root is named afterwards through `/api/root`, and `ServerLink` tells a free port, our own server and someone else's program apart |
-| `test_web.py` | no | the `presenters.web` page built from a bench in memory: `<canvas`, the names, no outside links; skipped while the module is missing |
+| `test_serve.py` | NIF/TRI scenes only | loopback HTTP on an ephemeral port, page and API, JSON errors 400/403/404, simulated MO2, rootless startup, `/api/root` handoff, server identity and port release |
+| `test_web.py` | no | offline HTML, canvas, names, no external links, exact offsets and index width at 65,536 vertices |
 | `test_text.py` | no | the table and the summary of the `presenters.text` layer |
 | `test_journal.py` | no | the journal: levels decide what is written, sinks decide where; a dead sink neither stops a live one nor throws outwards - the failure that once cut a client off without an answer |
 | `test_i18n.py` | no | the message catalogue: a key with no text in either the chosen or the base language, substitution by position instead of by name, a locale file missing or malformed, keys that differ between languages, a key left as an English sentence |

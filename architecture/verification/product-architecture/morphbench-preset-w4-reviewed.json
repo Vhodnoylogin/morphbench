@@ -1,0 +1,626 @@
+{
+  "version": 2,
+  "product": "morphbench",
+  "parameters": {
+    "nifMatch": "Nat",
+    "triMatch": "Nat",
+    "validVector": "Nat",
+    "prior": "Nat",
+    "candidate": "Nat",
+    "nextState": "Nat"
+  },
+  "inputParameters": [
+    "nifMatch",
+    "triMatch",
+    "validVector",
+    "prior",
+    "candidate"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "Nat.noConfusion",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "candidate",
+      "prior",
+      "nifMatch",
+      "triMatch",
+      "validVector",
+      "Or.symm",
+      "Bool.and_eq_false_iff",
+      "Iff.mpr",
+      "Or.inr",
+      "Or.inl"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "nifMatch": "1",
+    "triMatch": "1",
+    "validVector": "1",
+    "prior": "1",
+    "candidate": "2",
+    "nextState": "2"
+  },
+  "nodes": [
+    {
+      "id": "morphbench",
+      "kind": "product",
+      "title": "Morphbench"
+    },
+    {
+      "id": "morphbench-preset-atomicity",
+      "kind": "requirement",
+      "title": "Replace a preset atomically on matching assets and valid coefficients",
+      "entry": "morphbench-preset-atomicity"
+    },
+    {
+      "id": "mb-preset-design",
+      "kind": "architecture",
+      "title": "Asset-bound ordered preset transaction"
+    },
+    {
+      "id": "mb-input",
+      "kind": "module",
+      "title": "Validate preset identity and ordered rows"
+    },
+    {
+      "id": "mb-input-contract",
+      "kind": "module-contract",
+      "title": "Reject stale or malformed preset input before changing state"
+    },
+    {
+      "id": "mb-matches",
+      "kind": "function",
+      "title": "Compare both exact asset identities",
+      "locator": {
+        "path": "application/src/morphbench/workspace.py",
+        "symbol": "MorphPreset.matches"
+      }
+    },
+    {
+      "id": "mb-rows",
+      "kind": "function",
+      "title": "Decode ordered rows without duplicate names",
+      "locator": {
+        "path": "application/src/morphbench/workspace.py",
+        "symbol": "MorphPreset.values"
+      }
+    },
+    {
+      "id": "mb-restore",
+      "kind": "function",
+      "title": "Apply the preset through the facade",
+      "locator": {
+        "path": "application/src/morphbench/workspace.py",
+        "symbol": "WorkspaceMixin.morph_restore"
+      }
+    },
+    {
+      "id": "mb-vector",
+      "kind": "module",
+      "title": "Stage and select slider snapshots"
+    },
+    {
+      "id": "mb-vector-contract",
+      "kind": "module-contract",
+      "title": "Select one complete ordered snapshot without mutating the prior snapshot"
+    },
+    {
+      "id": "mb-choose",
+      "kind": "function",
+      "title": "Choose the entire prior or candidate state from three validated flags",
+      "locator": {
+        "path": "application/src/morphbench/morphs.py",
+        "symbol": "select_preset_state"
+      }
+    },
+    {
+      "id": "mb-replace",
+      "kind": "function",
+      "title": "Stage a checked replacement and preserve rejection semantics",
+      "locator": {
+        "path": "application/src/morphbench/morphs.py",
+        "symbol": "SliderState.restore"
+      }
+    },
+    {
+      "id": "mb-stage",
+      "kind": "function",
+      "title": "Normalize values and check Float32 geometry before publication",
+      "locator": {
+        "path": "application/src/morphbench/morphs.py",
+        "symbol": "SliderState.stage"
+      }
+    },
+    {
+      "id": "mb-facade",
+      "kind": "module",
+      "title": "Publish accepted snapshots"
+    },
+    {
+      "id": "mb-facade-contract",
+      "kind": "module-contract",
+      "title": "Keep public slider methods and session isolation"
+    },
+    {
+      "id": "mb-set",
+      "kind": "function",
+      "title": "Publish one accepted vector or keep the prior vector",
+      "locator": {
+        "path": "application/src/morphbench/api.py",
+        "symbol": "MorphBench.set_sliders"
+      }
+    },
+    {
+      "id": "mb-accept",
+      "kind": "function",
+      "title": "Adapt the bound preset to the state owner",
+      "locator": {
+        "path": "application/src/morphbench/api.py",
+        "symbol": "MorphBench._restore_preset"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "relation": "declares",
+      "source_id": "morphbench",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "designed-as",
+      "source_id": "morphbench",
+      "target_id": "mb-preset-design"
+    },
+    {
+      "relation": "allocates",
+      "source_id": "morphbench-preset-atomicity",
+      "target_id": "mb-preset-design"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mb-preset-design",
+      "target_id": "mb-input"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mb-input",
+      "target_id": "mb-input-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-input",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-input-contract",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-input",
+      "target_id": "mb-matches"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-matches",
+      "target_id": "mb-input-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-matches",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-input",
+      "target_id": "mb-rows"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-rows",
+      "target_id": "mb-input-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-rows",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-input",
+      "target_id": "mb-restore"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-restore",
+      "target_id": "mb-input-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-restore",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mb-preset-design",
+      "target_id": "mb-vector"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mb-vector",
+      "target_id": "mb-vector-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-vector",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-vector-contract",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-vector",
+      "target_id": "mb-choose"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-choose",
+      "target_id": "mb-vector-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-choose",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-vector",
+      "target_id": "mb-replace"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-replace",
+      "target_id": "mb-vector-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-replace",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-vector",
+      "target_id": "mb-stage"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-stage",
+      "target_id": "mb-vector-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-stage",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mb-preset-design",
+      "target_id": "mb-facade"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mb-facade",
+      "target_id": "mb-facade-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-facade",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-facade-contract",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-facade",
+      "target_id": "mb-set"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-set",
+      "target_id": "mb-facade-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-set",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-facade",
+      "target_id": "mb-accept"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-accept",
+      "target_id": "mb-facade-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-accept",
+      "target_id": "morphbench-preset-atomicity"
+    },
+    {
+      "relation": "uses-module",
+      "source_id": "mb-input",
+      "target_id": "mb-facade"
+    },
+    {
+      "relation": "uses-module",
+      "source_id": "mb-facade",
+      "target_id": "mb-vector"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-restore",
+      "target_id": "mb-matches"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-restore",
+      "target_id": "mb-rows"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-restore",
+      "target_id": "mb-accept"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-accept",
+      "target_id": "mb-replace"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-set",
+      "target_id": "mb-stage"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-replace",
+      "target_id": "mb-stage"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-replace",
+      "target_id": "mb-choose"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "accepted-selection",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → candidate = nextState",
+      "rationale": "A successful validation selects the staged snapshot intact. The direct selector oracle challenges this branch."
+    },
+    {
+      "id": "rejected-selection",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false → prior = nextState",
+      "rationale": "All failures select the previous snapshot. The caller must discard staged values before raising."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "mb-pick-law",
+      "node": "mb-choose",
+      "claim": "(Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → nextState = candidate) ∧ (Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false → nextState = prior)",
+      "premises": [
+        "accepted-selection",
+        "rejected-selection"
+      ]
+    },
+    {
+      "id": "mb-restore-law",
+      "node": "mb-replace",
+      "claim": "(Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false → nextState = prior) ∧ (Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → nextState = candidate)",
+      "premises": [
+        "mb-pick-law"
+      ]
+    },
+    {
+      "id": "mb-selection-contract",
+      "node": "mb-vector-contract",
+      "claim": "∀ b : Bool, Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = b → nextState = cond b candidate prior",
+      "premises": [
+        "mb-restore-law"
+      ]
+    },
+    {
+      "id": "mb-preset-equivalence",
+      "node": "morphbench-preset-atomicity",
+      "claim": "nextState = cond (Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1))) candidate prior",
+      "premises": [
+        "mb-selection-contract"
+      ],
+      "obligation": "morphbench-preset-transaction-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "denied",
+            "condition": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false",
+            "outcome": "nextState = prior",
+            "witness": {
+              "nifMatch": "1",
+              "triMatch": "0",
+              "validVector": "1",
+              "prior": "1",
+              "candidate": "2"
+            }
+          },
+          {
+            "id": "permitted",
+            "condition": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true",
+            "outcome": "nextState = candidate",
+            "witness": {
+              "nifMatch": "1",
+              "triMatch": "1",
+              "validVector": "1",
+              "prior": "1",
+              "candidate": "2"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "denied",
+        "drop": "mb-selection-contract",
+        "witness": {
+          "nifMatch": "1",
+          "triMatch": "0",
+          "validVector": "1",
+          "prior": "1",
+          "candidate": "2",
+          "nextState": "2"
+        },
+        "rationale": "Omitting the selection contract permits a mismatched TRI to replace state 1 with state 2."
+      }
+    },
+    {
+      "id": "mb-source-necessary",
+      "node": "mb-matches",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → Nat.beq nifMatch 1 = Bool.true ∧ Nat.beq triMatch 1 = Bool.true",
+      "premises": []
+    },
+    {
+      "id": "mb-valid-necessary",
+      "node": "mb-rows",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → Nat.beq validVector 1 = Bool.true",
+      "premises": []
+    },
+    {
+      "id": "mb-all-necessary",
+      "node": "mb-restore",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → Nat.beq nifMatch 1 = Bool.true ∧ Nat.beq triMatch 1 = Bool.true ∧ Nat.beq validVector 1 = Bool.true",
+      "premises": [
+        "mb-source-necessary",
+        "mb-valid-necessary"
+      ]
+    },
+    {
+      "id": "mb-input-law",
+      "node": "mb-input-contract",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.true → Nat.beq validVector 1 = Bool.true ∧ Nat.beq nifMatch 1 = Bool.true ∧ Nat.beq triMatch 1 = Bool.true",
+      "premises": [
+        "mb-all-necessary"
+      ]
+    },
+    {
+      "id": "mb-stage-invalid",
+      "node": "mb-stage",
+      "claim": "Nat.beq validVector 1 = Bool.false → Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false",
+      "premises": []
+    },
+    {
+      "id": "mb-no-invalid-edit",
+      "node": "mb-set",
+      "claim": "validVector = 0 → Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false",
+      "premises": [
+        "mb-stage-invalid"
+      ]
+    },
+    {
+      "id": "mb-retain-prior",
+      "node": "mb-accept",
+      "claim": "Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1)) = Bool.false → prior = nextState",
+      "premises": [
+        "mb-restore-law"
+      ]
+    },
+    {
+      "id": "mb-facade-invalid",
+      "node": "mb-facade-contract",
+      "claim": "validVector = 0 → nextState = prior",
+      "premises": [
+        "mb-no-invalid-edit",
+        "mb-retain-prior"
+      ]
+    }
+  ],
+  "testProjections": {
+    "mb-preset-structured": {
+      "inputs": [
+        {
+          "path": [
+            0
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            1
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            2
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            3
+          ],
+          "op": "length"
+        },
+        {
+          "path": [
+            4
+          ],
+          "op": "length"
+        }
+      ],
+      "outputs": [
+        [],
+        [
+          [
+            "Up",
+            1
+          ]
+        ],
+        [
+          [
+            "Wide",
+            -1
+          ],
+          [
+            "Tip",
+            2
+          ]
+        ]
+      ]
+    }
+  }
+}

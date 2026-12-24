@@ -1,0 +1,307 @@
+{
+  "version": 2,
+  "product": "morphbench",
+  "parameters": {
+    "candidate": "Nat",
+    "nifMatches": "Bool",
+    "prior": "Nat",
+    "triMatches": "Bool",
+    "validVector": "Bool",
+    "ready": "Bool",
+    "applied": "Bool",
+    "nextState": "Nat"
+  },
+  "inputParameters": [
+    "candidate",
+    "nifMatches",
+    "prior",
+    "triMatches",
+    "validVector"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Eq.refl",
+      "Eq.symm",
+      "Eq.trans",
+      "Bool.true",
+      "Or.symm",
+      "True.intro",
+      "rfl",
+      "Bool.and",
+      "And.left",
+      "And.right",
+      "congrArg",
+      "cond",
+      "validVector"
+    ],
+    "allowedAxioms": []
+  },
+  "assumptions": [
+    {
+      "id": "asset-law",
+      "scope": "component",
+      "claim": "Bool.and nifMatches triMatches = ready",
+      "rationale": "MorphPreset.matches compares the two loaded byte identities with the preset. Missing identities count as mismatches."
+    },
+    {
+      "id": "stage-law",
+      "scope": "component",
+      "claim": "Bool.and validVector ready = applied ∧ cond applied candidate prior = nextState",
+      "rationale": "SliderState.restore validates the complete ordered vector in isolation. Publication selects a whole snapshot without writes to the prior state."
+    }
+  ],
+  "witness": {
+    "candidate": "2",
+    "prior": "1",
+    "nifMatches": "true",
+    "triMatches": "true",
+    "validVector": "true",
+    "ready": "true",
+    "applied": "true",
+    "nextState": "2"
+  },
+  "nodes": [
+    {
+      "id": "morphbench",
+      "kind": "product",
+      "title": "Morphbench"
+    },
+    {
+      "id": "morphbench-offline-output-correspondence",
+      "kind": "requirement",
+      "title": "Offline preset replay preserves loaded asset identity and accepted state",
+      "entry": "morphbench-offline-output-correspondence"
+    },
+    {
+      "id": "mb-preset-transaction",
+      "kind": "architecture",
+      "title": "Bound preset and atomic slider replacement"
+    },
+    {
+      "id": "mb-preset-source",
+      "kind": "module",
+      "title": "Preset input"
+    },
+    {
+      "id": "mb-source-contract",
+      "kind": "module-contract",
+      "title": "Both loaded asset identities must match"
+    },
+    {
+      "id": "mb-match-preset",
+      "kind": "function",
+      "title": "Match the loaded NIF and TRI identity",
+      "locator": {
+        "path": "application/src/morphbench/workspace.py",
+        "symbol": "MorphPreset.matches"
+      }
+    },
+    {
+      "id": "mb-slider-state",
+      "kind": "module",
+      "title": "Slider vector"
+    },
+    {
+      "id": "mb-slider-contract",
+      "kind": "module-contract",
+      "title": "Publish one checked replacement or retain prior vector"
+    },
+    {
+      "id": "mb-stage-sliders",
+      "kind": "function",
+      "title": "Stage the whole replacement vector before publishing",
+      "locator": {
+        "path": "application/src/morphbench/morphs.py",
+        "symbol": "SliderState.restore"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "relation": "declares",
+      "source_id": "morphbench",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "designed-as",
+      "source_id": "morphbench",
+      "target_id": "mb-preset-transaction"
+    },
+    {
+      "relation": "allocates",
+      "source_id": "morphbench-offline-output-correspondence",
+      "target_id": "mb-preset-transaction"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mb-preset-transaction",
+      "target_id": "mb-preset-source"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mb-preset-transaction",
+      "target_id": "mb-slider-state"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mb-preset-source",
+      "target_id": "mb-source-contract"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mb-slider-state",
+      "target_id": "mb-slider-contract"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-preset-source",
+      "target_id": "mb-match-preset"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mb-slider-state",
+      "target_id": "mb-stage-sliders"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-match-preset",
+      "target_id": "mb-source-contract"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mb-stage-sliders",
+      "target_id": "mb-slider-contract"
+    },
+    {
+      "relation": "uses-module",
+      "source_id": "mb-slider-state",
+      "target_id": "mb-preset-source"
+    },
+    {
+      "relation": "calls",
+      "source_id": "mb-stage-sliders",
+      "target_id": "mb-match-preset"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-preset-source",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-source-contract",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-match-preset",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-slider-state",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-slider-contract",
+      "target_id": "morphbench-offline-output-correspondence"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mb-stage-sliders",
+      "target_id": "morphbench-offline-output-correspondence"
+    }
+  ],
+  "judgments": [
+    {
+      "id": "asset-read",
+      "node": "mb-match-preset",
+      "claim": "ready = Bool.and nifMatches triMatches",
+      "premises": [
+        "asset-law"
+      ]
+    },
+    {
+      "id": "stage-read",
+      "node": "mb-stage-sliders",
+      "claim": "applied = Bool.and validVector ready ∧ nextState = cond applied candidate prior",
+      "premises": [
+        "stage-law"
+      ]
+    },
+    {
+      "id": "asset-guard",
+      "node": "mb-source-contract",
+      "claim": "Bool.and validVector ready = Bool.and validVector (Bool.and nifMatches triMatches)",
+      "premises": [
+        "asset-read"
+      ]
+    },
+    {
+      "id": "stage-guard",
+      "node": "mb-slider-contract",
+      "claim": "Bool.and validVector ready = applied ∧ nextState = cond applied candidate prior",
+      "premises": [
+        "stage-read"
+      ]
+    },
+    {
+      "id": "mb-atomic-replay",
+      "node": "morphbench-offline-output-correspondence",
+      "claim": "applied = Bool.and validVector (Bool.and nifMatches triMatches) ∧ nextState = cond applied candidate prior",
+      "premises": [
+        "asset-guard",
+        "stage-guard"
+      ],
+      "obligation": "morphbench-morph-preset-replay",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "accepted",
+            "condition": "Bool.and validVector (Bool.and nifMatches triMatches) = Bool.true",
+            "outcome": "applied = Bool.true ∧ nextState = candidate",
+            "witness": {
+              "candidate": "2",
+              "prior": "1",
+              "nifMatches": "true",
+              "triMatches": "true",
+              "validVector": "true"
+            }
+          },
+          {
+            "id": "rejected",
+            "condition": "Bool.and validVector (Bool.and nifMatches triMatches) = Bool.false",
+            "outcome": "applied = Bool.false ∧ nextState = prior",
+            "witness": {
+              "candidate": "2",
+              "prior": "1",
+              "nifMatches": "true",
+              "triMatches": "false",
+              "validVector": "true"
+            }
+          }
+        ]
+      },
+      "control": {
+        "drop": "asset-guard",
+        "class": "rejected",
+        "witness": {
+          "candidate": "2",
+          "prior": "1",
+          "nifMatches": "true",
+          "triMatches": "false",
+          "validVector": "true",
+          "ready": "true",
+          "applied": "true",
+          "nextState": "2"
+        },
+        "rationale": "Without the source check the wrong TRI can be accepted and replace the prior vector despite full vector validation."
+      }
+    }
+  ]
+}

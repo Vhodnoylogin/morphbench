@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "key": "fsmp-lossless-xml-edit",
+  "toolVersion": "v0.8.9",
+  "commit": "623c2e28144ad8d4251601e187e51f20aa047fde",
+  "input": "FSMP source XML with one explicitly selected numeric field",
+  "interface": [
+    "src/main/presenters/physics_document.py:parse_document",
+    "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.set",
+    "src/main/morphbench/physics_workspace.py:PhysicsWorkspace.export_text"
+  ],
+  "behavior": "Byte-preserving no-edit export. The case edits only the selected numeric span.",
+  "limit": "Source editing only. No dynamic simulation or release-gate claim.",
+  "sourcePin": "knowledge/functional/claw-source-and-artifact-pins.json",
+  "exactConsumedBytes": [
+    {
+      "path": "src/main/morphbench/physics_workspace.py",
+      "gitBlob": "db69405e672cefe77c3ffdc737a4cff01e0a74f8",
+      "sha256": "fdeb49b1742ace5de13ec4c0e4ceef0d8d93e221e1ca5f1edbe080bc0d3f53af",
+      "observedWindowsBytes": 26223,
+      "observedWindowsSha256": "70808dc07ffd3d116c93a81df4f39c527db5355ea33bdc997b0fe323cf4afbbc"
+    },
+    {
+      "path": "src/main/presenters/physics_document.py",
+      "gitBlob": "12ed2a443275c98d7463667cb5229b6a5fa85633",
+      "sha256": "aaaa78924bdbe06cd60d18d2a2cb4f8ca486130758dc997636d854075e5ddcec",
+      "observedWindowsBytes": 18959,
+      "observedWindowsSha256": "08f1c8a155ecb60be24086bc43e671e8280f68ad6b969275a660c56a493b4979"
+    }
+  ]
+}

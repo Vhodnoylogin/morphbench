@@ -25,21 +25,20 @@ session.jsonl
 # The settings file is made on the first run and every machine has its own.
 morphbench.json
 
-# The entry point for MO2: a build product, built from launcher/src/morphbench.cs by
-# release-build/build.cmd.
+# The entry point for MO2: a build product, built from development/src/main/launcher/morphbench.cs by
+# development/tools/release-build/build.cmd.
 /morphbench.exe
 # What the launcher window remembers between runs - every machine has its own.
 /morphbench.launcher.json
 /morphbench.diag.json
 /morphbench.diag.png
 /addons/
-/application/src/addons/
-/application/src/morphbench.launcher.json
-/application/src/morphbench.diag.json
-/application/src/morphbench.diag.png
+/development/src/main/application/addons/
+/development/src/main/application/morphbench.launcher.json
+/development/src/main/application/morphbench.diag.json
+/development/src/main/application/morphbench.diag.png
 
-# Preview of the icon - an intermediate product of make-icon.py. The icon itself, the .ico,
-# is versioned through LFS: those are the bytes that travel inside morphbench.exe.
-/launcher/src/morphbench.png
-/launcher/src/morphbench.ico
+# Generated icon and preview belong in target/launcher/.
+/development/src/main/launcher/morphbench.png
+/development/src/main/launcher/morphbench.ico
 .morphbench-no-bytecode/

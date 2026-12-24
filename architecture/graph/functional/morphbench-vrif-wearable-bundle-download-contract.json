@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "morphbench-vrif-wearable-bundle-download",
+  "obligation": "morphbench-vrif-wearable-bundle-download-check",
+  "observable": "Valid bounded ZIP snapshots replace older pending exports. Downloads require a trusted click on the matching current snapshot.",
+  "assumptions": "(declare-const payload Int) (declare-const overhead Int) (declare-const limit Int) (declare-const valid Bool) (declare-const trusted Bool) (declare-const current Bool) (declare-const prepared Bool) (declare-const oldSnapshot Bool) (declare-const retained Bool) (declare-const downloaded Bool) (assert (and (>= payload 0) (>= overhead 22) (> limit 0)))",
+  "approved": "(and (= prepared (and valid (<= (+ payload overhead) limit))) (= retained (and oldSnapshot (not prepared))) (= downloaded (and prepared trusted current)))",
+  "witness": "(and (= payload 32) (= overhead 100) (= limit 132) valid trusted current oldSnapshot)"
+}

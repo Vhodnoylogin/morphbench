@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "requirement": "morphbench-preset-atomicity",
+  "obligation": "morphbench-preset-transaction-check",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/morphbench",
+      "locator": "application/src/mb.py:cmd_workspace"
+    },
+    {
+      "repository": "https://github.com/Vhodnoylogin/morphbench",
+      "locator": "application/src/morphbench/workspace.py:WorkspaceMixin.morph_restore"
+    }
+  ],
+  "observable": "After an asset-bound preset request the complete ordered snapshot is the candidate exactly when all three checks authorize selection, otherwise the prior snapshot. State IDs stand for entire immutable ordered vectors, including the empty vector. The separate admission observation distinguishes equal-state requests.",
+  "assumptions": "(declare-const nifMatch Int)\n(declare-const triMatch Int)\n(declare-const validVector Int)\n(declare-const prior Int)\n(declare-const candidate Int)\n(declare-const nextState Int)\n(declare-const applied Bool)\n(assert (and (>= nifMatch 0) (>= triMatch 0) (>= validVector 0) (>= prior 0) (>= candidate 0) (>= nextState 0)))",
+  "approved": "(and (= applied (and (= nifMatch 1) (= triMatch 1) (= validVector 1))) (=> applied (= nextState candidate)) (=> (not applied) (= nextState prior)))",
+  "witness": "(and (= prior 1) (= candidate 0) (= nifMatch 1) (= triMatch 1) (= validVector 1) applied (= nextState 0))"
+}

@@ -1,0 +1,94 @@
+{
+  "product": "morphbench",
+  "baseline": "45917c5791ed29bc0c41f976930d2c46f55728c6",
+  "modelCommit": "4a2ec7638c694578f054b4cce479f546df340f6a",
+  "scope": "Design only. No Workflow 4 acceptance or implementation verdict.",
+  "lean": {
+    "method": "lean-kernel",
+    "status": "proved-model",
+    "leanVersion": "4.29.1",
+    "sourceSha256": "ba519b03a97620f5dc94226c79b40342dfcb5f53b669f5a111158307ac939dad",
+    "modelSha256": "ae5dc82b58cdf8bf8ffda78a33f18584f9a7b36fdc113a5c2ea9392cf678616f",
+    "proofsSha256": "96725881d93969ff520fff66a33f0b0fade0d020c7e8873b3a50415e4a863626",
+    "admission": "proved",
+    "judgments": [
+      "asset-guard",
+      "asset-read",
+      "mb-atomic-replay",
+      "stage-guard",
+      "stage-read"
+    ],
+    "negativeControls": [
+      "mb-atomic-replay"
+    ],
+    "compositions": [
+      "mb-atomic-replay"
+    ],
+    "coverage": [
+      {
+        "id": "morphbench-offline-output-correspondence",
+        "node": "morphbench-offline-output-correspondence",
+        "status": "modeled",
+        "obligations": [
+          {
+            "id": "morphbench-morph-preset-replay",
+            "classes": [
+              "accepted",
+              "rejected"
+            ],
+            "status": "proved-model"
+          }
+        ]
+      }
+    ],
+    "domainTheorems": [
+      "covers:mb-atomic-replay",
+      "reachable:mb-atomic-replay:accepted",
+      "reachable:mb-atomic-replay:rejected",
+      "total:mb-atomic-replay:accepted",
+      "total:mb-atomic-replay:rejected"
+    ],
+    "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+    "axioms": {
+      "admission": [],
+      "asset-read": [],
+      "stage-read": [],
+      "asset-guard": [],
+      "stage-guard": [],
+      "mb-atomic-replay": [],
+      "reachable:mb-atomic-replay:accepted": [],
+      "total:mb-atomic-replay:accepted": [],
+      "reachable:mb-atomic-replay:rejected": [],
+      "total:mb-atomic-replay:rejected": [],
+      "covers:mb-atomic-replay": [],
+      "negative:mb-atomic-replay": [],
+      "composed:mb-atomic-replay": []
+    }
+  },
+  "smt": [
+    {
+      "variant": "ordered-replacement",
+      "status": "proved",
+      "detail": "premises are satisfiable; their conjunction with the negated conclusion is unsatisfiable",
+      "solverVersion": "4.16.0"
+    },
+    {
+      "variant": "omit-tri-check",
+      "status": "counterexample",
+      "detail": "[geometryFinite = True, nextState = Unit(5), prior = Empty(Seq(Int)), triMatches = False, ready = True, candidate = Unit(5), nifMatches = True, coefficientsValid = True, rowsValid = True, applied = True]",
+      "solverVersion": "4.16.0"
+    },
+    {
+      "variant": "publish-on-failure",
+      "status": "counterexample",
+      "detail": "[nextState = Empty(Seq(Int)), prior = Unit(5), nifMatches = False, ready = False, candidate = Empty(Seq(Int)), applied = False]",
+      "solverVersion": "4.16.0"
+    },
+    {
+      "variant": "append-instead-of-replace",
+      "status": "counterexample",
+      "detail": "[geometryFinite = True, nextState = Unit(5), prior = Unit(5), triMatches = True, ready = True, candidate = Empty(Seq(Int)), nifMatches = True, coefficientsValid = True, rowsValid = True, applied = True]",
+      "solverVersion": "4.16.0"
+    }
+  ]
+}

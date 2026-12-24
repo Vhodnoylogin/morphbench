@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requirement": "morphbench-offline-output-correspondence",
+  "obligation": "morphbench-morph-preset-replay",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/morphbench",
+      "locator": "src/main/mb.py:cmd_workspace"
+    }
+  ],
+  "observable": "An admissible preset replays the exact coefficient vector against both original loaded NIF and TRI byte identities; differently identified assets or invalid input are rejected without committing changes. The SMT property checks only a Boolean admission rule for the preset, treating the identities and validity as inputs.",
+  "assumptions": "(declare-const nifMatches Bool)\n(declare-const triMatches Bool)\n(declare-const validVector Bool)\n(declare-const applied Bool)",
+  "approved": "(=> applied (and nifMatches triMatches validVector))",
+  "witness": "(and applied nifMatches triMatches validVector)"
+}

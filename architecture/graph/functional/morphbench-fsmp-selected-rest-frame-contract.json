@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "morphbench-offline-output-correspondence",
+  "obligation": "morphbench-fsmp-selected-rest-frame-check",
+  "observable": "An otherwise supported FSMP rest guide on the selected body is independent of a partner-only offset. Unsupported frames and offsets on the selected body still withhold the guide.",
+  "assumptions": "(declare-const sourceSupported Bool) (declare-const selectedOffset Bool) (declare-const partnerOffset Bool) (declare-const worldVisible Bool)",
+  "approved": "(and (=> (and sourceSupported (not selectedOffset)) worldVisible) (=> (or (not sourceSupported) selectedOffset) (not worldVisible)))",
+  "witness": "(and sourceSupported (not selectedOffset) (not partnerOffset))"
+}

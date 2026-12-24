@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "morphbench-preset-atomicity",
+      "kind": "requirement",
+      "payload": {
+        "entry": "morphbench-preset-atomicity"
+      }
+    },
+    {
+      "id": "morphbench-preset-transaction-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/morphbench-preset-w4.json",
+        "title": "Atomic source-bound preset replacement on develop"
+      }
+    },
+    {
+      "id": "morphbench-preset-transaction-check",
+      "kind": "obligation",
+      "payload": {
+        "entry": "morphbench-preset-transaction-check",
+        "candidate": "knowledge/functional/morphbench-preset-w4-candidate.smt2"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "relation": "specifies",
+      "source_id": "morphbench-preset-atomicity",
+      "target_id": "morphbench-offline-morph-cli"
+    },
+    {
+      "relation": "defines",
+      "source_id": "morphbench-preset-atomicity",
+      "target_id": "morphbench-preset-transaction-contract"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "morphbench-preset-transaction-contract",
+      "target_id": "morphbench-preset-transaction-check"
+    }
+  ]
+}

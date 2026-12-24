@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requirement": "morphbench-offline-output-correspondence",
+  "obligation": "morphbench-fsmp-source-replay",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/morphbench",
+      "locator": "src/main/mb.py:cmd_workspace"
+    }
+  ],
+  "observable": "On supported UTF-8 FSMP source, unchanged export is exact. For two selected, ordered, non-overlapping numeric spans, all other source bytes remain ordered and unchanged, with the new ranges readable at the configured Float32 boundary. Unsupported placement is flagged. The SMT property checks only the preserved-index mapping for two spans.",
+  "assumptions": "(declare-const n Int)\n(declare-const a Int)\n(declare-const b Int)\n(declare-const c Int)\n(declare-const d Int)\n(declare-const lenR Int)\n(declare-const lenS Int)\n(declare-const i Int)\n(declare-const k Int)\n(declare-const outI Int)\n(declare-const outK Int)\n(declare-const newLen Int)\n(assert (= newLen (+ a lenR (- c b) lenS (- n d))))\n(assert (and (< 0 n) (<= 0 a) (< a b) (<= b c) (< c d) (<= d n)\n             (<= 0 lenR) (<= 0 lenS) (<= 0 i) (< i k) (< k n)\n             (or (< i a) (and (<= b i) (< i c)) (<= d i))\n             (or (< k a) (and (<= b k) (< k c)) (<= d k))))",
+  "approved": "(and (<= 0 outI) (< outI outK) (< outK newLen))",
+  "witness": "(and (= n 8) (= a 1) (= b 3) (= c 4) (= d 5) (= lenR 4) (= lenS 0) (= i 3) (= k 6))"
+}

@@ -1,0 +1,42 @@
+{
+  "version": 2,
+  "admission": "⟨fun h => rfl, fun h => Bool.noConfusion h⟩",
+  "derivations": {
+    "mb-pick-law": "fun success failure => ⟨fun h => Eq.symm (success h), fun h => Eq.symm (failure h)⟩",
+    "mb-restore-law": "fun step => ⟨And.right step, And.left step⟩",
+    "mb-selection-contract": "fun step b h => Or.elim (Or.symm (Bool.eq_false_or_eq_true b)) (fun no => Eq.trans (And.left step (Eq.trans h no)) (Eq.symm (congrArg (fun x => cond x candidate prior) no))) (fun yes => Eq.trans (And.right step (Eq.trans h yes)) (Eq.symm (congrArg (fun x => cond x candidate prior) yes)))",
+    "mb-preset-equivalence": "fun select => select (Bool.and (Nat.beq nifMatch 1) (Bool.and (Nat.beq triMatch 1) (Nat.beq validVector 1))) rfl",
+    "mb-source-necessary": "fun h => ⟨Or.elim (Bool.eq_false_or_eq_true (Nat.beq nifMatch 1)) (fun ok => ok) (fun bad => Bool.noConfusion (Eq.trans (Eq.symm h) (Iff.mpr Bool.and_eq_false_iff (Or.inl bad)))), Or.elim (Bool.eq_false_or_eq_true (Nat.beq triMatch 1)) (fun ok => ok) (fun bad => Bool.noConfusion (Eq.trans (Eq.symm h) (Iff.mpr Bool.and_eq_false_iff (Or.inr (Iff.mpr Bool.and_eq_false_iff (Or.inl bad))))))⟩",
+    "mb-valid-necessary": "fun h => Or.elim (Bool.eq_false_or_eq_true (Nat.beq validVector 1)) (fun ok => ok) (fun bad => Bool.noConfusion (Eq.trans (Eq.symm h) (Iff.mpr Bool.and_eq_false_iff (Or.inr (Iff.mpr Bool.and_eq_false_iff (Or.inr bad))))))",
+    "mb-all-necessary": "fun pair valid h => ⟨And.left (pair h), And.right (pair h), valid h⟩",
+    "mb-input-law": "fun all h => ⟨And.right (And.right (all h)), And.left (all h), And.left (And.right (all h))⟩",
+    "mb-stage-invalid": "fun h => Iff.mpr Bool.and_eq_false_iff (Or.inr (Iff.mpr Bool.and_eq_false_iff (Or.inr h)))",
+    "mb-no-invalid-edit": "fun invalid zero => invalid (congrArg (fun v => Nat.beq v 1) zero)",
+    "mb-retain-prior": "fun state h => Eq.symm (And.left state h)",
+    "mb-facade-invalid": "fun denied retained bad => Eq.symm (retained (denied bad))",
+    "mb-context-law": "fun nested flat sibling => ⟨fun h => congrArg (fun mode => cond mode sibling flat) h, fun h => congrArg (fun mode => cond mode sibling flat) h⟩",
+    "mb-context-contract": "fun selection flat sibling => ⟨And.right (selection Bool.false flat sibling) rfl, And.left (selection Bool.true flat sibling) rfl⟩",
+    "mb-distinct-law": "fun q raw unique ordered rebuilt f g => ⟨g, f⟩",
+    "mb-sorted-law": "fun union q raw unique ordered rebuilt f g s => Iff.trans (Iff.symm s) (union q raw unique ordered rebuilt f g)",
+    "mb-missing-law": "fun union q raw unique ordered rebuilt f g => ⟨fun h hx => h (Iff.mpr (union q raw unique ordered rebuilt f g) hx), fun h hu => h (Iff.mp (union q raw unique ordered rebuilt f g) hu)⟩",
+    "mb-strain-law": "fun union q raw unique ordered rebuilt f g => Iff.symm (union q raw unique ordered rebuilt f g)",
+    "mb-validation-law": "fun union q raw unique ordered rebuilt f g => Iff.mp (union q raw unique ordered rebuilt f g)",
+    "mb-name-law": "fun sortlaw union q raw unique ordered rebuilt f g s r => Iff.trans (Iff.symm r) (Iff.trans (sortlaw q raw unique ordered rebuilt f g s) (Iff.symm (union q raw unique ordered rebuilt f g)))"
+  },
+  "counterexamples": {
+    "mb-preset-equivalence": "⟨True.intro, rfl, fun broken => Bool.noConfusion (congrArg (fun x => Nat.beq x 2) broken)⟩"
+  },
+  "domains": {
+    "mb-preset-equivalence": {
+      "covers": "fun c n p t v domain => Or.symm (Bool.eq_false_or_eq_true (Bool.and (Nat.beq n 1) (Bool.and (Nat.beq t 1) (Nat.beq v 1))))",
+      "reachable": {
+        "denied": "⟨True.intro, rfl⟩",
+        "permitted": "⟨True.intro, rfl⟩"
+      },
+      "total": {
+        "permitted": "fun c n p t v domain chosen => ⟨cond (Bool.and (Nat.beq n 1) (Bool.and (Nat.beq t 1) (Nat.beq v 1))) c p, (fun h => Eq.symm (congrArg (fun b => cond b c p) h)), (fun h => Eq.symm (congrArg (fun b => cond b c p) h)), rfl, congrArg (fun b => cond b c p) chosen⟩",
+        "denied": "fun c n p t v domain chosen => ⟨cond (Bool.and (Nat.beq n 1) (Bool.and (Nat.beq t 1) (Nat.beq v 1))) c p, (fun h => Eq.symm (congrArg (fun b => cond b c p) h)), (fun h => Eq.symm (congrArg (fun b => cond b c p) h)), rfl, congrArg (fun b => cond b c p) chosen⟩"
+      }
+    }
+  }
+}

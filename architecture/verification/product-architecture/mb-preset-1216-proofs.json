@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "admission": "⟨rfl, rfl, rfl⟩",
+  "derivations": {
+    "asset-read": "fun step => Eq.symm step",
+    "stage-read": "fun step => ⟨Eq.symm (And.left step), Eq.symm (And.right step)⟩",
+    "asset-guard": "fun step => congrArg (Bool.and validVector) step",
+    "stage-guard": "fun step => ⟨Eq.symm (And.left step), And.right step⟩",
+    "mb-atomic-replay": "fun guard publish => ⟨Eq.trans (Eq.symm (And.left publish)) guard, And.right publish⟩"
+  },
+  "counterexamples": {
+    "mb-atomic-replay": "⟨True.intro, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, fun broken => Bool.noConfusion (And.left broken)⟩"
+  },
+  "domains": {
+    "mb-atomic-replay": {
+      "covers": "fun c n p t v admissible => Bool.eq_false_or_eq_true (Bool.and v (Bool.and n t))",
+      "reachable": {
+        "accepted": "⟨True.intro, rfl⟩",
+        "rejected": "⟨True.intro, rfl⟩"
+      },
+      "total": {
+        "accepted": "fun c n p t v admissible chosen => ⟨(Bool.and v (Bool.and n t)), cond (Bool.and v (Bool.and n t)) c p, Bool.and n t, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, chosen, congrArg (fun flag => cond flag c p) chosen⟩",
+        "rejected": "fun c n p t v admissible chosen => ⟨(Bool.and v (Bool.and n t)), cond (Bool.and v (Bool.and n t)) c p, Bool.and n t, rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, chosen, congrArg (fun flag => cond flag c p) chosen⟩"
+      }
+    }
+  }
+}

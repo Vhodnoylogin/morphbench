@@ -4,4 +4,4 @@
 *.bat text eol=crlf
 
 # Maintained cover artwork is an authoritative source resource, not generated output.
-/application/src/resources/branding/cover-v1.png filter=lfs diff=lfs merge=lfs -text
+/development/src/main/application/resources/branding/cover-v1.png filter=lfs diff=lfs merge=lfs -text

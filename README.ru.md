@@ -6,31 +6,32 @@
 Физика редактирует настройки FSMP/CBPC и показывает заданные пределы FSMP,
 сферы и капсулы CBPC на загруженном скелете в исходной позе. Встроенной вкладки Body Slots нет.
 
-[English](README.md) · [Руководство](application/src/README.ru.md) ·
-[Установка](application/src/docs/install-layout.ru.md) · [Первый запуск](application/src/docs/quickstart.ru.md)
+[English](README.md) · [Руководство](development/docs/application/README.ru.md) ·
+[Установка](development/docs/application/docs/install-layout.ru.md) · [Первый запуск](development/docs/application/docs/quickstart.ru.md)
 
 Это основной репозиторий исходников — [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
 Исходники выпущенных версий находятся в `main`; активная ветка разработки — `develop`.
 
 | Путь | Назначение |
 |---|---|
-| [application/src/](application/src/) | Python, браузерный интерфейс, переводы и документация |
-| [launcher/src/](launcher/src/) | нативный хост и точка входа Python |
-| [application/tests/](application/tests/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
+| [development/src/main/application/](development/src/main/application/) | Python, браузерный интерфейс, переводы и ресурсы |
+| [development/src/main/launcher/](development/src/main/launcher/) | нативный хост и точка входа Python |
+| [development/src/test/](development/src/test/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
 | `target/` | игнорируемые деревья сборки, сгенерированные значки, пакеты и отчёты |
-| `release-build/` | сценарии сборки и упаковки |
-| [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | инструкции участникам и ассистентам |
+| `development/tools/release-build/` | сценарии сборки и упаковки |
+| [Архитектура](architecture/), [контракты](development/docs/design.md) | граф, модели и ограничения реализации |
+| [development/docs/](development/docs/) | документация и [правила поставки](development/docs/application/docs/building.ru.md) |
 
 Из корня рабочей копии, с Python 3.12 и указанными в документации зависимостями:
 
 ```text
-python application/src/mb.py --help
-python application/tests/run.py
-python release-build/release.py --list
+python development/src/main/application/mb.py --help
+python development/src/test/run.py
+python development/tools/release-build/release.py --list
 ```
 
-Необязательный лаунчер Windows собирается командой `release-build\build.cmd`;
-результат остаётся в `target/launcher/`. См. [сборку и правила выпуска](application/src/docs/building.ru.md).
+Необязательный лаунчер Windows собирается командой `development\tools\release-build\build.cmd`;
+результат остаётся в `target/launcher/`. См. [сборку и правила выпуска](development/docs/application/docs/building.ru.md).
 Структура исходников не меняет установленные пакеты: они сохраняют
 `root/Morphbench/{launcher,app,plugins}` и документированные точки входа.
 

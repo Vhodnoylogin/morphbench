@@ -6,31 +6,32 @@ Find meshes by name or path in the left sidebar; manage plugins in their own men
 Physics edits existing FSMP/CBPC settings and previews configured FSMP limits and
 CBPC spheres and capsules on the loaded skeleton at rest. Body Slots has no built-in tab.
 
-[Русская версия](README.ru.md) · [User guide](application/src/README.md) ·
-[Installation](application/src/docs/install-layout.md) · [Quick start](application/src/docs/quickstart.md)
+[Русская версия](README.ru.md) · [User guide](development/docs/application/README.md) ·
+[Installation](development/docs/application/docs/install-layout.md) · [Quick start](development/docs/application/docs/quickstart.md)
 
 This is the canonical source repository, [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
 Released source belongs on `main`; the active development branch is `develop`.
 
 | Path | Purpose |
 |---|---|
-| [application/src/](application/src/) | Python, web interface, translations and documentation |
-| [launcher/src/](launcher/src/) | native host and Python bootstrap |
-| [application/tests/](application/tests/README.md) | automated checks, reusable fixtures and game-test instructions |
+| [development/src/main/application/](development/src/main/application/) | Python, web interface, translations and resources |
+| [development/src/main/launcher/](development/src/main/launcher/) | native host and Python bootstrap |
+| [development/src/test/](development/src/test/README.md) | automated checks, reusable fixtures and game-test instructions |
 | `target/` | ignored build trees, generated icons, packages and reports |
-| `release-build/` | build and packaging scripts |
-| [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | contributor and assistant guidance |
+| `development/tools/release-build/` | build and packaging scripts |
+| [Architecture](architecture/), [contracts](development/docs/design.md) | graph, models and implementation constraints |
+| [development/docs/](development/docs/) | manuals and [distribution rules](development/docs/application/docs/building.md) |
 
 From the checkout root, with Python 3.12 and the documented dependencies:
 
 ```text
-python application/src/mb.py --help
-python application/tests/run.py
-python release-build/release.py --list
+python development/src/main/application/mb.py --help
+python development/src/test/run.py
+python development/tools/release-build/release.py --list
 ```
 
-Build the optional Windows launcher with `release-build\build.cmd`; output stays in
-`target/launcher/`. See [building and release rules](application/src/docs/building.md).
+Build the optional Windows launcher with `development\tools\release-build\build.cmd`; output stays in
+`target/launcher/`. See [building and release rules](development/docs/application/docs/building.md).
 The source layout does not change installed packages: they retain
 `root/Morphbench/{launcher,app,plugins}` and their documented entry points.
 

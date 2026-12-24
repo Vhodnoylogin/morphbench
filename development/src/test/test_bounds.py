@@ -13,6 +13,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -48,6 +49,24 @@ class TestEnclosingSphere(unittest.TestCase):
         expected = float(pts[1, 0])
         self.assertEqual(Reach(pts, {}).needed().radius, expected)
         self.assertEqual(enclosing_sphere(pts).radius, expected)
+
+    def test_iterations_match_the_distance_to_each_stored_centre(self):
+        rng = np.random.default_rng(385)
+        points = rng.normal(size=(500, 3))[:, ::-1] + [1e6, 1e4, 0]
+        before = points.copy()
+        centre = points[0].astype(np.float32).astype(np.float64)
+        best = float("inf")
+        for step in range(1, 15):
+            stored = centre.astype(np.float32)
+            distances = np.linalg.norm(points - stored, axis=1)
+            far = distances.argmax()
+            if distances[far] < best:
+                expected, best = stored, distances[far]
+            centre += (points[far] - centre) / (step + 1)
+        result = enclosing_sphere(points, iterations=13, start=points[0])
+        np.testing.assert_array_equal(result.centre, expected)
+        self.assertEqual(result.radius, best)
+        np.testing.assert_array_equal(points, before)
 
 
 class TestReach(unittest.TestCase):
@@ -122,6 +141,17 @@ class TestReach(unittest.TestCase):
         self.assertEqual(over, 4)
         self.assertEqual(state, "worst")
         self.assertGreater(far, 0.0)
+
+    def test_equal_reach_preserves_group_and_corner_order_across_byte_boundaries(self):
+        # The last column sorts first as a Boolean row. Low wins an equal corner distance.
+        rest = np.zeros((10, 3), np.float32)
+        deltas = {f"s{i}": np.zeros_like(rest) for i in range(10)}
+        for i, delta in enumerate(deltas.values()):
+            delta[i, 0] = 2.0
+        reach = Reach(rest, deltas, -1.0, 1.0)
+        self.assertEqual(reach.reach_exact([0, 0, 0]), (2.0, "s9=-1", 0))
+        reach.deltas["s0"][0, 0] = 3.0
+        self.assertEqual(reach.reach_exact([0, 0, 0]), (3.0, "s0=-1", 0))
 
     def test_the_worst_set_cloud_is_built_at_most_once(self):
         """`states()` builds an array the size of the mesh for every slider end - a hundred
@@ -208,6 +238,22 @@ class TestFacadeBounds(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_file_reach_is_measured_once_per_report(self):
+        reach = self.bench.reach("body")
+        self.bench.reach = lambda name: reach
+        measure = reach.reach_exact
+        calls = []
+
+        def counted(centre, cap):
+            calls.append(np.array(centre))
+            return measure(centre, cap)
+
+        reach.reach_exact = counted
+        row = self.bench.bounds("body")[0]
+        self.assertEqual(len(calls), 2)
+        np.testing.assert_array_equal(calls[-1], self.bench.model.shape("body").bound.centre)
+        self.assertEqual(row["reach"], round(measure(calls[-1])[0], 3))
 
     def test_rows_are_numbers(self):
         from common import is_plain
@@ -419,10 +465,15 @@ class TestBoundsPatch(unittest.TestCase):
         source = patch.save(Path(self.tmp.name) / "bad-centre.nif")
         b.open(source, tri="", skeleton="")
         b.morph_set = morph_set(morph("Up", "body", [0], [(0, 0, 3)]))
-        result = b.bounds_write(Path(self.tmp.name) / "fixed-centre.nif")
+        with mock.patch.object(b, "reach", wraps=b.reach) as reach:
+            result = b.bounds_write(Path(self.tmp.name) / "fixed-centre.nif")
+            reach.assert_called_once_with("body")
         self.assertEqual(result["shapes"], ["body"])
         shape = pynifly.NifFile(result["saved"]).shapes[0]
-        self.assertGreater(float(shape.properties.boundingSphereRadius), 100.0)
+        radius = float(shape.properties.boundingSphereRadius)
+        farthest = np.sqrt(100**2 + 3**2) * cfg["boundsMargin"]
+        self.assertGreaterEqual(radius, farthest)
+        self.assertLess(np.nextafter(np.float32(radius), np.float32(0)), farthest)
 
     def test_bounds_write_makes_a_new_file_that_pynifly_reads_back(self):
         """Writing through the facade: a new file, the old one intact, and PyNifly reads

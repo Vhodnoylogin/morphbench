@@ -16,6 +16,15 @@ from __future__ import annotations
 import numpy as np
 
 
+def vertex_groups(labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Group equal rows lexicographically, retaining vertex order within each group."""
+    order = np.lexsort(labels.T[::-1])
+    rows = labels[order]
+    boundary = np.ones(len(rows) + 1, dtype=bool)
+    boundary[1:-1] = np.any(rows[1:] != rows[:-1], axis=1)
+    return order, np.flatnonzero(boundary)
+
+
 class Sphere:
     """A centre and a radius - as the file holds them and as they ought to be."""
 
@@ -57,10 +66,20 @@ def enclosing_sphere(points: np.ndarray, iterations: int = 100, start=None) -> S
     best_r = float("inf")
     # Compare candidates at the Float32 centres the file can actually store.
     c = best_c.astype(np.float64)
+    axes = np.ascontiguousarray(pts.T)
+    d = np.empty(len(pts), dtype=np.float64)
+    delta = np.empty_like(d)
     for k in range(1, max(1, int(iterations)) + 2):
         centre = c.astype(np.float32)
-        d = np.linalg.norm(pts - centre, axis=1)
-        far = int(np.argmax(d))
+        # Reuse the two scratch vectors. Take the root before argmax to preserve ties.
+        np.subtract(axes[0], centre[0], out=d)
+        np.square(d, out=d)
+        for i in (1, 2):
+            np.subtract(axes[i], centre[i], out=delta)
+            np.square(delta, out=delta)
+            d += delta
+        np.sqrt(d, out=d)
+        far = int(d.argmax())
         r = float(d[far])
         if r < best_r:
             best_c, best_r = centre, r
@@ -139,18 +158,12 @@ class Reach:
         touch = np.any(stack != 0.0, axis=2)                                  # (n, m)
         best, best_state, over = rest_reach, "rest", 0
         lo, hi = self.low, self.high
-        keys, inverse = np.unique(touch, axis=0, return_inverse=True)
-        inverse = np.asarray(inverse).reshape(-1)
-        # The vertices of a group are wanted as a block. Sorting the numbers once and cutting
-        # the sorted order costs a single pass; asking `inverse == g` inside the loop costs a
-        # pass over every vertex per group, and a body has thousands of groups.
-        order = np.argsort(inverse, kind="stable")
-        edges = np.searchsorted(inverse[order], np.arange(len(keys) + 1))
-        # Over-cap groups are bounded directly; do not build every morph state again
-        # for every group in a large body.
-        for g, key in enumerate(keys):
-            idx = order[edges[g]:edges[g + 1]]
-            cols = np.nonzero(key)[0]
+        # The first slider occupies the high bit, preserving Boolean row order on ties.
+        order, edges = vertex_groups(np.packbits(touch, axis=1, bitorder="big"))
+        tables = {}
+        for begin, end in zip(edges[:-1], edges[1:]):
+            idx = order[begin:end]
+            cols = np.flatnonzero(touch[idx[0]])
             k = int(cols.size)
             if k == 0:
                 continue
@@ -167,11 +180,14 @@ class Reach:
                 if r > best:
                     best, best_state = r, "worst"
                 continue
-            corners = np.array([[hi if (i >> j) & 1 else lo for j in range(k)]
-                                for i in range(1 << k)], dtype=np.float64)    # (2^k, k)
+            if k not in tables:
+                # All groups of this width use the same limits and corner order.
+                bits = np.arange(1 << k)[:, None] & (1 << np.arange(k))
+                tables[k] = np.where(bits, hi, lo)
+            corners = tables[k]
             for start in range(0, idx.size, 512):
                 rows = idx[start:start + 512]
-                d = stack[rows][:, cols, :]                                    # (v, k, 3)
+                d = stack[rows[:, None], cols]                                # (v, k, 3)
                 pos = local[rows][None, :, :] + np.einsum("ck,vkd->cvd", corners, d)
                 dist = np.linalg.norm(pos, axis=2)                             # (2^k, v)
                 ci, vi = np.unravel_index(int(np.argmax(dist)), dist.shape)
@@ -210,16 +226,19 @@ class Reach:
         (conservatively for over-cap vertices). A `start` the caller names is also evaluated;
         the radius before margin cannot exceed the reach evaluated at that centre.
         """
+        return self.fit_with_reach(margin, start, cap, iterations)[0]
+
+    def fit_with_reach(self, margin: float, start, cap: int,
+                       iterations: int = 100) -> tuple[Sphere, tuple[float, str, int] | None]:
+        """Return the fitted sphere and, when supplied, the original centre's reach report."""
         if self.rest.shape[0] == 0:
-            return Sphere(np.zeros(3, np.float32), 0.0)
+            original = None if start is None else (0.0, "rest", 0)
+            return Sphere(np.zeros(3, np.float32), 0.0), original
         low, high = self.rest.min(axis=0).astype(np.float64), self.rest.max(axis=0)
         centre = enclosing_sphere(self.cloud((low + high) * 0.5), iterations, start).centre
-        sphere = enclosing_sphere(self.cloud(centre), iterations, centre)
-        # The radius comes not from the rough cloud but exactly, from the corners of the
-        # slider cube.
-        exact, _, _ = self.reach_exact(sphere.centre, cap)
-        if start is not None:
-            alt, _, _ = self.reach_exact(start, cap)
-            if alt < exact:
-                sphere, exact = Sphere(start, alt), alt
-        return Sphere(sphere.centre, exact * max(1.0, float(margin)))
+        centre = enclosing_sphere(self.cloud(centre), iterations, centre).centre
+        exact, _, _ = self.reach_exact(centre, cap)
+        original = None if start is None else self.reach_exact(start, cap)
+        if original is not None and original[0] < exact:
+            centre, exact = start, original[0]
+        return Sphere(centre, exact * max(1.0, float(margin))), original

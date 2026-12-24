@@ -35,6 +35,7 @@ import itertools
 
 import numpy as np
 
+from .bounds import vertex_groups
 from .i18n import t
 from .morphs import _unordered_names
 
@@ -216,11 +217,8 @@ class Proximity:
         # The cover is grouped by the cells themselves, not by the packed keys: two far-apart
         # cells can share a key, and then a group would get someone else's neighbours. On the
         # base side a shared key only adds candidates, which the distance then throws out.
-        order = np.lexsort(cells.T[::-1])
-        cells = cells[order]
-        cuts = np.flatnonzero(np.any(cells[1:] != cells[:-1], axis=1)) + 1
-        bounds = np.concatenate(([0], cuts, [n]))
-        candidates = cls._candidates(cells[bounds[:-1]], bkeys)
+        order, bounds = vertex_groups(cells)
+        candidates = cls._candidates(cells[order[bounds[:-1]]], bkeys)
         for a, b, cand in zip(bounds[:-1], bounds[1:], candidates):
             if cand is None:
                 continue

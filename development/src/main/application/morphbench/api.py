@@ -596,26 +596,26 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         return Reach(shape.verts, deltas, lo, hi)
 
     def _bounds(self, shape: str | None = None, margin: float | None = None):
-        """The `bounds` rows and, beside them, the needed spheres unrounded, for writing."""
+        """Pair the display rows with the unrounded fits and file-space reach for writing."""
         self._require()
         margin = float(self.cfg["boundsMargin"] if margin is None else margin)
         tol = float(self.cfg["boundsTolerance"])
         cap = int(self.cfg["boundsCornerCap"])
         names = [shape] if shape else self.model.shape_names()
-        rows, spheres = [], {}
+        rows, fits = [], {}
         for name in names:
             sh = self.model.shape(name)
             reach = self.reach(name)
-            needed = reach.needed(margin, start=None if sh.bound is None else sh.bound.centre,
-                                  cap=cap)
-            spheres[name] = needed
+            start = None if sh.bound is None else sh.bound.centre
+            fits[name] = reach.fit_with_reach(margin, start, cap)
+            needed, original = fits[name]
             row = {"shape": name, "block": sh.block, "vertices": sh.vertex_count,
                    "morphs": len(reach.deltas), "needed": needed.as_dict()}
             if sh.bound is None:
                 row.update({"file": None, "reach": None, "excess": None, "state": None,
                             "single": None, "singleReach": None, "overCap": 0, "ok": None})
             else:
-                far, state, over = reach.reach_exact(sh.bound.centre, cap)
+                far, state, over = original
                 single, single_far = reach.farthest(sh.bound, single=True)
                 radius = sh.bound.radius
                 excess = far / radius - 1.0 if radius > 0.0 else None
@@ -626,7 +626,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                             "singleReach": round(single_far, 3) if reach.deltas else None,
                             "overCap": over, "ok": ok})
             rows.append(row)
-        return rows, spheres
+        return rows, fits
 
     def bounds(self, shape: str | None = None, margin: float | None = None) -> list[dict]:
         """The bounding spheres: the one written in the file, how far the geometry reaches,
@@ -666,7 +666,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         if same_file(path, self.model.path):
             raise ValueError(t("core.noOverwriteMesh"))
         patch = NifPatch(self.model.path)
-        rows, spheres = self._bounds(shape, margin)
+        rows, fits = self._bounds(shape, margin)
         written, kept = [], []
         for row in rows:
             sh = self.model.shape(row["shape"])
@@ -677,15 +677,14 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
                     abs(a - b) > 1e-4 for a, b in zip(centre, sh.bound.centre)):
                 raise RuntimeError(t("core.boundsMismatch", block=sh.block, shape=sh.name,
                                      centre=centre, radius=radius))
-            need = spheres[row["shape"]]
+            need, original = fits[row["shape"]]
             if not shrink and row["ok"]:
                 kept.append(row["shape"])
                 continue
             if not shrink and need.radius <= sh.bound.radius:
                 # A smaller sphere around a different centre does not mean the file's
                 # sphere covers the mesh. Preserve its centre and widen it to its reach.
-                far, _, _ = self.reach(sh.name).reach_exact(sh.bound.centre,
-                                                        int(self.cfg["boundsCornerCap"]))
+                far, _, _ = original
                 factor = float(self.cfg["boundsMargin"] if margin is None else margin)
                 need = Sphere(sh.bound.centre, max(sh.bound.radius, far * max(1.0, factor)))
             if (not np.isfinite(need.centre).all() or not math.isfinite(need.radius)

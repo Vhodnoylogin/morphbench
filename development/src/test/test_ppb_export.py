@@ -22,7 +22,7 @@ import mb  # noqa: E402
 from morphbench import MorphBench  # noqa: E402
 from morphbench.colliders import Capsule, CollisionBody, ColliderSet  # noqa: E402
 from presenters import ppb  # noqa: E402
-from presenters.ppb_document import SLOT_CHILDREN, parse_document  # noqa: E402
+from presenters.ppb import SLOT_CHILDREN, parse_document  # noqa: E402
 
 
 def row(slot="Hand", count=1, *, listed=False):

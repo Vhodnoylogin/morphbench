@@ -51,7 +51,7 @@ def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source
     An optional source basename is display metadata, separate from the original text.
     """
     if isinstance(kind, str) and kind.lower() == "ppb":
-        from .ppb_document import parse_document as parse_ppb
+        from .ppb import parse_document as parse_ppb
         return parse_ppb(text, max_chars=max_chars, max_fields=max_fields)
     aliases = {"xml": "fsmp", "smp": "fsmp", "fsmp": "fsmp", "txt": "cbpc", "cbpc": "cbpc"}
     if not isinstance(kind, str) or kind.lower() not in aliases:

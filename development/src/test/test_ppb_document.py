@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
 from morphbench.physics_workspace import PhysicsWorkspace  # noqa: E402
-from presenters.ppb_document import parse_document, SLOT_CHILDREN, UPSTREAM_COMMIT  # noqa: E402
+from presenters.ppb import parse_document, SLOT_CHILDREN, UPSTREAM_COMMIT  # noqa: E402
 
 
 def block(slot="Fore", suffix="", *, radius="2.500", enable="1", newline="\r\n"):

@@ -29,7 +29,7 @@ and [SDK shortcuts](docs/addons.md). The FSMP/CBPC editor shows configured FSMP 
 CBPC spheres and capsules on the skeleton at rest. It retains mesh search, the model sidebar, the Plugins menu,
 visual capsule editing, source-preserving [PPB tuning editing](docs/ppb.md), browser API v1
 and the distinction between [native file visibility](docs/visibility.md) and viewer selection.
-The workspace enables **Morphs**, **Colliders** and **Physics**. No provider solver runs.
+The workspace enables **Morphs** and **Physics** (Havok, CBPC, FSMP). No provider solver runs.
 Body Slots has no built-in tab and is intended for a separate plugin. Its legacy code
 and scripted APIs remain available for that work.
 See the [editing workspace](docs/workspace.md) and [changelog](CHANGELOG.md).
@@ -301,7 +301,7 @@ stays in the source repository and is not included in the end-user archive.
 
 ## Editing workspace
 
-The 0.10.0 viewer enables **Morphs**, **Colliders** and **Physics**, with mode tabs above the view, models
+The development viewer enables **Morphs** and **Physics** (Havok, CBPC, FSMP), with mode tabs above the view, models
 on the left and an inspector on the right. Edit supported collision capsules, save a
 replayable workspace and export new files. The Physics editor preserves source text;
 **Body Slots** is intended for a separate plugin. FSMP XML/CBPC TXT editing is also available through `mb.py workspace`

@@ -293,6 +293,7 @@ class WebPage:
             "workspaceModes": bench.workspace_modes(),
             "colliderEditor": bench.collider_editor_payload(),
             "physics": bench.physics_state(),
+            "otherPhysics": bench.physics_background(),
             "fsmpMeshSource": bench.fsmp_mesh_source(),
             "ppb": bench.ppb_state(),
             "fileVisibility": bench.file_visibility(),

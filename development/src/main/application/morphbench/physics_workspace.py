@@ -448,6 +448,10 @@ class PhysicsWorkspace:
     def _value(self, key):
         return self._edits.get(key, self._fields[key]["value"])
 
+    def source(self):
+        """Return only the replay inputs. Avoid a second expanded field list for hidden layers."""
+        return {"document": copy.deepcopy(self._document), "edits": self.edits()}
+
     def state(self):
         if self._document is None:
             return {"kind": None, "text": "", "fields": [], "groups": [], "records": [],
@@ -457,8 +461,7 @@ class PhysicsWorkspace:
             field["value"] = self._edits.get(field["id"], field["value"])
             field["changed"] = field["id"] in self._edits
         result["dirty"] = bool(self._edits)
-        result["document"] = copy.deepcopy(self._document)
-        result["edits"] = self.edits()
+        result.update(self.source())
         return result
 
     def export_text(self, *, if_loaded=False):

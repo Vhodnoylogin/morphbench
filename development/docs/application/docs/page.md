@@ -24,7 +24,7 @@ python mb.py web body.nif --tri body.tri --out page.html
 python mb.py serve --root "D:\SteamLibrary\steamapps\common\SkyrimVR\Data"
 ```
 
-The workspace offers **Morphs**, **Colliders** and **Physics**.
+The workspace offers **Morphs** and **Physics** (Havok, CBPC, FSMP).
 Body Slots has no built-in tab.
 Use [the workspace guide](workspace.md#physics-configuration) for configuration editing,
 nominal FSMP limits and a static preview of CBPC spheres and capsules at the selected actor weight.

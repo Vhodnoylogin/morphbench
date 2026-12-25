@@ -169,8 +169,21 @@ pre { background: #111b21; border: 1px solid #2e404a; border-radius: 5px; paddin
 .editor-section .editor-actions { margin: 13px 0 10px; }
 .editor-field-label { flex-basis: 100%; color: #acc2ce; font-size: 11px; }
 .editor-section input.short { flex: 1; min-width: 0; }
+.physics-strip { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.layer-row, .session-buttons, .physics-pages { display:flex; gap:6px; flex-wrap:wrap; }
+.layer-row label { color:var(--layer); display:flex; align-items:center; justify-content:center;
+  gap:5px; flex:1; cursor:pointer; font-weight:600; }
+.layer-row input { margin:0; accent-color:var(--layer); }
+.layer-row label:has(:disabled) { cursor:default; opacity:.53; }
+.session-buttons, .physics-pages { margin-top:12px; }
+.session-buttons button, .physics-pages button { flex:auto; font-size:12px; }
+.physics-pages button { flex:1; }
+.editor-section input[type=file], .editor-section .row > select { max-width:100%; }
+.editor-section .muted { overflow-wrap:anywhere; }
 .physics-fields { max-height: 50vh; overflow-y: auto; margin: 12px 0;
   scrollbar-width: thin; scrollbar-color: #4a606c transparent; }
+.physics-fields > h3 { margin:0; padding:6px 9px; background:#25353e; color:#b7cbd5;
+  overflow-wrap:anywhere; position:sticky; top:0; font-size:11px; }
 .physics-field { display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: center;
   gap: 10px; padding: 8px 0; border-bottom: 1px solid #2c3b45; font-size: 12px; }
 .physics-field > span { overflow-wrap: anywhere; }

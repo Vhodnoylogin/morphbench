@@ -137,9 +137,11 @@ codes without showing windows. Python session/hidden Win32 tests cover ownership
 close races, parent death/PID reuse and controls without desktop interaction. Also verify the
 assembled archives using their bundled interpreter: imports, CLI/HTTP, native window,
 NIF/TRI/PNG, legacy v1/v2 adapters, App-first migration to v3, repeated updates and
-preserved settings/plugins. Qualify Morphs, Colliders and the Physics editor,
-including source import, numeric edits, ranges, exports and recipe recovery; Body Slots has
-no built-in tab. Configuration editing and static geometry do not qualify provider runtime behavior.
+preserved settings/plugins. Qualify Morphs and the three Physics tabs.
+Load a skeleton, CBPC TXT and FSMP XML, edit geometry and check all eight layer combinations.
+Check point placement after orbiting. Download and reopen each file, then restore the combined
+JSON on the original skeleton and compare edits, weight and layer visibility.
+Body Slots has no built-in tab. Configuration editing and static geometry do not qualify provider runtime behavior.
 Record actual final archive hashes and source commits before publication.
 Actual MO2/usvfs qualification is a separate observation; synthetic discovery is not it.
 

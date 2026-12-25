@@ -442,7 +442,7 @@ anchor closure. Staging still consumes normal preview capacity; a full host retu
 
 This first preview surface requires a model with renderable mesh triangles. A body NIF without
 TRI is supported; a mesh-less skeleton or node-only NIF is refused with `noMesh` before GPU
-allocation. Use the main Colliders workspace for skeleton-only inspection.
+allocation. Use **Physics → Havok** for skeleton-only inspection.
 The method loads a fresh model without navigating or resetting the add-on. The host uses
 `GET /api/preview-payload?name=<catalogRelativeName>&all=1` to obtain an independent payload through
 the existing facade and source/root checks. This endpoint leaves the server's main facade

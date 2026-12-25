@@ -104,7 +104,7 @@ class SessionEdit:
         self.candidate = copy.copy(origin)
         names = ("view", "_placements", "_sliders", "_workspace_tabs")
         if editors:
-            names += ("rig", "_physics_workspace", "_ppb_workspace", "_ppb_binding")
+            names += ("rig", "_fsmp_workspace", "_cbpc_workspace", "_ppb_workspace", "_ppb_binding")
         memo = {id(origin.cfg): origin.cfg}  # Keep the same Config across staged owners.
         for name in names:
             if (value := getattr(origin, name, None)) is not None:
@@ -205,7 +205,7 @@ class WorkspaceMixin:
     def _workspace_recipe_size(self):
         """Count recovery actions without taking expensive public document snapshots."""
         count = 4 + (len(self.rig.edit_actions) + 2 if self.rig is not None else 0)
-        for name in ("_physics_workspace", "_ppb_workspace"):
+        for name in ("_fsmp_workspace", "_cbpc_workspace", "_ppb_workspace"):
             owner = getattr(self, name, None)
             if owner is not None:
                 count += owner.recipe_size()
@@ -218,7 +218,7 @@ class WorkspaceMixin:
             raise ValueError(t("workspace.invalid", field="actions"))
 
     def workspace_modes(self):
-        """Modes offered by this release's browser navigation, in display order."""
+        """Supported mode keys. The browser groups colliders and physics under Physics."""
         return list(WORKSPACE_ENABLED_MODES)
 
     def workspace_mode(self, mode="morphs"):
@@ -255,10 +255,19 @@ class WorkspaceMixin:
     def _new_document(self, cls):
         return cls(max_chars=int(self.cfg["physicsMaxChars"]), max_fields=int(self.cfg["physicsMaxFields"]))
 
-    def _physics_owner(self):
-        if not hasattr(self, "_physics_workspace"):
-            self._physics_workspace = self._new_document(PhysicsWorkspace)
-        return self._physics_workspace
+    def physics_kind(self):
+        """The target of unqualified edits. Each format retains its own overrides."""
+        return getattr(self, "_physics_kind", "fsmp")
+
+    def _physics_owner(self, kind=None):
+        if kind is None:
+            kind = self.physics_kind()
+        if kind not in ("fsmp", "cbpc"):
+            raise ValueError(t("physicsw.document"))
+        key = f"_{kind}_workspace"
+        if not hasattr(self, key):
+            setattr(self, key, self._new_document(PhysicsWorkspace))
+        return getattr(self, key)
 
     def _physics_nif_identity(self):
         """Identify the selected NIF by its lexical path without opening it."""
@@ -275,7 +284,9 @@ class WorkspaceMixin:
             document = dict(document, sourceMesh=self._physics_nif_identity())
             if self.model.source_sha256:
                 document["sourceMeshSha256"] = self.model.source_sha256
-        return self._physics_owner().replace(document)
+        state = self._physics_owner(document["kind"]).replace(document)
+        self._physics_kind = document["kind"]
+        return state
 
     @workspace_edit
     def physics_set(self, field_id, value):
@@ -288,23 +299,27 @@ class WorkspaceMixin:
         current = self._physics_owner()
         candidate = current._stage(values.items())
         self._workspace_check_recipe(candidate.recipe_size() - current.recipe_size())
-        self._physics_workspace = candidate
+        setattr(self, f"_{self.physics_kind()}_workspace", candidate)
         return candidate.state()
 
-    def physics_edits(self):
+    def physics_edits(self, kind=None):
         """Return just the current numeric overrides, keyed by field ID."""
-        return self._physics_owner().edits()
+        return self._physics_owner(kind).edits()
 
-    def physics_state(self):
+    def physics_background(self):
+        """Inactive document and overrides for a combined viewer."""
+        return self._physics_owner("cbpc" if self.physics_kind() == "fsmp" else "fsmp").source()
+
+    def physics_state(self, kind=None):
         bindings = None if self.model is None else self.model.fsmp_bindings
-        return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0),
+        return dict(self._physics_owner(kind).state(), previewWeight=getattr(self, "_physics_weight", 0.0),
                     nifFsmpBindings=None if bindings is None else list(bindings),
                     nifIdentity=self._physics_nif_identity())
 
     def physics_collision_meshes(self):
         """Find static file matches for explicit FSMP declarations in the current model."""
         result = []
-        for group in self._physics_owner().mesh_groups():
+        for group in self._physics_owner("fsmp").mesh_groups():
             name = group["name"]
             row = {"group": group["id"], "type": group["tag"], "shape": name, "sourceSettings": group["fsmpMesh"]}
             if not name:
@@ -331,8 +346,8 @@ class WorkspaceMixin:
         self._physics_weight = value
         return value
 
-    def physics_export(self, *, if_loaded=False):
-        return self._physics_owner().export_text(if_loaded=if_loaded)
+    def physics_export(self, kind=None, *, if_loaded=False):
+        return self._physics_owner(kind).export_text(if_loaded=if_loaded)
 
     def fsmp_mesh_source(self):
         """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
@@ -364,9 +379,10 @@ class WorkspaceMixin:
         return {"frames": result, "bindings": bindings, "sha256": model.source_sha256,
                 "identity": self._physics_nif_identity()}
 
-    def physics_envelopes(self):
-        return self._physics_owner().envelopes(self.slots_anchors(), mesh_source=self.fsmp_mesh_source(),
-                                               weight=getattr(self, "_physics_weight", 0.0))
+    def physics_envelopes(self, kind=None):
+        return self._physics_owner(kind).envelopes(
+            self.slots_anchors(), mesh_source=self.fsmp_mesh_source(),
+            weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):
         """Export authoring inputs and optionally cite a separately captured runtime trace."""

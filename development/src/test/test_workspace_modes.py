@@ -175,7 +175,7 @@ invoke('workspace_mode','physics');const physics=bench.workspace_state().mode,er
 invoke('workspace_mode','slots');const slots=bench.workspace_state().mode;
 invoke('workspace_replay',[{method:'workspace_mode',args:['physics']}]);const replay=bench.workspace_state().mode;
 const called=[],focused=[],buttons=new Map(['morphs','colliders','physics','slots'].map((id)=>
-  [id,{disabled:id==='slots',focus(){focused.push(id);}}]));
+  [id,{disabled:id==='slots',click(){called.push(['workspace_mode',id]);},focus(){focused.push(id);}}]));
 document.activeElement=buttons.get('colliders');
 input.WorkspaceUI.prototype.onNavigate.call({app:{invoke(...args){called.push(args);}}},
   {key:'ArrowRight',preventDefault(){}},buttons,'workspace_mode');
@@ -407,8 +407,8 @@ console.log(JSON.stringify({initial,ambiguous,none,afterNone,unique,composing,op
         documents = {kind: parse_document(kind, text) for kind, text in texts.items()}
         result = self.run_js(r'''
 const bench=new BenchMirror(DATA),panel=Object.create(EditorPanel.prototype),requests=[],calls=[],refreshes=[];
-bench.server={};Object.assign(panel,{bench,kind:{value:"cbpc"},source:{value:input.texts.cbpc},
-  ppbSettings:{open:false},ppbRawDirty:true,ppbFieldSignature:"old PPB",rawDirty:true,fieldSignature:"old physics",
+bench.server={};Object.assign(panel,{bench,displayKind:"cbpc",drafts:new Map(),source:{value:input.texts.cbpc},
+  ppbSettings:{open:false},ppbRawDirty:true,ppbFieldSignature:"old PPB",rawDirty:false,fieldSignature:"old physics",refreshPhysics(){},
   app:{panel:{error:{textContent:""}},invoke(method,...args){calls.push({method,args,raw:panel.rawDirty,ppbRaw:panel.ppbRawDirty});return bench[method](...args);}},
   refresh(){refreshes.push({raw:this.rawDirty,signature:this.fieldSignature});}});
 global.fetch=async(path,options)=>{
@@ -421,7 +421,7 @@ const file=(name,text)=>{const bytes=new TextEncoder().encode(text);return {name
 panel.ppbUpload={files:[file("PPB.txt",input.texts.ppb)]};await panel.importPPB();
 const ppb={raw:panel.ppbRawDirty,signature:panel.ppbFieldSignature,open:panel.ppbSettings.open,text:bench.ppb_export()};
 panel.configUpload={files:[file("settings.XML",input.texts.fsmp)]};await panel.importPhysics();
-panel.rawDirty=true;panel.fieldSignature="next";
+panel.fieldSignature="next";
 panel.configUpload.files=[{name:"settings.txt",size:input.texts.cbpc.length,text:async()=>input.texts.cbpc}];await panel.importPhysics();
 panel.rawDirty=true;await panel.applySource();
 console.log(JSON.stringify({requests,calls,refreshes,ppb,physics:bench.physics_export(),error:panel.app.panel.error.textContent}));
@@ -438,12 +438,12 @@ console.log(JSON.stringify({requests,calls,refreshes,ppb,physics:bench.physics_e
         fsmp = dict(documents["fsmp"], sourceName="settings.XML")
         cbpc = dict(documents["cbpc"], sourceName="settings.txt")
         self.assertEqual(result["calls"], [
-            {"method": "ppb_replace", "args": [documents["ppb"]], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [fsmp], "raw": True, "ppbRaw": False},
-            {"method": "workspace_mode", "args": ["physics"], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [cbpc], "raw": True, "ppbRaw": False},
-            {"method": "workspace_mode", "args": ["physics"], "raw": True, "ppbRaw": False},
-            {"method": "physics_replace", "args": [cbpc], "raw": False, "ppbRaw": False}])
+            {"method": "ppb_replace", "args": [documents["ppb"]], "raw": False, "ppbRaw": False},
+            {"method": "physics_replace", "args": [fsmp], "raw": False, "ppbRaw": False},
+            {"method": "workspace_mode", "args": ["physics","fsmp"], "raw": False, "ppbRaw": False},
+            {"method": "physics_replace", "args": [cbpc], "raw": False, "ppbRaw": False},
+            {"method": "workspace_mode", "args": ["physics","cbpc"], "raw": False, "ppbRaw": False},
+            {"method": "physics_replace", "args": [cbpc], "raw": True, "ppbRaw": False}])
         self.assertEqual(result["refreshes"], [{"raw": False, "signature": ""}] * 2)
         self.assertEqual(result["ppb"], {"raw": False, "signature": "", "open": True, "text": texts["ppb"]})
         self.assertEqual(result["physics"], texts["cbpc"])
@@ -452,7 +452,7 @@ console.log(JSON.stringify({requests,calls,refreshes,ppb,physics:bench.physics_e
     def test_document_import_rejections_keep_pending_source_and_skip_edits(self):
         result = self.run_js(r'''
 const panel=Object.create(EditorPanel.prototype),calls=[],outcomes=[];let requests=0;
-Object.assign(panel,{bench:{server:{},settings:{physicsMaxChars:100},physics_state(){return {document:null};}},
+Object.assign(panel,{bench:{server:{},settings:{physicsMaxChars:100},physics_kind:()=>"cbpc",physics_state(){return {document:null};}},
   kind:{value:"cbpc"},source:{value:"raw"},
   app:{panel:{error:{textContent:""}},invoke(...args){calls.push(args);}},refresh(){calls.push("refresh");}});
 global.fetch=async()=>{requests++;return {ok:false,json:async()=>({error:"Import rejected"})};};
@@ -484,7 +484,10 @@ global.window={location:{href:origin+"/?name=BodyWorld.nif"},sessionStorage:{
 const modelPayload=(mesh,bindings)=>({...DATA,server:{},names:{...DATA.names,nif:mesh.name},
   summary:{nif:mesh.name},physics:{...DATA.physics,nifIdentity:mesh,nifFsmpBindings:bindings}});
 const world=new BenchMirror(modelPayload(current,["SKSE/Plugins/Motion.xml"]));
-world.workspace_mode("physics");world.physics_replace(input.preview);
+world.workspace_mode("physics");
+world.physics_replace(input.contact);world.physics_set("f0",4);world.physics_weight(75);
+world.physics_visible("cbpc",false);
+world.physics_replace(input.preview);
 world.physics_set(input.field,2);
 const makePanel=bench=>{
  const panel=Object.create(Panel.prototype);
@@ -496,7 +499,7 @@ const panel=makePanel(world);
 panel.go({name:"Body'First.nif",root:"D:/Data"});
 const target=window.location.href;
 window.location.href=new URL(target,origin).href;
-const first=new BenchMirror(modelPayload(next,[]));
+const first=new BenchMirror(modelPayload(next,[]));first.ppb_replace(input.ppb);
 const failed=input.restore(first), carried=first.physics_state();
 const note=fsmpBindingNote(carried.nifFsmpBindings,carried.document,carried.nifIdentity);
 const firstPanel=makePanel(first);firstPanel.go({name:"BodyWorld.nif",root:"D:/Data"});
@@ -509,11 +512,19 @@ window.sessionStorage.setItem=()=>{throw Error("Quota");};
 const returnPanel=makePanel(returned);returnPanel.go({name:"Third.nif",root:"D:/Data"});
 console.log(JSON.stringify({failed,failedReturn,carriedOrigin:carried.document?.sourceMesh,
  current:carried.nifIdentity,note,backNote,text:returned.physics_export(),consumed:memory.size===0,
+ contact:returned.physics_export("cbpc"),weight:back.previewWeight,visible:returned.physics_layers().cbpc,
+ targetPPB:first.ppb_export(),originalPPB:returned.ppb_state().document,
  storageError:returnPanel.app.panel.error.textContent===T.edFsmpStoreError, stayed:prior===window.location.href}));
 ''', preview=preview, field=preview["fields"][0]["id"],
+                             contact=parse_document("cbpc", "[A]\n0,0,0,1\n"), ppb=parse_document("ppb", block()),
                              appScript=str(common.ROOT / "web/js/app.js"))
         self.assertFalse(result["failed"])
         self.assertFalse(result["failedReturn"])
+        self.assertEqual(result["contact"], "[A]\n4,0,0,1\n")
+        self.assertEqual(result["weight"], 75)
+        self.assertFalse(result["visible"])
+        self.assertEqual(result["targetPPB"], block())
+        self.assertIsNone(result["originalPPB"])
         self.assertEqual(result["carriedOrigin"], {"id": "a" * 64, "name": "BodyWorld.nif"})
         self.assertEqual(result["current"], {"id": "b" * 64, "name": "BodyFirst.nif"})
         self.assertIn("no explicit FSMP", result["note"])
@@ -527,16 +538,17 @@ console.log(JSON.stringify({failed,failedReturn,carriedOrigin:carried.document?.
 DATA.workspace={mode:"colliders",tab:"ppb",tabs:["edit","ppb","display"]};
 const bench=new BenchMirror(DATA),calls=[],ui=new WorkspaceUI({bench,invoke(...args){calls.push(args);return bench[args[0]](...args.slice(1));}});
 const snapshot=()=>({tabs:[...ui.tabButtons.keys()],selected:[...ui.tabButtons].filter(([,button])=>button.attrs["aria-selected"]==="true").map(([name])=>name),label:document.getElementById("panel").attrs["aria-labelledby"]});
-const legacy=snapshot();ui.tabButtons.get("display").events.click();ui.refresh();const display=snapshot();
+const legacy=snapshot();ui.tabButtons.get("cbpc").focus();
+ui.tabNav.events.keydown({key:"ArrowRight",preventDefault(){}});ui.refresh();const display=snapshot();
 bench.workspace_mode("morphs");ui.refresh();const morphs=snapshot();
 console.log(JSON.stringify({legacy,display,morphs,calls,modes:[...ui.modeButtons.keys()],controls:[...ui.modeButtons.values()].map(button=>button.attrs['aria-controls']),disabled:[...ui.modeButtons].filter(([,button])=>button.disabled).map(([name])=>name)}));
 ''')
-        self.assertEqual(result["legacy"], {"tabs": ["edit", "display"], "selected": ["edit"], "label": "workspace-tab-edit"})
-        self.assertEqual(result["display"], {"tabs": ["edit", "display"], "selected": ["display"], "label": "workspace-tab-display"})
+        self.assertEqual(result["legacy"], {"tabs": ["havok", "cbpc", "fsmp"], "selected": ["havok"], "label": "workspace-tab-havok"})
+        self.assertEqual(result["display"], {"tabs": ["havok", "cbpc", "fsmp"], "selected": ["fsmp"], "label": "workspace-tab-fsmp"})
         self.assertEqual(result["morphs"], {"tabs": ["sliders", "display"], "selected": ["sliders"], "label": "workspace-tab-sliders"})
-        self.assertEqual(result["calls"], [["workspace_tab", "display"]])
-        self.assertEqual(result["modes"], ["morphs", "colliders", "physics"])
-        self.assertEqual(result["controls"], ["panel"] * 3)
+        self.assertEqual(result["calls"], [["workspace_mode", "physics", "fsmp"]])
+        self.assertEqual(result["modes"], ["morphs", "physics"])
+        self.assertEqual(result["controls"], ["panel"] * 2)
         self.assertEqual(result["disabled"], [])
 
     def test_dense_physics_overlay_frames_once_and_batches_segments(self):
@@ -546,7 +558,8 @@ globalThis.window={devicePixelRatio:1};
 const panel=Object.create(EditorPanel.prototype),lines=Array.from({length:33408},()=>({record:'r',kind:'contact_capsule',a:[1,2,3],b:[4,5,6]}));
 panel.overlay=new ControlElement('svg');panel.svgNamespace='svg';panel.groups={value:''};
 panel.app={scale:1,canvas:{getBoundingClientRect:()=>({width:800,height:600})}};
-panel.bench={workspace_state:()=>({mode:'physics'}),framing:()=>{framingCalls++;return [[0,0,0],1];},
+panel.preview=()=>({records:[{id:'r',group:'g'}],lines});
+panel.bench={physics_layers:()=>({cbpc:true}),workspace_state:()=>({mode:'physics'}),framing:()=>{framingCalls++;return [[0,0,0],1];},
  view:{basis:()=>({right:[1,0,0],up:[0,1,0]})},physics_envelopes:()=>({records:[{id:'r',group:'g'}],lines})};
 panel.drawOverlay();const paths=panel.overlay.children;
 const first={framingCalls,paths:paths.length,segments:(paths[0].attrs.d.match(/M/g)||[]).length};
@@ -566,21 +579,20 @@ ui.modeNav.appendChild(plugin);ui.setAddonTabs(new Map([['inspector',plugin]]));
 const snapshot=()=>({selected:[...ui.modeButtons,...ui.addonButtons].filter(([,button])=>button.attrs['aria-selected']==='true').map(([id])=>id),
   focused:[...ui.modeButtons,...ui.addonButtons].find(([,button])=>button===document.activeElement)?.[0],
   tabsHidden:ui.tabNav.hidden,context:document.getElementById('viewport-mode').textContent,mode:bench.workspace_state().mode});
-app.invoke('workspace_mode','colliders');ui.refresh();ui.modeButtons.get('colliders').focus();
-ui.modeNav.events.keydown({key:'ArrowRight',preventDefault(){}});ui.refresh();
+app.invoke('workspace_mode','colliders');ui.refresh();ui.modeButtons.get('physics').focus();
 ui.modeNav.events.keydown({key:'ArrowRight',preventDefault(){}});const pluginState=snapshot();
 ui.modeNav.events.keydown({key:'Home',preventDefault(){}});ui.refresh();const coreState=snapshot();
 console.log(JSON.stringify({pluginState,coreState,roles:[...ui.modeButtons.values(),...ui.addonButtons.values()].map(button=>button.attrs.role),
   count:ui.modeNav.children.length,navRole:ui.modeNav.attrs.role,calls}));
 ''')
         self.assertEqual(result["pluginState"], {"selected": ["inspector"], "focused": "inspector",
-                         "tabsHidden": True, "context": "Inspector", "mode": "physics"})
+                         "tabsHidden": True, "context": "Inspector", "mode": "colliders"})
         self.assertEqual(result["coreState"], {"selected": ["morphs"], "focused": "morphs",
                          "tabsHidden": False, "context": "Morphs", "mode": "morphs"})
-        self.assertEqual(result["roles"], ["tab"] * 4)
-        self.assertEqual(result["count"], 4)
+        self.assertEqual(result["roles"], ["tab"] * 3)
+        self.assertEqual(result["count"], 3)
         self.assertEqual(result["navRole"], "tablist")
-        self.assertEqual(result["calls"], [["workspace_mode", "colliders"], ["workspace_mode", "physics"], ["workspace_mode", "morphs"]])
+        self.assertEqual(result["calls"], [["workspace_mode", "colliders"], ["workspace_mode", "morphs"]])
 
 
 

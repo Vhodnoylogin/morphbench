@@ -13,12 +13,11 @@ class WorkspaceUI {
     this.modes = [
       { id: "morphs", label: T.wsMorphs, note: T.wsMorphsNote,
         icon: ["M3 4h10M3 8h10M3 12h10", "M6 2v4M10 6v4M5 10v4"] },
-      { id: "colliders", label: T.wsColliders, note: T.wsCollidersNote,
-        icon: ["M5 3a3 3 0 0 1 5 0l3 6a3 3 0 0 1-5 3L3 6a3 3 0 0 1 2-3Z", "M4 5l7 6"] },
       { id: "physics", label: T.wsPhysics, note: T.wsPhysicsNote,
         icon: ["M8 1v3M8 12v3M1 8h3M12 8h3", "M11.5 4.5a5 5 0 1 1-7 7M5 6l3 2 3-5"] },
     ];
-    this.tabLabels = { sliders: T.wsSliders, display: T.wsDisplay, edit: T.wsEdit,
+    this.lastLayer = this.bench._payload.physics?.document?.kind || "havok";
+    this.tabLabels = { ...layerNames, sliders: T.wsSliders, display: T.wsDisplay, edit: T.wsEdit,
       configuration: T.wsConfiguration, ranges: T.wsRanges, author: T.wsAuthor };
     this.modeButtons = new Map();
     this.addonButtons = new Map();
@@ -47,23 +46,26 @@ class WorkspaceUI {
       icon.appendChild(svg);
       const button = el("button", { class: "mode-button", type: "button", role: "tab", "aria-controls": "panel", title: enabled ? mode.note : T.wsUnavailable,
         ...(!enabled ? { disabled: "disabled" } : {}), "aria-disabled": String(!enabled),
-        "data-workspace-mode": mode.id, on: { click: () => app.invoke("workspace_mode", mode.id) } },
+        "data-workspace-mode": mode.id, on: { click: () => mode.id==="physics" ? this.openLayer(this.lastLayer) : app.invoke("workspace_mode", mode.id) } },
       [icon, el("span", { text: mode.label }),
         !enabled ? el("span", { class: "mode-badge", text: T.wsWithheld }) : null]);
       this.modeButtons.set(mode.id, button);
       this.modeNav.appendChild(button);
     }
     this.modeNav.addEventListener("keydown", (event) => this.onNavigate(event,
-      new Map([...this.modeButtons, ...Array.from(this.addonButtons, ([key, button]) => ["addon:" + (key === null ? "" : key), button])]), "workspace_mode"));
-    this.tabNav.addEventListener("keydown", (event) => this.onNavigate(event, this.tabButtons, "workspace_tab"));
+      new Map([...this.modeButtons, ...Array.from(this.addonButtons, ([key, button]) => ["addon:" + (key === null ? "" : key), button])])));
+    this.tabNav.addEventListener("keydown", (event) => this.onNavigate(event, this.tabButtons));
     this.refresh();
+  }
+  openLayer(layer) {
+    this.app.invoke("workspace_mode", layer==="havok" ? "colliders" : "physics", layer);
   }
   setAddonTabs(buttons) {
     this.addonButtons = new Map(buttons);
     for (const button of this.addonButtons.values()) button.setAttribute("role", "tab");
     this.refresh();
   }
-  onNavigate(event, buttons, method) {
+  onNavigate(event, buttons) {
     const entries = Array.from(buttons).filter(([, button]) => !button.disabled);
     const keys = entries.map(([key]) => key), nodes = entries.map(([, button]) => button);
     const index = nodes.indexOf(document.activeElement);
@@ -72,24 +74,25 @@ class WorkspaceUI {
     const next = event.key === "Home" ? 0 : event.key === "End" ? keys.length - 1
       : (index + (event.key === "ArrowRight" ? 1 : -1) + keys.length) % keys.length;
     const button = buttons.get(keys[next]);
-    if (method === "workspace_mode" && keys[next].startsWith("addon:")) button.click();
-    else this.app.invoke(method, keys[next]);
+    button.click();
     button.focus();
   }
   refresh() {
     if (!this.modeNav || !this.tabNav) return;
     const state = this.bench.workspace_state();
-    const mode = this.modes.find((item) => item.id === state.mode) || this.modes[0];
-    const tab = state.tabs.includes(state.tab) ? state.tab : state.tabs[0];
+    const physics = ["physics","colliders"].includes(state.mode);
+    const mode = this.modes.find(item => item.id === (physics ? "physics" : state.mode)) || this.modes[0];
+    if (physics) this.lastLayer = state.mode==="colliders" ? "havok" : this.bench.physics_kind();
+    const tab = physics ? this.lastLayer : state.tab;
     const addons = this.app.addons, addonOpen = !!(addons && addons.opened);
     const addon = addonOpen && addons.entries.find((entry) => entry.id === addons.active);
     if (this.activeMode !== mode.id) {
       this.tabNav.textContent = "";
       this.tabButtons.clear();
-      for (const name of state.tabs) {
+      for (const name of physics ? PHYSICS_TABS : state.tabs) {
         const button = el("button", { class: "context-tab", type: "button", role: "tab",
           id: "workspace-tab-" + name, "aria-controls": "panel", text: this.tabLabels[name],
-          on: { click: () => this.app.invoke("workspace_tab", name) } });
+          on: { click: () => physics ? this.openLayer(name) : this.app.invoke("workspace_tab", name) } });
         this.tabButtons.set(name, button); this.tabNav.appendChild(button);
       }
       this.activeMode = mode.id;
@@ -118,16 +121,17 @@ class WorkspaceUI {
     document.getElementById("panel").setAttribute("aria-labelledby", "workspace-tab-" + tab);
     const matches = (value, selected) => !value || value.split(/\s+/).includes(selected) || value === "common";
     for (const section of document.querySelectorAll("[data-mode], [data-tab]")) {
-      section.hidden = !matches(section.getAttribute("data-mode"), mode.id) || !matches(section.getAttribute("data-tab"), tab);
+      section.hidden = !matches(section.getAttribute("data-mode"), state.mode) || !matches(section.getAttribute("data-tab"), state.tab);
     }
-    document.body.setAttribute("data-workspace-mode", mode.id);
+    document.body.setAttribute("data-workspace-mode", state.mode);
     document.body.setAttribute("data-workspace-addon", String(addonOpen));
     document.getElementById("workspace-context").textContent = T.wsModels;
     document.getElementById("workspace-description").textContent = addonOpen ? addon && addon.description || T.addonReadyNote : mode.note;
     document.getElementById("workspace-status").textContent = addonOpen ? T.wsPlugin : this.bench.is_open() ? T.wsReady : T.wsNoMesh;
     document.getElementById("viewport-mode").textContent = addonOpen ? addon && addon.name || T.addonTitle : mode.label;
-    document.getElementById("inspector-title").textContent = mode.label;
-    document.getElementById("inspector-description").textContent = this.tabLabels[tab];
+    document.getElementById("inspector-title").textContent = physics ? this.tabLabels[tab] : mode.label;
+    const hints={havok:T.edHavokKey,cbpc:T.edCbpcKey,fsmp:T.edFsmpKey};
+    document.getElementById("inspector-description").textContent = physics ? hints[tab] : this.tabLabels[tab];
   }
 }
 
@@ -322,14 +326,9 @@ class Panel {
       el("div", { class: "row", style: "margin-top:6px" }, [
         el("button", { text: T.btnShowAll, on: { click: () => app.invoke("show_all") } })])]));
 
-    // Collision capsules - the section is here only when a skeleton is open: without one the
-    // core has no such layer either. Both checkboxes go through the single facade method
-    // show_colliders(on, bumper): the capsule box leaves the bumper alone (null), and the
-    // bumper box leaves the layer as it is.
-    this.colliderBox = null; this.bumperBox = null;
+    // The shared layer strip owns capsule visibility. Bumper remains a Havok option.
+    this.bumperBox = null;
     if (bench.has_skeleton()) {
-      this.colliderBox = el("input", { type: "checkbox",
-        on: { change: () => app.invoke("show_colliders", this.colliderBox.checked, null) } });
       this.bumperBox = el("input", { type: "checkbox",
         on: { change: () => app.invoke("show_colliders", bench.view.colliders, this.bumperBox.checked) } });
       if (!bench.bumper_mesh()) { this.bumperBox.disabled = true; this.bumperBox.title = T.noBumper; }
@@ -347,7 +346,6 @@ class Panel {
           el("span", { class: "muted", text: T.summaryCapsules + bench.summary.colliders })]),
         el("div", { class: ragClass, text: ragText }),
         el("div", { class: "row", style: "margin-top:6px" }, [
-          el("label", null, [this.colliderBox, T.lblCapsules]),
           el("label", null, [this.bumperBox, T.lblBumper])]),
         el("div", { class: "muted", text: T.capsulesNote })]));
     }
@@ -404,7 +402,7 @@ class Panel {
     this.state = el("pre");
     this.command = el("pre");
     this.note = el("div", { class: "muted" });
-    this.error = el("div", { class: "err" });
+    this.error = el("div", { class: "err", role:"alert" });
     root.appendChild(el("section", { class: "session-section" }, [el("details", null, [el("summary", { text: T.secState }),
       el("div", { class: "muted", text: T.lastCall }), this.lastCall,
       el("div", { class: "muted", text: T.stateLine }), this.state,
@@ -587,7 +585,7 @@ class Panel {
       unknown:fileState.counts.unknown,included:fileState.counts.inspectionVisible});
 
     // capsules
-    if (this.colliderBox) { this.colliderBox.checked = view.colliders; this.bumperBox.checked = view.bumper; }
+    if (this.bumperBox) this.bumperBox.checked = view.bumper;
 
     // colouring
     for (const [mode, r] of this.colourRadios) r.checked = (mode === view.colouring);

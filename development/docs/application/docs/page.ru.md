@@ -24,7 +24,7 @@ python mb.py web body.nif --tri body.tri --out page.html
 python mb.py serve --root "D:\SteamLibrary\steamapps\common\SkyrimVR\Data"
 ```
 
-Доступны **Морфы**, **Коллайдеры** и **Физика**.
+Доступны **Морфы** и **Физика** (Havok, CBPC, FSMP).
 Встроенной вкладки Body Slots нет.
 Правка настроек, пределы FSMP и редактирование исходников CBPC описаны
 в [руководстве рабочего пространства](workspace.ru.md#физическая-конфигурация). Сферы и капсулы CBPC

@@ -2,9 +2,9 @@
 
 Верстак для Windows: меши Skyrim NIF/TRI, морфы, шары охвата и капсулы столкновений
 скелета. В версии 0.10.0 можно искать морфы по нескольким частям имени и листать результаты.
-Вкладки Морфы, Коллайдеры и Физика дополняют CLI, HTTP API и браузерные плагины.
-Физика редактирует настройки FSMP/CBPC и показывает заданные пределы FSMP,
-сферы и капсулы CBPC на загруженном скелете в исходной позе. Встроенной вкладки Body Slots нет.
+В develop раздел **Физика** объединяет **Havok**, **CBPC** и **FSMP**. Сравните все три слоя
+на одном скелете в исходной позе и [сохраните настройки](development/docs/application/docs/workspace.ru.md)
+в общей рабочей области JSON. Встроенной вкладки Body Slots нет.
 
 [English](README.md) · [Руководство](development/docs/application/README.ru.md) ·
 [Установка](development/docs/application/docs/install-layout.ru.md) · [Первый запуск](development/docs/application/docs/quickstart.ru.md)

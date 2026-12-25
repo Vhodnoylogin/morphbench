@@ -2,12 +2,26 @@
 
 Russian: [workspace.ru.md](workspace.ru.md).
 
-This workspace enables **Morphs**, **Colliders** and **Physics**, including
+This workspace enables **Morphs** and **Physics** (Havok, CBPC, FSMP), including
 keyboard navigation. **Body Slots** has no built-in tab: its future interface will be a
 plugin. Old links to unavailable modes open Morphs.
 A second row holds the current mode's tabs. Models and parts stay on the left, the 3D view
-in the centre, and the current inspector on the right. Colliders shows ragdoll capsules.
-Physics edits FSMP and CBPC source settings and shows configured limits and collision shapes at rest.
+in the centre, and the current inspector on the right. Choose **Havok**, **CBPC** or **FSMP** to edit.
+The inspector checkboxes control visibility independently. Show all three at once or
+hide individual layers without dropping their edits.
+
+| Tab | Preview | Separate download |
+|---|---|---|
+| Havok | Translucent capsules with square endpoints. Rings identify the selection | Skeleton NIF and optional PPB settings |
+| CBPC | Pink contact shapes with dots at the centres for the chosen weight | TXT |
+| FSMP | Green crosses at joint origins and supported motion limits. Dashed guides use mesh frames | XML |
+
+**Save all · JSON** includes skeleton edits, capsule selection, PPB settings and link,
+one CBPC and one FSMP document with their edits, preview weight, active tab and layer visibility.
+Apply or discard pending text edits first. Load the same original skeleton and choose
+**Open JSON** to resume. Model and skeleton files remain external. Download the individual
+files for use in game. Save skeleton edits before changing skeletons. Use a separate morph preset.
+
 [Placement](slots.md) scripted APIs remain available.
 
 Enabled plugins are full workspace tabs in the same top navigation, marked **Plugin**.
@@ -24,11 +38,11 @@ Search ignores case, accepts either slash direction and matches all space-separa
 Typing does not open a file. Enter opens a unique match; otherwise choose from the filtered
 list. Clear the field to restore the catalogue. The query survives opening another model.
 
-Colliders has **Edit capsules** and **Display** tabs. Skeleton geometry and PPB settings use
+Havok offers **Edit capsules** and **Display**. Skeleton geometry and PPB settings use
 the same capsule editor; PPB is a source of settings, not a separate editing mode. Old links
 and saved recipes that select the former PPB tab open Edit capsules while retaining their data.
 
-`bench.workspace_modes()` returns the enabled browser modes. `workspace_mode()` and numeric
+`bench.workspace_modes()` keeps the existing keys. `colliders` opens Havok and `physics` serves CBPC and FSMP. `workspace_mode()` and numeric
 CLI/HTTP operations retain their existing scripted contract, including experimental modes.
 Opening their saved recipes in the browser keeps the data and returns navigation to Morphs.
 
@@ -54,7 +68,7 @@ and verify the effective values and asset paths there.
 
 ## Collision capsules
 
-In **Colliders → Edit capsules**, choose a capsule from the list or **Alt + click** on its
+In **Physics → Havok → Edit capsules**, choose a capsule from the list or **Alt + click** on its
 projected surface. **Shift + left-drag** selects the capsule under the pointer and moves it
 in the camera plane. The selected capsule also has a central circular handle that can be dragged
 without Shift. An empty Shift-drag leaves the scene unchanged. Change the camera angle to move
@@ -76,7 +90,7 @@ recipe can produce a new NIF through the CLI without a browser.
 
 ## Capsule sources and saving
 
-In **Colliders → Edit capsules**, the source and saving controls also open an existing
+In **Physics → Havok → Edit capsules**, the source and saving controls also open an existing
 `PPB_tuning.txt`. Keep the capsule selected in the common editor and choose the source record
 to associate with it. There is one NIF capsule selection for the picture and the source controls.
 The record association stays explicit: the editor does not guess a matching bone, side or list
@@ -110,16 +124,16 @@ data. Explicitly associating another skeleton with an open body still preserves 
 
 ## Physics configuration
 
-In **Physics → Configuration**, open an existing **FSMP XML** or **CBPC TXT**. Raw XML/TXT
+Under **Physics**, choose **FSMP → Open XML** or **CBPC → Open TXT** in **Configuration**. Raw XML/TXT
 import and **Validate and apply text** need the local server. Import parses the supplied text;
 it does not read an installed provider or write a game file. A saved workspace JSON contains
-the normalized document and edits and can reopen in a standalone HTML viewer without a server.
+the normalized documents and edits and can reopen in a standalone HTML viewer without a server.
 
-The Physics tabs show explicit FSMP XML links attached to the loaded NIF scene.
+The FSMP tab shows explicit FSMP XML links attached to the loaded NIF scene.
 They remain visible before an XML is imported. Open a preview document explicitly.
 The viewer compares the imported filename with the names in the links. Windows
 or MO2 path resolution and runtime binding require separate verification.
-When switching models in the same browser tab, the open FSMP XML and applied
+When switching models in the same browser tab, the open FSMP XML, CBPC TXT and applied
 edits follow the session. If the new NIF differs, the panel identifies the
 model that was open at import. The ranges still preview the open document.
 
@@ -140,7 +154,7 @@ Applying Source without typing retains the authoritative exported text, includin
 original line endings. Deliberate textarea edits establish a new baseline with the
 browser's LF line endings. Numeric controls continue to preserve original source spans.
 
-In **Physics → Ranges**, supported FSMP generic constraints show nominal configured limits at
+In **Physics → FSMP → Ranges**, supported FSMP generic constraints show nominal configured limits at
 the supplied rest node frames. Linear axes/boxes are in the provider's configured units;
 angular arcs are visual glyphs in radians, with a visual radius. Preview compares limits
 in Float32. A lower limit above its upper
@@ -151,7 +165,7 @@ center-of-mass transform on the body selected by the authored frame keeps its ra
 table and withholds the spatial guide. A transform on the partner body leaves the
 nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
 only in the selected mesh, its unique rest transform including the authored file root can
-supply a blue guide. `mesh_guide` gives the source block, NIF digest, XML declaration,
+supply a dashed guide. `mesh_guide` gives the source block, NIF digest, XML declaration,
 origin and axes. Its `mesh_lines` overlay is separate from skeleton `world_origin` and
 `lines`. This requires the original mesh path and bytes, one matching XML declaration
 by filename, and a unique valid driver. Reimport old XML documents to bind the digest.
@@ -203,7 +217,7 @@ scrubbing in this iteration.
 
 Save this diagnostic example as
 `physics-ranges.xml` outside the installation, then open it in
-**Physics → Configuration → Open configuration**, with a human skeleton containing
+**Physics → FSMP → Configuration → Open XML**, with a human skeleton containing
 `NPC Spine1 [Spn1]` and `NPC Spine2 [Spn2]`. This is a diagnostic example, not a game preset.
 Open **Ranges** to see its translation box and angular guides. In **Configuration**, filter
 `linearUpperLimit.x`, change `5` to `15`, and leave the field: the box should extend along one
@@ -248,6 +262,12 @@ exactly `method` and `args`, for example:
 ```json
 {"method":"physics_set","args":["f12",0.5]}
 ```
+
+The optional browser field `physicsView` stores the selected format and layer visibility.
+Each format in `actions` has a `physics_replace` followed by its own `physics_set` actions.
+The active document comes last when loaded. CLI `--config-out` exports the last document.
+In Python and JavaScript, pass `"fsmp"` or `"cbpc"` to `physics_state`, `physics_edits`,
+`physics_export` or `physics_envelopes` to inspect a document without switching editors.
 
 Use field IDs from the document's `fields` after `physics_replace`. A new import can
 associate the same IDs with different settings. Address capsules by bone name and

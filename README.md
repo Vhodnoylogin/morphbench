@@ -2,9 +2,9 @@
 
 A Windows workbench for Skyrim NIF/TRI meshes, morphs, bounds and skeleton collision
 capsules. Version 0.10.0 adds multi-term search and paging to the morph sliders.
-The Morphs, Colliders and Physics tabs complement CLI/HTTP automation and browser plugins.
-Physics edits existing FSMP/CBPC settings and previews configured FSMP limits and
-CBPC spheres and capsules on the loaded skeleton at rest. Body Slots has no built-in tab.
+On develop, **Physics** groups **Havok**, **CBPC** and **FSMP**. Compare all three layers
+on one rest skeleton and [save the setup](development/docs/application/docs/workspace.md)
+as a single JSON workspace. Body Slots has no built-in tab.
 
 [Русская версия](README.ru.md) · [User guide](development/docs/application/README.md) ·
 [Installation](development/docs/application/docs/install-layout.md) · [Quick start](development/docs/application/docs/quickstart.md)

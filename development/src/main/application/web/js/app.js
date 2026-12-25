@@ -4,7 +4,7 @@
 const POSITION_METHODS = new Set(["set_slider", "set_sliders", "reset_sliders", "morph_restore", "addon_set_morphs", "addon_reset_morphs"]);
 const CAMERA_METHODS = new Set(["orbit", "pan", "pan_by", "zoom", "zoom_at"]);
 const COLOUR_METHODS = new Set(["colour_by"]);
-const PHYSICS_NAVIGATION_KEY = "morphbench.fsmp-next-model.v1";
+const PHYSICS_NAVIGATION_KEY = "morphbench.physics-next-model.v2";
 
 function restorePhysicsForModel(bench) {
   if (!bench.server) return false;
@@ -18,11 +18,11 @@ function restorePhysicsForModel(bench) {
   if (!raw) return false;
   try {
     storage.removeItem(PHYSICS_NAVIGATION_KEY);
-    const {target,document,edits}=JSON.parse(raw);
+    const {target,actions,physicsView}=JSON.parse(raw);
     const url=new URL(window.location.href);
-    if(target!==url.pathname+url.search||document?.kind!=="fsmp")return false;
-    bench.workspace_replay([{method:"physics_replace",args:[document]},
-      ...Object.entries(edits).map(([id,value])=>({method:"physics_set",args:[id,value]}))]);
+    if(target!==url.pathname+url.search)return false;
+    if(actions.some(a=>!["physics_replace","physics_set","physics_weight"].includes(a.method)))return true;
+    bench.workspace_replay(actions,physicsView,{preservePPB:true});
     return false;
   } catch (_) {
     return true;
@@ -63,13 +63,19 @@ class App {
     this.addons = new AddonHost(this);
   }
   preservePhysicsForModel(target) {
-    const {document,edits}=this.bench.physics_state();
-    if (document?.kind !== "fsmp") return true;
+    if(this.editorPanel?.hasDraft()) {
+      this.panel.error.textContent=T.edApplyBeforeExport;
+      return false;
+    }
+    const recipe=this.bench.physics_recipe();
+    if(!recipe.actions.some(a=>a.method==="physics_replace")&&this.bench.workspace_state().mode!=="physics")return true;
     try {
       const url=new URL(target,window.location.href);
-      if(!Object.hasOwn(document,"sourceMesh"))document.sourceMesh=null;
+      for(const {method,args} of recipe.actions) {
+        if(method==="physics_replace"&&args[0].kind==="fsmp"&&!Object.hasOwn(args[0],"sourceMesh"))args[0].sourceMesh=null;
+      }
       window.sessionStorage.setItem(PHYSICS_NAVIGATION_KEY,JSON.stringify({
-        target:url.pathname+url.search,document,edits}));
+        target:url.pathname+url.search,...recipe}));
       return true;
     } catch (_) {
       this.panel.error.textContent=T.edFsmpStoreError;
@@ -99,7 +105,7 @@ class App {
     if ((method.startsWith("collider_") && !["collider_select","collider_edit_state"].includes(method)) || ["ppb_to_collider","ppb_from_collider","ppb_link","ppb_set","workspace_replay"].includes(method)) this.refreshColliders();
     this.panel.refresh(positions);
     if (!CAMERA_METHODS.has(method) && !POSITION_METHODS.has(method)) {
-      if(this.editorPanel) this.editorPanel.refresh();
+      if(this.editorPanel) this.editorPanel.refresh(method);
       if(this.workspace) this.workspace.refresh();
     }
     if (["workspace_mode", "workspace_tab", "workspace_replay"].includes(method)) this.updateWorkspaceUrl();

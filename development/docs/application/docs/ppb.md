@@ -7,7 +7,7 @@ an edited **new file**. The source editor preserves comments, command order, dup
 unknown text, UTF-8 BOM and original line endings. An edit replaces only the selected decimal
 number's source span. Exporting without edits reproduces the imported UTF-8 text exactly.
 
-These controls are part of **Colliders → Edit capsules**, in its source and saving area.
+These controls are part of **Physics → Havok → Edit capsules**, in its source and saving area.
 PPB is a settings source for the common capsule editor, not a separate tab. Links and recipes
 that selected the former PPB tab now open Edit capsules without discarding source data or edits.
 

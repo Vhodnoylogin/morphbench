@@ -64,6 +64,28 @@ class CBPCWindowTests(unittest.TestCase):
                 self.assertEqual(report["runtimeChecks"]["handContact"], "unverified")
                 self.assertEqual(report["runtimeChecks"]["cbpcEventPoseAlignment"], "unverified")
 
+    def test_held_wand_keeps_planned_gap_slot_samples_and_node_deliveries_separate(self):
+        trace = json.loads((common.HERE / "game/fixtures/cbpc-held.json").read_bytes())
+        late = trace["probes"]["t24/probe6"]
+        self.assertEqual(late["nodeCallbackUs"][0] - late["sampleUs"][-1], 235268)
+        # One node can cover several slots. Only their sampled gaps are slot-specific.
+        for key, slot, overlaps, count in (("t24/probe4", 38, slice(0), 1),
+                                            ("t24/probe4", 43, slice(1), 1),
+                                            ("t24/probe6", 20, slice(-1, None), 0),
+                                            ("t27/probe1", 38, slice(4, -1), 11)):
+            with self.subTest(probe=key, slot=slot):
+                row = trace["probes"][key]
+                times = row["sampleUs"]
+                self.assertLess(row["aimUs"], times[0])
+                self.assertLess(row["predictedGapGU"], 0)
+                actor, node, name = row["actor"], row["node"], trace["eventName"]
+                callbacks = [(t, actor, name, node) for t in row["nodeCallbackUs"]]
+                samples = zip(times, row["gapGU"][str(slot)], strict=True)
+                result = cbpc_probe_window(samples, callbacks, actor=actor, node=node, event_name=name)
+                self.assertEqual(result["overlapSampleUs"], times[overlaps])
+                self.assertEqual(result["deliveryUs"], row["nodeCallbackUs"][:count])
+                self.assertEqual(len(result["deliveryUs"]), count)
+
     def test_probe_deliveries_belong_to_one_window_and_one_receiver(self):
         target = dict(actor=42, node="Hand", event_name="Collision")
         events = [(10, 42, "Collision", "Hand"), (11, 43, "Collision", "Hand"),

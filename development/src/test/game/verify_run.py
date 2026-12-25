@@ -3,7 +3,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
-from math import dist, isclose, sumprod
+from math import dist, isclose, isfinite, sumprod
 from pathlib import Path
 
 from engines import check_engines, require
@@ -58,7 +58,7 @@ def check(managed):
     handles, scale, thighs, windows, readings = {}, {}, {}, [], []
     player = None
     membership = {local: Counter() for local in ACTORS}
-    sequence = time = poses = max_local = max_world = 0
+    sequence = time = poses = max_local = max_world = max_export = 0
     epoch = None
     for i, step in enumerate(steps):
         data = read(run / f"step-{i:03d}.json")
@@ -117,20 +117,29 @@ def check(managed):
                     "Hand radius mismatch")
             for suffix, key in [("A", "p1"), ("B", "p2")]:
                 point = shape["local"+suffix if world else suffix.lower()]
-                max_local = max(max_local, dist(point, [x*scale[fid] for x in expected[name][key]]))
+                exported = [x*scale[fid] for x in expected[name][key]]
+                local_error = dist(point, exported)
+                require(isfinite(local_error), "Invalid hand endpoint")
+                max_local = max(max_local, local_error)
                 if world:
-                    max_world = max(max_world, dist(project(body["bodyWorld"], point), shape[suffix.lower()]))
+                    measured = shape[suffix.lower()]
+                    world_error = dist(project(body["bodyWorld"], point), measured)
+                    export_error = dist(project(body["bodyWorld"], exported), measured)
+                    require(isfinite(world_error) and isfinite(export_error), "Invalid world endpoint")
+                    max_world = max(max_world, world_error)
+                    max_export = max(max_export, export_error)
     engines = check_engines(readings, {20: player, **handles}, cell) if readings else {}
     if not handles and engines:
         return dict(run=run.name, **engines)
-    require(max_local < .0001 and max_world < .005, "Endpoint discrepancy")
+    require(max_local < .0001 and max(max_world, max_export) < .005, "Endpoint discrepancy")
     require(isclose(thighs[0x901], 3*thighs[0x900], abs_tol=.0001), "Missing marker")
     require(poses >= 10 and all(set(group) == {"cell_world", "detached"} for group in membership.values()),
             "No independent before/after observation")
     if cell == int(REALM, 16):
         require({int(w["actor"], 16) for w in windows} == set(handles), "Missing VR capture")
     return dict(run=run.name, poses=poses, handSamples=membership, maxEndpointError=max_local,
-                maxWorldError=max_world, thighRadii=thighs, observations=windows, **engines)
+                maxWorldError=max_world, maxExportWorldError=max_export,
+                thighRadii=thighs, observations=windows, **engines)
 
 
 def compare_controls(positive, negative):

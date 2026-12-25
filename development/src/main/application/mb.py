@@ -194,14 +194,28 @@ def cmd_missing(args) -> int:
 
 
 def _sliders(bench: MorphBench, pairs) -> None:
-    """`--slider NAME=NUMBER` keys into the facade's set_slider."""
-    for pair in pairs:
-        name, _, value = pair.partition("=")
+    """Append fresh names together. On error replay in order for the first diagnostic."""
+    def parsed():
+        for pair in pairs:
+            name, _, value = pair.partition("=")
+            try:
+                amount = float(value)
+            except ValueError:
+                raise ValueError(t("cli.err.sliderPair", value=pair)) from None
+            yield name.strip(), amount
+
+    if not pairs:
+        return
+    if isinstance(pairs, (list, tuple)) and len(pairs) > 1 and not bench.sliders():
         try:
-            amount = float(value)
-        except ValueError:
-            raise ValueError(t("cli.err.sliderPair", value=pair)) from None
-        bench.set_slider(name.strip(), amount)
+            values = dict(parsed())
+            if len(values) == len(pairs):
+                bench.set_sliders(values)
+                return
+        except (ValueError, KeyError):
+            pass
+    for name, value in parsed():
+        bench.set_slider(name, value)
 
 
 def cmd_strain(args) -> int:

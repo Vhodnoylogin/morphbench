@@ -151,6 +151,31 @@ console.log(JSON.stringify({attempts,cleared:bench.set_slider("Up","0")}));
         self.assertEqual(result["attempts"], [{"rejected": True, "sliders": {"Up": 0.5}}] * 3)
         self.assertEqual(result["cleared"], {})
 
+    def test_merge_and_replace_are_explicit_and_match_both_facades(self):
+        bench = common.bench(self.root, common.sample_model(), common.sample_morphs())
+        bench.set_slider("Up", .5)
+        selectors = ["Up", "Empty", "up", "other", None, []]
+        result = run_browser(self, self.root, WebPage(bench).payload(), """
+const b=new BenchMirror(DATA), names=input.selectors.map(key=>b.has_morph(key));
+const merged=b.set_sliders({Tip:.25});
+let rejected=false;
+try{b.set_sliders({Up:0,missing:1},{replace:true});}catch(e){rejected=true;}
+const previous=b.sliders(),replaced=b.set_sliders({Wide:1},{replace:true});
+const moved=Array.from(b.deformed("body")),unchanged=b.set_sliders({});
+const cleared=b.set_sliders({},{replace:true});
+console.log(JSON.stringify({names,merged,rejected,previous,replaced,moved,unchanged,cleared,base:Array.from(b.deformed("body"))}));
+""", selectors=selectors)
+        self.assertEqual(result["names"], [True, True, False, False, False, False])
+        self.assertEqual(result["names"], [bench.has_morph(name) for name in selectors])
+        self.assertEqual(result["merged"], bench.set_sliders({"Tip": .25}))
+        self.assertTrue(result["rejected"])
+        self.assertEqual(result["previous"], result["merged"])
+        self.assertEqual(result["replaced"], bench.set_sliders({"Wide": 1}, replace=True))
+        self.assertEqual(result["moved"], bench.deformed("body").reshape(-1).tolist())
+        self.assertEqual(result["unchanged"], result["replaced"])
+        self.assertEqual(result["cleared"], bench.set_sliders({}, replace=True))
+        self.assertEqual(result["base"], bench.deformed("body").reshape(-1).tolist())
+
     def test_cli_saved_neutral_weight_resets_an_existing_browser_session(self):
         source, session = self.root / "contacts.txt", self.root / "contacts-session.json"
         source.write_text("[A]\n0,0,0,1 | 1,0,0,2\n", encoding="utf-8")

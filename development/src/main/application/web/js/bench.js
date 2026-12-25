@@ -14,15 +14,16 @@ class BenchMirror {
     this.settings = data.settings;
     this.server = data.server || null;         // mesh list and environment - only when served
     this.shapes = new Map(data.shapes.map((raw) => [raw.name, new Shape(raw)]));
-    this.morphList = data.morphs;
-    this.deltas = {};
+    this.morphList = Object.freeze(data.morphs.slice());
+    this._morphNames = new Set(this.morphList);
+    this.deltas = Object.create(null);
     for (const morph in data.deltas) {
-      this.deltas[morph] = {};
+      this.deltas[morph] = Object.create(null);
       for (const shape in data.deltas[morph]) this.deltas[morph][shape] = new Deltas(data.deltas[morph][shape]);
     }
-    this.strainData = {};
+    this.strainData = Object.create(null);
     for (const morph in data.strain) {
-      this.strainData[morph] = {};
+      this.strainData[morph] = Object.create(null);
       for (const shape in data.strain[morph]) this.strainData[morph][shape] = new Strain(data.strain[morph][shape]);
     }
     this.targets = data.targets;
@@ -99,6 +100,7 @@ class BenchMirror {
   shape_names() { return Array.from(this.shapes.keys()).sort(); }
   shape(name) { const s = this.shapes.get(name); if (!s) throw new Error(say(T.errNoShape, { name })); return s; }
   morphs() { return this.morphList.slice(); }
+  has_morph(name) { return this._morphNames.has(name); }
   presets() { return this.view.presets; }
   visible_shapes() { return this.shape_names().filter((name) => this._inspection_exclusion(name)===null); }
   respect_file_visibility(on=true,show_hidden=false) {
@@ -128,10 +130,12 @@ class BenchMirror {
 
   // sliders
   set_slider(name, value) { return this.set_sliders({ [name]: value }); }
-  set_sliders(values) {
+  set_sliders(values, {replace=false}={}) {
+    if(!values || ![null,Object.prototype].includes(Object.getPrototypeOf(values)) || typeof replace!=="boolean")
+      throw new TypeError(T.edInvalid);
     const entries = Object.entries(values);
-    if (!entries.length) return this.sliders();
-    return this._applySliderEntries(entries, new Map(this._sliders));
+    if (!entries.length) return replace ? this.reset_sliders() : this.sliders();
+    return this._applySliderEntries(entries, replace ? new Map() : new Map(this._sliders));
   }
   _applySliderEntries(entries, candidate) {
     const next = this._stageSliderEntries(entries, candidate);
@@ -141,7 +145,7 @@ class BenchMirror {
   }
   _stageSliderEntries(entries, candidate) {
     for (const [name, value] of entries) {
-      if (!this.morphList.includes(name)) throw new Error(say(T.errNoSlider, { name }));
+      if (!this.has_morph(name)) throw new Error(say(T.errNoSlider, { name }));
       const amount = Number(value);
       if (!Number.isFinite(amount)) throw new RangeError(say(T.errSliderValue, { name }));
       if (!Number.isFinite(Math.fround(amount))) throw new RangeError(say(T.errSliderFloat, { name }));

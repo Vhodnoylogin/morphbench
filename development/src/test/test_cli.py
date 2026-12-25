@@ -38,6 +38,35 @@ def run(argv, cfg) -> str:
     return out.getvalue()
 
 
+class TestSliderArguments(unittest.TestCase):
+    def test_fresh_names_use_one_batch_and_preserve_the_cli_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bench = common.bench(tmp, common.sample_model(), common.sample_morphs())
+            with mock.patch.object(bench, "set_sliders", wraps=bench.set_sliders) as apply:
+                mb._sliders(bench, [" Tip = -1.5e-1 ", "Wide=0", "Up=.5"])
+                apply.assert_called_once_with({"Tip": -.15, "Wide": 0, "Up": .5})
+            self.assertEqual(list(bench.sliders().items()), [("Tip", -.15), ("Up", .5)])
+
+    def test_order_diagnostics_and_partial_success_match_individual_edits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bench = common.bench(tmp, common.sample_model(), common.sample_morphs())
+            for args in (["Up=1", "Tip=1", "Up=0", "Up=.5"], ["Wide=.5", "bad", "unknown=1"],
+                         ["Wide=.5", "missing=1", "bad"], ["Tip=1", "Wide=1e100"], ["Up=0", "Up=nan"]):
+                for initial in ({}, {"Empty": 1, "Up": .25}):
+                    def run(batches):
+                        bench.set_sliders(initial, replace=True)
+                        error = None
+                        try:
+                            for batch in batches:
+                                mb._sliders(bench, batch)
+                        except (KeyError, ValueError) as exc:
+                            error = type(exc), str(exc)
+                        return error, list(bench.sliders().items()), bench.deformed("body").tobytes()
+
+                    with self.subTest(args=args, initial=initial):
+                        self.assertEqual(run([args]), run([[item] for item in args]))
+
+
 class TestBoundsOutputRefusals(unittest.TestCase):
 
     def test_existing_output_is_a_concise_refusal_and_preserves_both_files(self):

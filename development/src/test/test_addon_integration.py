@@ -127,6 +127,45 @@ console.log(JSON.stringify({state,geom,view,scene:b.addon_scene(),after:b.addon_
         self.assertTrue(result["badView"])
         self.assertTrue(result["badPan"])
 
+    def test_sdk_morph_shortcuts_use_v1_and_cannot_skip_generation_or_validation(self):
+        scripts = ("js/addon_session.js", "js/addons.js", "addon-sdk.js")
+        code = "\n".join((ROOT / "web" / file).read_text(encoding="utf8") for file in scripts)
+        result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), """
+const events={}, messages=[], window={setTimeout,clearTimeout,
+  addEventListener(key,fn){events[key]=fn;},
+  postMessage(data){events.message({source:this.parent,data});}};
+""" + code + """
+(async()=>{
+  const b=new BenchMirror(DATA), host=Object.create(AddonHost.prototype);
+  let generation=1;
+  host.frame={contentWindow:window};host.generation=1;host.active="sample";
+  host.json=async()=>({addons:[{id:"sample",enabled:true,compatible:true,generation}]});
+  host.close=()=>{host.frame=null;};
+  host.app={bench:b,invoke:(method,...args)=>b[method](...args)};
+  window.parent={postMessage(data){
+    messages.push([data.apiVersion,data.method]);
+    host.receive({source:window,data:structuredClone(data)});
+  }};
+  const api=window.MorphbenchAddon;
+  const after=await api.morphs.set({Up:.5,Wide:1});
+  const same=await api.request("morphs.get"),errors=[];
+  try{await api.morphs.set({Up:.75,unknown:1});}catch(e){errors.push(e.code);}
+  const unchanged=await api.morphs.get(),reset=await api.morphs.reset();
+  generation++;
+  try{await api.morphs.set({Up:.5});}catch(e){errors.push(e.code);}
+  console.log(JSON.stringify({after,same,unchanged,reset,errors,messages,closed:!host.frame,
+    frozen:Object.isFrozen(api)&&Object.isFrozen(api.morphs),active:b.sliders()}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""")
+        self.assertEqual(result["after"], self.bench.addon_set_morphs({"Up": .5, "Wide": 1}))
+        self.assertEqual(result["after"], result["same"])
+        self.assertEqual(result["unchanged"], result["same"])
+        self.assertEqual(result["reset"], self.bench.addon_reset_morphs())
+        self.assertEqual(result["active"], {})
+        self.assertEqual(result["messages"], [[1, "morphs." + x] for x in ("set", "get", "set", "get", "reset", "set")])
+        self.assertEqual(result["errors"], ["invalidParams", "staleGeneration"])
+        self.assertTrue(result["frozen"] and result["closed"])
+
     def test_actual_message_bridge_rejects_spoofs_unknown_methods_and_disabled_frames(self):
         code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8") + "\n" + (ROOT / "web/js/addons.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """

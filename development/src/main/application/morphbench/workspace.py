@@ -629,16 +629,18 @@ class AddonSessionMixin:
     def addon_set_morphs(self, values: dict) -> dict:
         self._require()
         # The facade may expose only a subset of the underlying TRI.
-        names = self.addon_morphs()["names"]
-        if (not isinstance(values, dict) or any(
-                name not in names or isinstance(value, bool) or not isinstance(value, (int, float))
-                for name, value in values.items())):
+        if not isinstance(values, dict):
+            raise ValueError(t("err.addonParams"))
+        names = self.morphs() if self.morph_set else []
+        allowed = set(names) if len(values) > 1 else names
+        if any(name not in allowed or isinstance(value, bool) or not isinstance(value, (int, float))
+               for name, value in values.items()):
             raise ValueError(t("err.addonParams"))
         try:
-            self.set_sliders(values)
+            result = self.set_sliders(values)
         except ValueError:
             raise ValueError(t("err.addonParams")) from None
-        return self.addon_morphs()
+        return {"names": names, "values": result}
 
     def addon_reset_morphs(self) -> dict:
         self.reset_sliders()

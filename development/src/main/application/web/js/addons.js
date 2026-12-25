@@ -305,7 +305,7 @@ class AddonHost {
           this.params(params,["values"],["values"]);
           if(!bench.is_open())throw this.failure("noMesh",T.addonNoMesh);
           if(!params.values||typeof params.values!=="object"||Array.isArray(params.values)||Object.entries(params.values).some(
-            ([name,value])=>!bench.morphs().includes(name)||typeof value!=="number"||!Number.isFinite(value)))throw this.failure("invalidParams");
+            ([name,value])=>!bench.has_morph(name)||typeof value!=="number"||!Number.isFinite(value)))throw this.failure("invalidParams");
           reply.result=invoke("addon_set_morphs",params.values);break;
         case "morphs.reset":this.params(params,[]);reply.result=invoke("addon_reset_morphs");break;
         case "scene.get":this.params(params,[]);reply.result=bench.addon_scene();break;

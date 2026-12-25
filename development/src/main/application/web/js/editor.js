@@ -227,7 +227,7 @@ Object.assign(BenchMirror.prototype,{
     return this.physics_update({[id]:value});
   },
   physics_update(values) {
-    if(!values||typeof values!=="object"||Array.isArray(values))editorError("values");
+    if(!values||![null,Object.prototype].includes(Object.getPrototypeOf(values)))editorError("values");
     const owner=editorOwner(this),candidate=owner.physics._stage();
     for(const [id,value] of Object.entries(values))candidate._edit(id,value);
     owner.checkRecipeSize({physics:candidate});

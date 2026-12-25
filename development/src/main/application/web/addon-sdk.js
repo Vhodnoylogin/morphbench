@@ -121,5 +121,10 @@
     connection = null;
   });
 
-  global.MorphbenchAddon = Object.freeze({ connect: connect, request: request, on: on });
+  const morphs = Object.freeze({
+    get: () => request("morphs.get"),
+    set: values => request("morphs.set", {values}),
+    reset: () => request("morphs.reset")
+  });
+  global.MorphbenchAddon = Object.freeze({connect,request,on,morphs});
 })(window);

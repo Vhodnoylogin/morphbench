@@ -341,6 +341,11 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         self._require_morphs()
         return self.morph_set.names()
 
+    def has_morph(self, name: str) -> bool:
+        """Check a single TRI name without sorting every shape's sliders."""
+        return (isinstance(name, str) and self.morph_set is not None
+                and name in _unordered_names(self.morph_set, (name,)))
+
     def morph_deltas(self, shape: str, morph: str) -> dict | None:
         """The offsets of one morph on one shape: vertex numbers and the vectors they move
         by. None when the morph does not touch this shape."""

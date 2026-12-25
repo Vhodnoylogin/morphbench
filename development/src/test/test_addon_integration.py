@@ -127,6 +127,26 @@ console.log(JSON.stringify({state,geom,view,scene:b.addon_scene(),after:b.addon_
         self.assertTrue(result["badView"])
         self.assertTrue(result["badPan"])
 
+    def test_mirror_index_keeps_detached_names_and_honours_plugin_filters(self):
+        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
+        result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
+class Filtered extends BenchMirror {
+  morphs() { return super.morphs().filter(name => name === "Wide"); }
+}
+const b = new BenchMirror(DATA), filtered = new Filtered(DATA);
+b.addon_morphs().names.length = 0;
+DATA.morphs.length = 0;
+const full = b.addon_set_morphs({Up:.5});
+const initial = filtered.addon_set_morphs({Wide:.25});
+let error;
+try { filtered.addon_set_morphs({Wide:1, Up:.5}); } catch (e) { error = e.code; }
+console.log(JSON.stringify({full,initial,error,after:filtered.addon_morphs()}));
+""")
+        self.assertEqual(result["full"], self.bench.addon_set_morphs({"Up": .5}))
+        self.assertEqual(result["initial"], {"names": ["Wide"], "values": {"Wide": .25}})
+        self.assertEqual(result["error"], "invalidParams")
+        self.assertEqual(result["after"], result["initial"])
+
     def test_sdk_morph_shortcuts_use_v1_and_cannot_skip_generation_or_validation(self):
         scripts = ("js/addon_session.js", "js/addons.js", "addon-sdk.js")
         code = "\n".join((ROOT / "web" / file).read_text(encoding="utf8") for file in scripts)

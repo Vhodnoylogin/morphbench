@@ -99,7 +99,8 @@ class BenchMirror {
   show_colliders(on, bumper) { return this.view.show_colliders(on, bumper); }
   shape_names() { return Array.from(this.shapes.keys()).sort(); }
   shape(name) { const s = this.shapes.get(name); if (!s) throw new Error(say(T.errNoShape, { name })); return s; }
-  morphs() { return this.morphList.slice(); }
+  // Array.from keeps the fast copy path for a frozen list in Chromium.
+  morphs() { return Array.from(this.morphList); }
   has_morph(name) { return this._morphNames.has(name); }
   presets() { return this.view.presets; }
   visible_shapes() { return this.shape_names().filter((name) => this._inspection_exclusion(name)===null); }

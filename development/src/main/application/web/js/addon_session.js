@@ -74,7 +74,8 @@ Object.assign(BenchMirror.prototype, {
   addon_morphs() { return {names:this.morphs(),values:this.sliders()}; },
   _addonStageMorphs(values, {merge=false}={}) {
     if(!this.is_open())throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
-    const names=new Set(this.morphs());
+    // A custom facade can expose fewer names than its TRI contains.
+    const names=this.morphs===BenchMirror.prototype.morphs ? this._morphNames : new Set(this.morphs());
     const entries=values && typeof values==="object" && !Array.isArray(values) &&
       [null,Object.prototype].includes(Object.getPrototypeOf(values)) ? Object.entries(values) : null;
     if(!entries || entries.some(([name,value])=>!names.has(name)||typeof value!=="number"||!Number.isFinite(value)))

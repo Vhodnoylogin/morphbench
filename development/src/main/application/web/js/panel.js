@@ -133,12 +133,108 @@ class WorkspaceUI {
 
 // Search catalogue labels only; opening still uses the exact catalogue identity.
 function filterModels(entries, query) {
+  return filterLabels(entries, query, entry => [entry.name, entry.file, entry.folder].join(" "));
+}
+
+function filterLabels(entries, query, labelOf) {
   const normalize = (text) => text.toLowerCase().replace(/\\/g, "/");
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
   return entries.filter((entry) => {
-    const label = normalize([entry.name, entry.file, entry.folder].join(" "));
+    const label = normalize(labelOf(entry));
     return terms.every((term) => label.includes(term));
   });
+}
+
+// Keep the coefficient vector on the bench. Filtering only changes the visible controls.
+class MorphSliders {
+  constructor(app) {
+    this.app = app;
+    this.names = this.matches = app.bench.morphs();
+    this.size = app.bench.settings.sliderPageSize || this.names.length;
+    this.rows = new Map();
+    const range = app.bench.settings.sliderRange;
+    const empty = app.bench.is_open() ? T.noMorphFile : T.noMesh;
+    this.list = el("div");
+    this.search = el("input", {type:"search", placeholder:T.morphSearch, "aria-label":T.morphSearch,
+      "aria-controls":"morph-list", on:{input:() => this.filter()}});
+    this.list.id = "morph-list";
+    this.count = el("span", {class:"muted", role:"status", "aria-atomic":"true"});
+    const move = (text, label, step) => el("button", {type:"button", text, title:label, "aria-label":label,
+      "aria-controls":"morph-list", on:{click:() => this.page(this.start + step)}});
+    this.prev = move("‹", T.morphPrevious, -this.size);
+    this.next = move("›", T.morphNext, this.size);
+    this.tools = el("div", {class:"row morph-tools", on:{keydown:e => this.navigate(e)}},
+                    [this.search, this.prev, this.count, this.next]);
+    this.section = el("section", {"data-mode":"morphs", "data-tab":"sliders"}, [
+      el("h2", {text:T.secSliders}),
+      this.names.length ? this.tools : el("div", {class:"muted", text:empty}),
+      this.list,
+      el("div", {class:"row", style:"margin-top:6px"}, [
+        el("button", {text:T.btnResetSliders, on:{click:() => app.invoke("reset_sliders")}}),
+        el("span", {class:"muted", text:T.sliderRange + range[0] + " … " + range[1] + T.fromSettings})])]);
+    if (this.names.length) this.page(0);
+  }
+  filter() {
+    this.matches = filterLabels(this.names, this.search.value, name => name);
+    this.page(0);
+  }
+  navigate(event) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "PageDown") this.next.click();
+    else if (event.key === "PageUp") this.prev.click();
+    else if (event.target === this.search && event.key === "Enter") this.rows.values().next().value?.num.focus();
+    else if (event.target === this.search && event.key === "Escape") {
+      this.search.value = "";
+      this.filter();
+    } else return;
+    event.preventDefault();
+  }
+  page(start) {
+    this.start = start;
+    const total = this.matches.length, end = Math.min(total, start + this.size);
+    const active = document.activeElement;
+    this.prev.hidden = this.next.hidden = total <= this.size;
+    this.prev.disabled = start === 0;
+    this.next.disabled = end === total;
+    this.count.textContent = total ? (start + 1) + "–" + end + " / " + total : "0 / " + this.names.length;
+    this.count.setAttribute("aria-label", total ? say(T.morphPages, {first:start+1, last:end, total}) : T.morphEmpty);
+    this.rows.clear();
+    this.list.textContent = "";
+    for (const name of this.matches.slice(start, end)) this.addRow(name);
+    if (!total) this.list.appendChild(el("div", {class:"muted morph-empty", text:T.morphEmpty}));
+    this.refresh(this.app.bench.sliders());
+    if (!this.prev.hidden && (active === this.next || active === this.prev) && active.disabled)
+      (active === this.next ? this.prev : this.next).focus();
+    // A sticky search bar can still be visible several screens into the previous page.
+    if (this.section.parentElement && this.section.getBoundingClientRect().top < this.section.parentElement.getBoundingClientRect().top)
+      this.section.scrollIntoView({block:"start"});
+  }
+  addRow(name) {
+    const {sliderStep:step, sliderRange:[min, max]} = this.app.bench.settings;
+    const rng = el("input", {type:"range", min, max, step, "aria-label":name});
+    const num = el("input", {type:"number", step, "aria-label":name});
+    const sync = () => {
+      const values = this.app.bench.sliders();
+      const value = Object.hasOwn(values, name) ? values[name] : 0;
+      rng.value = value;
+      num.value = fmt(value);
+    };
+    const set = value => { if (this.app.invoke("set_slider", name, value) === undefined) sync(); };
+    rng.addEventListener("input", () => { num.value = rng.value; set(Number(rng.value)); });
+    num.addEventListener("change", () => set(num.validity.badInput ? NaN : Number(num.value)));
+    num.addEventListener("blur", sync);
+    const row = el("div", {class:"slider"}, [el("span", {class:"name", text:name, title:name}), rng, num]);
+    this.rows.set(name, {row, rng, num});
+    this.list.appendChild(row);
+  }
+  refresh(values) {
+    for (const [name, {row, rng, num}] of this.rows) {
+      const active = Object.hasOwn(values, name), value = active ? values[name] : 0;
+      if (document.activeElement !== rng) rng.value = value;
+      if (document.activeElement !== num) num.value = fmt(value);
+      row.classList.toggle("active", active);
+    }
+  }
 }
 
 // ---- side panel ----------------------------------------------------------------------------
@@ -267,7 +363,6 @@ class Panel {
     }
     this.morphSelect = el("select", { on: { change: () => this.onColour() } });
     this.morphSelect.appendChild(el("option", { value: "", text: T.optNoMorph }));
-    for (const m of bench.morphs()) this.morphSelect.appendChild(el("option", { value: m, text: m }));
     root.appendChild(el("section", { "data-tab": "display" }, [el("h2", { text: T.secColour }), modeRow,
       el("div", { class: "row", style: "margin-top:6px" }, [el("span", { class: "muted", text: T.colourMorphNote })]),
       this.morphSelect]));
@@ -293,31 +388,8 @@ class Panel {
         el("button", { text: T.btnLightDefaults, on: { click: () => this.resetLight() } }),
         el("span", { class: "muted", text: T.shadingIs + st.shading })])]));
 
-    // sliders
-    this.sliderRows = new Map();
-    const range = st.sliderRange, step = String(st.sliderStep);
-    const sliders = el("div");
-    for (const name of bench.morphs()) {
-      const rng = el("input", { type: "range", min: range[0], max: range[1], step: step, "aria-label": name });
-      const num = el("input", { type: "number", step: step, "aria-label": name });
-      const set = (value) => {
-        if (app.invoke("set_slider", name, value) === undefined) {
-          const previous = bench.sliders()[name] ?? 0;
-          rng.value = previous;
-          num.value = fmt(previous);
-        }
-      };
-      rng.addEventListener("input", () => { num.value = rng.value; set(Number(rng.value)); });
-      num.addEventListener("change", () => set(num.validity.badInput ? NaN : Number(num.value)));
-      const row = el("div", { class: "slider" }, [el("span", { class: "name", text: name, title: name }), rng, num]);
-      this.sliderRows.set(name, { row, rng, num });
-      sliders.appendChild(row);
-    }
-    root.appendChild(el("section", { "data-mode": "morphs", "data-tab": "sliders" }, [el("h2", { text: T.secSliders }),
-      bench.morphs().length ? sliders : el("div", { class: "muted", text: bench.is_open() ? T.noMorphFile : T.noMesh }),
-      el("div", { class: "row", style: "margin-top:6px" }, [
-        el("button", { text: T.btnResetSliders, on: { click: () => app.invoke("reset_sliders") } }),
-        el("span", { class: "muted", text: T.sliderRange + range[0] + " … " + range[1] + T.fromSettings })])]));
+    this.sliders = new MorphSliders(app);
+    root.appendChild(this.sliders.section);
 
     // bone legend
     this.legendSelect = el("select", { on: { change: () => this.refreshLegend() } });
@@ -499,7 +571,7 @@ class Panel {
       : T.frameCoversAll;
   }
 
-  refresh() {
+  refresh(updateSliders=true) {
     this.slotsPanel.refresh();
     const bench = this.bench, view = bench.view, state = view.as_dict();
     const preset = state.preset;
@@ -519,7 +591,11 @@ class Panel {
 
     // colouring
     for (const [mode, r] of this.colourRadios) r.checked = (mode === view.colouring);
-    this.morphSelect.value = view.highlightMorph || "";
+    if (!this.colourNamesReady && bench.workspace_state().tab === "display") {
+      for (const name of this.sliders.names) this.morphSelect.appendChild(el("option", {value:name, text:name}));
+      this.colourNamesReady = true;
+    }
+    if (this.colourNamesReady) this.morphSelect.value = view.highlightMorph || "";
     this.legendSection.style.display = view.colouring === "bone" && bench.shape_names().length ? "" : "none";
     if (view.colouring === "bone" && this.legendSelect.value && this.legendFor !== this.legendSelect.value) this.refreshLegend();
 
@@ -528,12 +604,7 @@ class Panel {
 
     // sliders
     const sliders = bench.sliders();
-    for (const [name, r] of this.sliderRows) {
-      const v = name in sliders ? sliders[name] : 0;
-      if (document.activeElement !== r.rng) r.rng.value = v;
-      if (document.activeElement !== r.num) r.num.value = fmt(v);
-      r.row.classList.toggle("active", name in sliders);
-    }
+    if (updateSliders) this.sliders.refresh(sliders);
 
     // the state and the command
     this.lastCall.textContent = this.app.lastCall || "—";

@@ -236,6 +236,7 @@ DEFAULTS = {
     "frameFill": 0.92,
     "sliderRange": [0.0, 1.0],
     "sliderStep": 0.01,
+    "sliderPageSize": 64,
     "orbitSensitivity": 0.4,
     "wheelZoomRate": 0.0015,
     # Generic anchor-placement authoring. Exporters impose their own format limits.

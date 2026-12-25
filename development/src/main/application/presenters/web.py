@@ -166,6 +166,7 @@ class WebPage:
             "baseShape": str(cfg["baseShape"]),
             "sliderRange": [float(x) for x in cfg["sliderRange"]],
             "sliderStep": float(cfg["sliderStep"]),
+            "sliderPageSize": max(1, int(cfg["sliderPageSize"])),
             "orbitSensitivity": float(cfg["orbitSensitivity"]),
             "wheelZoomRate": float(cfg["wheelZoomRate"]),
             # The capsule layer: colour 0..255 and opacity 0..1 - the same keys as the

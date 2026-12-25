@@ -1,7 +1,8 @@
 "use strict";
 
 // ---- the page as a whole ---------------------------------------------------------------------
-const POSITION_METHODS = new Set(["set_slider", "set_sliders", "reset_sliders", "addon_set_morphs", "addon_reset_morphs"]);
+const POSITION_METHODS = new Set(["set_slider", "set_sliders", "reset_sliders", "morph_restore", "addon_set_morphs", "addon_reset_morphs"]);
+const CAMERA_METHODS = new Set(["orbit", "pan", "pan_by", "zoom", "zoom_at"]);
 const COLOUR_METHODS = new Set(["colour_by"]);
 const PHYSICS_NAVIGATION_KEY = "morphbench.fsmp-next-model.v1";
 
@@ -88,16 +89,19 @@ class App {
       return;
     }
     this.lastCall = "bench." + method + "(" + args.map((a) => JSON.stringify(a)).join(", ") + ")";
-    const replayedMorphs = method === "workspace_replay" && args[0]?.some(action => action.method === "morph_restore");
-    if (POSITION_METHODS.has(method) || replayedMorphs) this.refreshPositions();
+    const positions = POSITION_METHODS.has(method) ||
+      (method === "workspace_replay" && args[0].some(action => action.method === "morph_restore"));
+    if (positions) this.refreshPositions();
     if (COLOUR_METHODS.has(method)) this.refreshColours();
     if (method.startsWith("slots_") && !["slots_project","slots_state","slots_effective","slots_preview","slots_meshes","slots_anchors","slots_validate","slots_session","slots_recipe","slots_variants","slots_variant_preset"].includes(method)) {
       this.refreshSlots();
     }
     if ((method.startsWith("collider_") && !["collider_select","collider_edit_state"].includes(method)) || ["ppb_to_collider","ppb_from_collider","ppb_link","ppb_set","workspace_replay"].includes(method)) this.refreshColliders();
-    this.panel.refresh();
-    if(this.editorPanel) this.editorPanel.refresh();
-    if(this.workspace) this.workspace.refresh();
+    this.panel.refresh(positions);
+    if (!CAMERA_METHODS.has(method) && !POSITION_METHODS.has(method)) {
+      if(this.editorPanel) this.editorPanel.refresh();
+      if(this.workspace) this.workspace.refresh();
+    }
     if (["workspace_mode", "workspace_tab", "workspace_replay"].includes(method)) this.updateWorkspaceUrl();
     this.draw();
     if(this.addons)this.addons.changed(method);

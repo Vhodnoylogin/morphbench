@@ -237,6 +237,49 @@ document.querySelectorAll=()=>[];document.body=new ControlElement("body");
                            + "\n(async()=>{\n" + code
                            + "\n})().catch(error=>{console.error(error);process.exitCode=1;});", **values)
 
+    def test_slider_search_paging_keyboard_and_hidden_values(self):
+        bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs(), sliderPageSize=2)
+        self.payload = WebPage(bench).payload()
+        result = self.run_js(r'''
+const b=new BenchMirror(DATA), calls=[];
+const picker=new MorphSliders({bench:b,invoke(method,...args){
+  calls.push(method);
+  try {return b[method](...args);} catch (_) {return undefined;}
+}});
+const names=()=>Array.from(picker.rows.keys());
+const key=key=>picker.tools.events.keydown({key,target:picker.search,preventDefault(){}});
+const search=text=>{picker.search.value=text;picker.search.events.input();};
+const first=names();
+picker.search.focus();key("PageDown");
+const last=names(), end=picker.next.disabled && document.activeElement===picker.search;
+key("PageUp");
+const start=picker.prev.disabled;
+b.set_slider("Wide",.25);
+search("  dE   wi  ");
+const found=names(), row=picker.rows.get("Wide"), value=row.num.value;
+key("Enter");
+const focus=document.activeElement===row.num;
+row.num.validity={badInput:true};row.num.value="";row.num.events.change();
+const restored=row.num.value;
+picker.search.focus();search("unknown name");
+const none=names();
+key("Escape");
+const cleared=names();
+picker.next.focus();picker.next.click();
+const usable=document.activeElement===picker.prev;
+console.log(JSON.stringify({first,last,end,start,found,value,focus,restored,none,cleared,usable,calls,state:b.sliders()}));
+''')
+        self.assertEqual(result["first"], bench.morphs()[:2])
+        self.assertEqual(result["last"], bench.morphs()[2:])
+        self.assertEqual(result["found"], ["Wide"])
+        self.assertEqual(float(result["value"]), .25)
+        self.assertEqual(result["restored"], result["value"])
+        self.assertEqual(result["none"], [])
+        self.assertEqual(result["cleared"], result["first"])
+        self.assertTrue(all(result[k] for k in ("end", "start", "focus", "usable")))
+        self.assertEqual(result["calls"], ["set_slider"])
+        self.assertEqual(result["state"], {"Wide": .25})
+
     def test_zip_controls_keep_endpoint_bytes_activation_and_retry_behavior(self):
         result = self.run_js(r'''
 const host=Object.create(AddonHost.prototype),requests=[],outcomes=[];let phase,refreshes=0,expectedFile;

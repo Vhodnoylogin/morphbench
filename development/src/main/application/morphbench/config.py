@@ -23,8 +23,8 @@ import copy
 import os
 from pathlib import Path
 
-from .environment import dir_exists, mb_paths as _path_module_result
-from .i18n import t, use
+from .common.environment import dir_exists, mb_paths as _path_module_result
+from .common.i18n import t, use
 
 default_plugins = _path_module_result.default_plugins
 installation_root = _path_module_result.installation_root

@@ -15,6 +15,7 @@ Released source belongs on `main`; the active development branch is `develop`.
 | Path | Purpose |
 |---|---|
 | [development/src/main/application/](development/src/main/application/) | Python, web interface, translations and resources |
+| [MorphBench modules](development/src/main/application/morphbench/README.md) | Shared tools, morphs, Havok, CBPC, FSMP, plugins and GUI |
 | [development/src/main/launcher/](development/src/main/launcher/) | native host and Python bootstrap |
 | [development/src/test/](development/src/test/README.md) | automated checks, reusable fixtures and game-test instructions |
 | `target/` | ignored build trees, generated icons, packages and reports |

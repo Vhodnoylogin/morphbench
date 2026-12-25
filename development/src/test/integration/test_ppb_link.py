@@ -336,7 +336,7 @@ console.log(JSON.stringify({radiusOnly,finite,rejected}));
                       if field["group"] == self.group and field["parameter"] == "R")
         expected = text[:radius["start"]] + "9" + text[radius["end"]:]
         # Execute the real Apply handler with only DOM creation stubbed out.
-        panel_source = (common.ROOT / "web/js/editor_panel.js").read_text(encoding="utf-8")
+        panel_source = common.script("editor_panel.js").read_text(encoding="utf-8")
         result = self.browser(panel_source + """
 const bench=new BenchMirror(DATA);bench.ppb_link(input.group,'A',0);
 el=(tag,attrs,children)=>({value:'',appendChild(){}});

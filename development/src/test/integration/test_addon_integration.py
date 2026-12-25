@@ -102,7 +102,7 @@ class TestAddonSession(unittest.TestCase):
 
     def test_python_and_actual_js_agree_on_morph_view_and_geometry_operations(self):
         bench = self.bench
-        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
+        code = common.script("addon_session.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(bench).payload(), code + """
 const b=new BenchMirror(DATA), before=b.addon_geometry('body');
 b.addon_set_morphs({Up:.25,Wide:.5});
@@ -128,7 +128,7 @@ console.log(JSON.stringify({state,geom,view,scene:b.addon_scene(),after:b.addon_
         self.assertTrue(result["badPan"])
 
     def test_mirror_index_keeps_detached_names_and_honours_plugin_filters(self):
-        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
+        code = common.script("addon_session.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 class Filtered extends BenchMirror {
   morphs() { return super.morphs().filter(name => name === "Wide"); }
@@ -149,7 +149,7 @@ console.log(JSON.stringify({full,initial,error,after:filtered.addon_morphs()}));
 
     def test_sdk_morph_shortcuts_use_v1_and_cannot_skip_generation_or_validation(self):
         scripts = ("js/addon_session.js", "js/addons.js", "addon-sdk.js")
-        code = "\n".join((ROOT / "web" / file).read_text(encoding="utf8") for file in scripts)
+        code = "\n".join(common.PageAssets().path(file).read_text(encoding="utf8") for file in scripts)
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), """
 const events={}, messages=[], window={setTimeout,clearTimeout,
   addEventListener(key,fn){events[key]=fn;},
@@ -187,7 +187,7 @@ const events={}, messages=[], window={setTimeout,clearTimeout,
         self.assertTrue(result["frozen"] and result["closed"])
 
     def test_actual_message_bridge_rejects_spoofs_unknown_methods_and_disabled_frames(self):
-        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8") + "\n" + (ROOT / "web/js/addons.js").read_text(encoding="utf8")
+        code = common.script("addon_session.js").read_text(encoding="utf8") + "\n" + common.script("addons.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 (async()=>{
 const replies=[],source={postMessage:(value)=>replies.push(value)},b=new BenchMirror(DATA);
@@ -212,7 +212,7 @@ console.log(JSON.stringify({replies,calls,sliders,closed:h.frame===null}));
         self.assertTrue(result["closed"])
 
     def test_deferred_model_open_cannot_navigate_after_its_frame_closes(self):
-        code = (ROOT / "web/js/addons.js").read_text(encoding="utf8")
+        code = common.script("addons.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 (async()=>{
 let scheduled,navigations=0;global.setTimeout=(callback)=>{scheduled=callback;};
@@ -236,7 +236,7 @@ class TestAddonWorkspaces(unittest.TestCase):
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def run_ui(self, scenario, **values):
-        code = "\n".join((ROOT / "web/js" / name).read_text(encoding="utf8")
+        code = "\n".join(common.script(name).read_text(encoding="utf8")
                          for name in ("addon_session.js", "addons.js", "panel.js"))
         return run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + r"""
 class Node {

@@ -60,6 +60,27 @@ update persistent mod sources and preserve state before rebuilding deployment.
 
 ## Update Application
 
+### First update to the modular layout
+
+The updaters shipped with 0.9.0, 0.9.1 and 0.10.0 reject the new nested directories.
+For a combined manual installation, stop the server, close the window and extract
+the verified Application ZIP into a separate temporary folder. Run the **new** updater
+from the installed `Morphbench` directory using your own paths.
+Run the second updater command only after the check returns `ok=true`.
+
+```powershell
+$update = "D:\Temp\MB\root\Morphbench\app\update.py"
+$package = "D:\Temp\application.zip"
+.\launcher\python\python.exe $update --target . --package $package --check --json
+.\launcher\python\python.exe $update --target . --package $package --json
+```
+
+This removes obsolete inventoried modules and keeps the Runtime, settings, plugins
+and exports. Avoid extracting over the installation. For separate MO2 mods, follow
+the Root Builder instructions below.
+
+### Subsequent updates
+
 Keep the downloaded ZIP outside the installation. Save your work, stop the server and
 close the launcher. From `Morphbench`, stop/check/update with:
 

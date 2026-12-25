@@ -153,8 +153,8 @@ Three consequences for a translator:
   been done about right-to-left layout, and it has not been tried.
 
 The page itself is not one string in the code any more. It is files: `web\page.html`,
-`web\style.css` and `web\js\core.js`, `shapes.js`, `view.js`, `bench.js`, `render.js`, `panel.js`,
-`app.js`, `boot.js`. `presenters\assets.py` puts them together two ways — the server hands them out
+`web\style.css` and `morphbench/common/core.js`, `shapes.js`, `view.js`, `bench.js`, `render.js`, `panel.js`,
+`app.js`, `boot.js`. `morphbench/gui/assets.py` puts them together two ways — the server hands them out
 one by one under `/web/...`, and `save()` folds everything into that one self-contained file. The
 load order is declared once, in `PageAssets.SCRIPTS`. None of those files holds a translatable
 string; they all reach for `T`. What each panel does is [page.md](page.md).

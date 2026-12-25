@@ -46,9 +46,10 @@ import errno                                  # noqa: E402
 
 from morphbench import MorphBench            # noqa: E402
 from morphbench.config import Config       # noqa: E402
-from morphbench.i18n import t         # noqa: E402
-from morphbench.journal import Journal, StreamSink   # noqa: E402
-from presenters import ppb, text             # noqa: E402
+from morphbench.common.i18n import t         # noqa: E402
+from morphbench.common.journal import Journal, StreamSink   # noqa: E402
+from morphbench.physics.havok import ppb  # noqa: E402
+from morphbench.common import text  # noqa: E402
 
 # Expected user errors share the HTTP layer's refusal semantics.
 _REFUSALS = (ValueError, PermissionError, FileNotFoundError, FileExistsError, KeyError, RuntimeError)
@@ -388,10 +389,10 @@ def cmd_physics(args) -> int:
     Chains given to the other engine are not written: SMP and CBPC are different engines,
     and one bone cannot be given to both. The head of the text lists which chain is given
     to whom and which are given to nobody. Capsules along the links (CBPC reads those) are
-    counted by the facade; the text is put together by the presenter `presenters\\smp.py`
-    or `presenters\\cbpc.py`.
+    counted by the facade; the text is put together by the presenter `morphbench/physics/fsmp/__init__.py`
+    or `morphbench/physics/cbpc/__init__.py`.
     """
-    from presenters import cbpc, smp
+    from morphbench.physics import cbpc, fsmp as smp
     bench = _bench(args)
     if not bench.has_skeleton():
         raise ValueError(t("cli.err.noSkeleton"))
@@ -482,7 +483,7 @@ def cmd_fit(args) -> int:
 
 
 def cmd_render(args) -> int:
-    from presenters.raster import Raster
+    from morphbench.gui.raster import Raster
     bench = _bench(args)
     _apply_view(bench, args)
     path = Raster(bench).save(args.out)
@@ -491,7 +492,7 @@ def cmd_render(args) -> int:
 
 
 def cmd_sheet(args) -> int:
-    from presenters.raster import Raster
+    from morphbench.gui.raster import Raster
     bench = _bench(args)
     _apply_view(bench, args)
     views = [v.strip() for v in args.views.split(",")] if args.views else None
@@ -503,12 +504,12 @@ def cmd_sheet(args) -> int:
 def _page_mode(bench, args):
     bench.workspace_mode(args.mode)
     if args.slots_project:
-        from presenters import body_slots
+        from morphbench.slots import body_slots
         body_slots.load_into(bench, body_slots.read_project(args.slots_project))
 
 
 def cmd_web(args) -> int:
-    from presenters.web import WebPage
+    from morphbench.gui.web import WebPage
     bench = _bench(args)
     _apply_view(bench, args)
     _page_mode(bench, args)
@@ -523,7 +524,7 @@ def _json_document(value) -> bytes:
 
 def cmd_slots(args) -> int:
     """Offline placement authoring; replay exactly the facade calls offered on the page."""
-    from presenters import body_slots
+    from morphbench.slots import body_slots
     if ((args.editor and (args.out or args.package)) or
             (not args.editor and (args.session_out or args.preset_out))):
         raise ValueError(t("slots.outputs"))
@@ -584,8 +585,8 @@ def cmd_env(args) -> int:
 
 def cmd_workspace(args) -> int:
     """Replay the same bounded document/capsule actions as the workspace UI."""
-    from presenters import body_slots
-    from presenters.physics_document import parse_document
+    from morphbench.slots import body_slots
+    from morphbench.physics.document import parse_document
     if (not args.parity_out and any(value is not None for value in
                                   (args.runtime_evidence, args.runtime_stage, args.runtime_animation))
             or args.slider and not (args.session_out or args.parity_out)):
@@ -700,7 +701,7 @@ def cmd_serve(args) -> int:
     MO2 that is exactly how the path travels - the game Data this process sees through
     usvfs.
     """
-    from presenters.serve import ServerLink, WebServer
+    from morphbench.gui.serve import ServerLink, WebServer
     bench = MorphBench()
     cfg = bench.cfg
     _page_mode(bench, args)

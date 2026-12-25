@@ -97,7 +97,7 @@ def check_runtime_pin(home: Path, runtime: dict) -> None:
 
 
 # ---- texts -------------------------------------------------------------------------------
-# The catalogue in `morphbench/i18n.py` is deliberately not used here. Importing it means
+# The catalogue in `morphbench/common/i18n.py` is deliberately not used here. Importing it means
 # importing the workbench, and this script has to run on a machine where the workbench
 # cannot start at all - no numpy, no PyNifly, nothing installed yet. So the texts are read
 # with the standard library alone, from the same locale folder and the same kind of flat
@@ -147,6 +147,7 @@ CONTENT = [
     "CHANGELOG.ru.md",
     "dependencies.json",
     "morphbench/*.py",
+    *(f"morphbench/{folder}/*.{suffix}" for folder in distribution.MODULE_DIRS for suffix in ("py", "js")),
     "presenters/*.py",
     "locale/*/*.json",
     "web/*.html",

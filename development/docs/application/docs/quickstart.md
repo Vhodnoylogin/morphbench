@@ -135,13 +135,10 @@ and the body changes live. At the bottom of the panel the page shows its own vie
 JSON `--json` gives, and the equivalent `mb.py render` command — so anything found by hand with the
 mouse can be repeated in a script without guessing at numbers.
 
-The page is made of ordinary files now — `web/page.html`, `web/style.css` and
-`web/js/{core,shapes,view,bench,render,panel,app,boot}.js` — and `presenters/assets.py` is the only
-thing that knows how they become one page. It puts them together two ways: the server hands them
-out one by one under `/web/...`, so reloading the browser shows an edited script with real file
-names and real line numbers, while `save()` folds the lot into a single self-contained file for
-`file://`. The load order is declared once, in `PageAssets.SCRIPTS`, and nowhere else. What each
-panel does and what the colours mean: [page.md](page.md).
+`morphbench/gui/assets.py` assembles `web/page.html`, `web/style.css` and the
+domain scripts in `PageAssets.SCRIPTS` order. The server uses separate `/web/`
+routes. `save()` embeds the same assets for offline use over `file://`.
+See the [page guide](page.md).
 
 ## Running it from Mod Organizer 2
 

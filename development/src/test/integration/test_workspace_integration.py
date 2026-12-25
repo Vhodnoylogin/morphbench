@@ -52,7 +52,7 @@ def run_browser(test, temporary, payload, code, **values):
                "physics_workspace.js", "editor.js", "addon_preview_host.js", "addon_exports.js"]
     source = "const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n"
     source += "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})};\n"
-    source += "\n".join((ROOT / "web/js" / filename).read_text(encoding="utf-8") for filename in scripts)
+    source += "\n".join(common.script(filename).read_text(encoding="utf-8") for filename in scripts)
     script = Path(temporary) / "workspace-parity.cjs"
     script.write_text(source + "\n" + code, encoding="utf-8")
     process = subprocess.run([shutil.which("node"), str(script)],

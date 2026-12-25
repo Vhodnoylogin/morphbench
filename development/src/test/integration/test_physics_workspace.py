@@ -654,7 +654,7 @@ class TestBrowserMirror(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("Node is unavailable for browser parity")
-        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         code = script + """
 const {document,frames,fields}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const owner=new PhysicsWorkspaceMirror(document);
@@ -700,7 +700,7 @@ process.stdout.write(JSON.stringify([initial,originRepaired,snap(),owner.export_
         node = shutil.which("node")
         if node is None:
             self.skipTest("Node is unavailable for browser parity")
-        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         code = script + """
 const data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 process.stdout.write(JSON.stringify(data.documents.map(document=>{
@@ -725,7 +725,7 @@ process.stdout.write(JSON.stringify(data.documents.map(document=>{
         node = shutil.which("node")
         if node is None:
             self.skipTest("Node is unavailable for browser parity")
-        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         code = script + """
 const source=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(source);
 owner.set('f0',2);const before=JSON.stringify(owner.state());let rejected=0;
@@ -784,7 +784,7 @@ process.stdout.write(JSON.stringify({rejected}));
         with self.assertRaises(ValueError):
             owner.replace(invalid)
         texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
-        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         code = script + "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'))," \
                "owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
                "for(const [id,value] of data.edits)owner.set(id,value);let refused=false;" \
@@ -817,7 +817,7 @@ process.stdout.write(JSON.stringify({rejected}));
                 snapshots.append(owner.export_text())
             cases.append({"document": document, "edits": edits})
             expected.append(snapshots)
-        script = (common.ROOT / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         code = script + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).map(item=>{" \
                "const owner=new PhysicsWorkspaceMirror(item.document),out=[owner.export_text()];" \
                "for(const [id,value] of item.edits){owner.set(id,value);out.push(owner.export_text());}return out;})));"
@@ -830,7 +830,7 @@ process.stdout.write(JSON.stringify({rejected}));
         if node is None:
             self.skipTest("Node is unavailable for the optional browser parity check")
         root = common.ROOT
-        script = (root / "web/js/physics_workspace.js").read_text(encoding="utf-8")
+        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         texts = json.loads((root / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
         document = parse_document("fsmp", XML)
         owner = PhysicsWorkspace(document)

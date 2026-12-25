@@ -25,8 +25,8 @@ Launcher v3 только запускает комплектный Python, жд�
 и передаёт исходные аргументы, рабочую директорию и окружение в shim. C# не
 интерпретирует параметры App, настройки, PATH, реестр, JSON и HTTP.
 
-`presenters/launcher.py` владеет чистыми функциями политики и LauncherSession,
-использующим WebServer/ServerLink. `presenters/launcher_window.py` владеет Win32-окном
+`morphbench/gui/launcher.py` владеет чистыми функциями политики и LauncherSession,
+использующим WebServer/ServerLink. `morphbench/gui/launcher_window.py` владеет Win32-окном
 стандартной библиотеки и последовательным исполнителем/наблюдением за родителем.
 Закрытие останавливает только свой сервер в том же процессе.
 См. [протокол и переход](../application/docs/launcher-protocol.ru.md).

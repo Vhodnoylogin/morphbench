@@ -18,7 +18,7 @@ import common  # noqa: E402
 
 from morphbench import i18n  # noqa: E402
 
-HOME = Path(i18n.__file__).resolve().parent.parent
+HOME = common.ROOT
 LOCALE = HOME / "locale"
 
 
@@ -189,8 +189,8 @@ class TestShippedLocales(unittest.TestCase):
         used = set()
         call = re.compile(r'\bt\(\s*"([a-zA-Z][\w.]*\w)"')
         root = LOCALE.parent
-        for folder in ("morphbench", "presenters", "."):
-            for path in sorted((root / folder).glob("*.py")):
+        for pattern in ("morphbench/**/*.py", "presenters/*.py", "*.py"):
+            for path in sorted(root.glob(pattern)):
                 used |= set(call.findall(path.read_text(encoding="utf-8")))
         # The command line keeps the keys of its thirty-odd help lines in a table instead of
         # in `t()` calls - the table is built at import, before the language is known - so it

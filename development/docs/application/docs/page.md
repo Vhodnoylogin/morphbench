@@ -304,7 +304,7 @@ machine.
 
 ### How the page is built from `web/`
 
-The page used to be one long string inside `presenters/web.py`. It is not any more, and that
+The page used to be one long string inside `morphbench/gui/web.py`. It is not any more, and that
 change is the reason this section is short: the page is now ordinary files that an editor
 highlights and a diff can read.
 
@@ -312,16 +312,16 @@ highlights and a diff can read.
 |---|---|
 | `web/page.html` | the markup, with `__MB_*` placeholders for everything that varies |
 | `web/style.css` | the styles |
-| `web/js/core.js` | the payload, the texts, the helpers, the palettes, vertex normals |
-| `web/js/shapes.js` | unpacking the base64 arrays into shapes, morph deltas, strain, capsules |
-| `web/js/view.js` | `ViewMirror` — a mirror of `ViewState` in `morphbench/view.py` |
-| `web/js/bench.js` | `BenchMirror` — a mirror of `MorphBench` in `morphbench/api.py` |
-| `web/js/render.js` | the WebGL2 renderer: shaders, camera, the capsule overlay |
-| `web/js/panel.js` | the panel, every section of it |
-| `web/js/app.js` | `App` — the single `invoke()` door, the mouse bindings, the redraw |
-| `web/js/boot.js` | the header line and the start-up |
+| `morphbench/common/core.js` | the payload, the texts, the helpers, the palettes, vertex normals |
+| `morphbench/morphs/shapes.js` | unpacking the base64 arrays into shapes, morph deltas, strain, capsules |
+| `morphbench/gui/view.js` | `ViewMirror` — a mirror of `ViewState` in `morphbench/gui/view.py` |
+| `morphbench/gui/bench.js` | `BenchMirror` — a mirror of `MorphBench` in `morphbench/api.py` |
+| `morphbench/gui/render.js` | the WebGL2 renderer: shaders, camera, the capsule overlay |
+| `morphbench/gui/panel.js` | the panel, every section of it |
+| `morphbench/gui/app.js` | `App` — the single `invoke()` door, the mouse bindings, the redraw |
+| `morphbench/gui/boot.js` | the header line and the start-up |
 
-`presenters/assets.py` is the only module that knows how those files become one page, and it
+`morphbench/gui/assets.py` is the only module that knows how those files become one page, and it
 does it two ways:
 
 - **linked** — the server hands the files out one at a time under `/web/…`. Edit a script,
@@ -344,7 +344,7 @@ not listed is not served at all — the folder is the page, not a file store —
 refuses any name that resolves outside the folder, because in the linked form that name comes
 out of an HTTP request.
 
-`presenters/web.py` builds the data. It computes nothing: it asks the facade and packs the
+`morphbench/gui/web.py` builds the data. It computes nothing: it asks the facade and packs the
 answers. Binary arrays travel as base64; morph offsets are squeezed into two-byte integers with
 one multiplier per shape-and-morph pair, the way the TRIP format itself does it; strain travels
 sparsely — only the vertices that are not zero. The whole mesh and all its morphs are inside
@@ -353,7 +353,7 @@ needs nothing to open it.
 
 ### Changing a label
 
-**You do not edit the script.** There is not one piece of display text in `web/js/` — the
+**You do not edit the script.** There is not one piece of display text in `morphbench/` — the
 scripts carry keys and read `T.someKey`. The texts live in `locale/`.
 
 A language is a **folder**, not a file: `locale/en/`, `locale/ru/`, and inside each any number

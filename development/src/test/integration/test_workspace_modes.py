@@ -180,7 +180,7 @@ document.activeElement=buttons.get('colliders');
 input.WorkspaceUI.prototype.onNavigate.call({app:{invoke(...args){called.push(args);}}},
   {key:'ArrowRight',preventDefault(){}},buttons,'workspace_mode');
 console.log(JSON.stringify({modes:bench.workspace_modes(),active,physics,slots,replay,error,called,focused}));
-""", appScript=str(common.ROOT / "web/js/app.js"), panelScript=str(common.ROOT / "web/js/panel.js"))
+""", appScript=str(common.script("app.js")), panelScript=str(common.script("panel.js")))
             self.assertEqual(result["modes"], ["morphs", "colliders", "physics"])
             self.assertEqual([result[key] for key in ("active", "physics", "slots")], ["colliders", "physics", "physics"])
             self.assertEqual(result["replay"], "physics")
@@ -206,7 +206,7 @@ class TestBrowserControlHandlers(unittest.TestCase):
         self.payload = WebPage(common.MorphBench(common.config(self.tmp.name))).payload()
 
     def run_js(self, code, **values):
-        sources = "\n".join((common.ROOT / "web/js" / name).read_text(encoding="utf-8")
+        sources = "\n".join(common.script(name).read_text(encoding="utf-8")
                             for name in ("addons.js", "editor_panel.js", "panel.js"))
         platform = r'''
 class ControlElement {
@@ -517,7 +517,7 @@ console.log(JSON.stringify({failed,failedReturn,carriedOrigin:carried.document?.
  storageError:returnPanel.app.panel.error.textContent===T.edFsmpStoreError, stayed:prior===window.location.href}));
 ''', preview=preview, field=preview["fields"][0]["id"],
                              contact=parse_document("cbpc", "[A]\n0,0,0,1\n"), ppb=parse_document("ppb", block()),
-                             appScript=str(common.ROOT / "web/js/app.js"))
+                             appScript=str(common.script("app.js")))
         self.assertFalse(result["failed"])
         self.assertFalse(result["failedReturn"])
         self.assertEqual(result["contact"], "[A]\n4,0,0,1\n")

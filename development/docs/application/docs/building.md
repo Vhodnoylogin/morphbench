@@ -12,6 +12,10 @@ build folder. Released source belongs on `main`; unfinished Application work rem
 
 ## Native host and compatibility
 
+Check the modular package on a fresh Launcher v3 and over an older Application
+using the [new updater](updating.md). Verify the Runtime file hashes, removal of
+retired inventory paths and preservation of user data.
+
 Build with `development\tools\release-build\build.cmd`. It uses the installed .NET Framework compiler;
 Pillow draws the generated icon. Output is `target/launcher/morphbench.exe`.
 Launcher v3 is assembly version 3.0.0.0 and speaks minimal host protocol 1.

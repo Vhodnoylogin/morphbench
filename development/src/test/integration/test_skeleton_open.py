@@ -298,8 +298,8 @@ const document={getElementById:(id)=>id==="mb-data"
 const window={};let appStarts=0;class App {constructor(){appStarts++;}}
 console.error=()=>{};
 """
-        source += (ROOT / "web/js/core.js").read_text(encoding="utf-8")
-        source += "\n" + (ROOT / "web/js/boot.js").read_text(encoding="utf-8")
+        source += common.script("core.js").read_text(encoding="utf-8")
+        source += "\n" + common.script("boot.js").read_text(encoding="utf-8")
         source += "\nconsole.log(JSON.stringify({display:box.style.display,error:box.textContent,appStarts}));"
         completed = subprocess.run([shutil.which("node"), "-e", source], capture_output=True,
                                    text=True, encoding="utf-8", timeout=20)
@@ -316,8 +316,8 @@ const payload={summary:{shapes:0,vertices:0,bones:0,morphs:0},names:{nif:"empty.
 const nodes={};const document={getElementById:(id)=>nodes[id]||(nodes[id]={style:{},textContent:id==="mb-data"?JSON.stringify(payload):""})};
 const window={};let appStarts=0;class App {constructor(){appStarts++;}}
 """
-        source += (ROOT / "web/js/core.js").read_text(encoding="utf-8")
-        source += "\n" + (ROOT / "web/js/boot.js").read_text(encoding="utf-8")
+        source += common.script("core.js").read_text(encoding="utf-8")
+        source += "\n" + common.script("boot.js").read_text(encoding="utf-8")
         source += "\nconsole.log(JSON.stringify({hint:nodes.hint.textContent,appStarts}));"
         completed = subprocess.run([shutil.which("node"), "-e", source], capture_output=True,
                                    text=True, encoding="utf-8", timeout=20)

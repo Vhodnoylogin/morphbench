@@ -39,7 +39,7 @@ class AuthoredFrameTests(unittest.TestCase):
         self.bench.rig = rig(matrices={"Tip": shift(dz=5)})
 
     def browser(self, code):
-        addon = (common.ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
+        addon = common.script("addon_session.js").read_text(encoding="utf8")
         return run_browser(self, self.folder, WebPage(self.bench).payload(), addon +
                            "\nconst bench=new BenchMirror(DATA);\n" + code)
 

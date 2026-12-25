@@ -85,7 +85,7 @@ class TestAddonState(unittest.TestCase):
         with self.assertRaises(AddonError) as caught:
             self.bench.addon_decode_state(longer)
         self.assertEqual(caught.exception.code, "limitExceeded")
-        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
+        code = common.script("addon_session.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 const b=new BenchMirror(DATA);let large;
 try{b.addon_decode_state('['+Array(20000).fill('0.0').join(',')+']');}catch(e){large=e.code;}
@@ -94,7 +94,7 @@ console.log(JSON.stringify({small:b.addon_decode_state('['+Array(20000).fill('0'
         self.assertEqual(result, {"small": 20000, "large": "limitExceeded"})
 
     def test_actual_js_json_and_host_storage_survive_recreation_without_scene_writes(self):
-        code = (ROOT / "web/js/addon_session.js").read_text(encoding="utf8") + "\n" + (ROOT / "web/js/addons.js").read_text(encoding="utf8")
+        code = common.script("addon_session.js").read_text(encoding="utf8") + "\n" + common.script("addons.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 const store=new Map();let refused=false;
 global.window={sessionStorage:{getItem:k=>store.has(k)?store.get(k):null,
@@ -129,7 +129,7 @@ console.log(JSON.stringify({restored,other,rejected,spoof,quota,afterFailure,cor
         self.assertEqual(result["limits"], self.bench.addon_state_limits())
 
     def test_reenabled_replacement_cannot_reauthorize_old_frame_or_navigation(self):
-        code = (ROOT / "web/js/addons.js").read_text(encoding="utf8")
+        code = common.script("addons.js").read_text(encoding="utf8")
         result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + """
 (async()=>{
 let scheduled,navigations=0,writes=0,generation='g1';global.setTimeout=fn=>{scheduled=fn;};

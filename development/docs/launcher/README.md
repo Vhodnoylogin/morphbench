@@ -25,8 +25,8 @@ them through the filesystem, uses no shell/console/redirected pipes and passes a
 original arguments, cwd and environment to the shim. C# interprets no App option,
 setting, PATH, registry, JSON or HTTP protocol.
 
-`presenters/launcher.py` owns pure policy functions and LauncherSession, which reuses
-WebServer/ServerLink. `presenters/launcher_window.py` owns stdlib Win32 controls and
+`morphbench/gui/launcher.py` owns pure policy functions and LauncherSession, which reuses
+WebServer/ServerLink. `morphbench/gui/launcher_window.py` owns stdlib Win32 controls and
 a serialized worker/parent watch. Closing stops only the session's in-process server.
 See [protocol and migration](../application/docs/launcher-protocol.md).
 

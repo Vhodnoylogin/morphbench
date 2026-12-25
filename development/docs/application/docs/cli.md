@@ -504,9 +504,9 @@ visible parts, light, focus — and it is the same object the page shows at the 
 panel. That is the loop: click something on the page, copy the line it prints, run it here.
 
 The page `web` writes is built from real files — `web/page.html`, `web/style.css` and the
-scripts under `web/js/` — folded into one. The server hands the same files out separately
+scripts under `morphbench/` — folded into one. The server hands the same files out separately
 so an edit shows on reload; `web` inlines them so the result can be mailed or dropped next
-to a report. Both shapes are put together by `presenters/assets.py`, and the load order of
+to a report. Both shapes are put together by `morphbench/gui/assets.py`, and the load order of
 the scripts is declared once, in `PageAssets.SCRIPTS`. What the page itself does is
 [page.md](page.md).
 

@@ -119,7 +119,7 @@ class TestAddonPreviews(unittest.TestCase):
         self.other["names"]["nif"] = "body_0.nif"
 
     def run_js(self, code):
-        sources = "\n".join((ROOT / "web/js" / name).read_text(encoding="utf-8")
+        sources = "\n".join(common.script(name).read_text(encoding="utf-8")
                             for name in ("addon_session.js", "addons.js"))
         program = sources + "\n" + PLATFORM + "\n(async()=>{\n" + code
         program += "\n})().catch(error=>{console.error(error);process.exitCode=1;});\n"

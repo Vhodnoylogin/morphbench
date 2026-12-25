@@ -358,7 +358,7 @@ bench.set_slider('Scale', 0.0004);
 eval(require('fs').readFileSync(input.panelScript, 'utf8') +
   '\\n;input.command=Panel.prototype.buildCommand.call({bench},null);');
 console.log(JSON.stringify({command:input.command, slider:bench.sliders().Scale}));
-""", panelScript=str(common.ROOT / "web/js/panel.js"))
+""", panelScript=str(common.script("panel.js")))
         self.assertIn("--slider Scale=0.0004", result["command"])
         self.assertEqual(result["slider"], 0.0004)
 

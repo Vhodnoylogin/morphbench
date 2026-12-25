@@ -1,6 +1,7 @@
 """Source moves preserve the public package namespace and pinned Runtime contract."""
 import json
 import hashlib
+import importlib
 from pathlib import Path
 import subprocess
 import sys
@@ -10,10 +11,68 @@ import unittest
 import common
 import release
 import mb_distribution as distribution
+from game import controls
 from game.scenario import PLUGIN, plan
+from morphbench.physics.document import parse_document
+from morphbench.physics.workspace import PhysicsWorkspace
 
 
 class TestSourceLayout(unittest.TestCase):
+    def test_compatibility_aliases_reference_the_same_modules(self):
+        for old, new in {
+            "morphbench.model": "common.model", "morphbench.colliders": "physics.havok",
+            "morphbench.analysis": "morphs.analysis", "morphbench.addons": "plugins",
+            "presenters.cbpc": "physics.cbpc", "presenters.smp": "physics.fsmp",
+            "presenters.ppb": "physics.havok.ppb", "presenters.serve": "gui.serve",
+        }.items():
+            with self.subTest(module=old):
+                self.assertIs(importlib.import_module(old), importlib.import_module("morphbench." + new))
+        from morphbench.physics import cbpc, fsmp
+        self.assertIs(cbpc.selected, fsmp.selected)
+        self.assertEqual(cbpc.selected([dict(fit=False), dict(fit=True)]), [dict(fit=True)])
+
+    def test_moved_workspace_symbols_keep_their_identity(self):
+        from morphbench.common import frames
+        from morphbench.physics.havok import ppb
+        from morphbench.plugins import session
+        from morphbench.physics_workspace import PpbDocument, ppb_value, node_matrix
+        from morphbench.workspace import AddonSessionMixin
+        self.assertIs(PpbDocument, ppb.PpbDocument)
+        self.assertIs(ppb_value, ppb.ppb_value)
+        self.assertIs(node_matrix, frames.node_matrix)
+        self.assertIs(AddonSessionMixin, session.AddonSessionMixin)
+
+    def test_module_paths_are_packaged_and_public_script_names_are_stable(self):
+        files = set(release.application_files(common.ROOT))
+        sources = {p for p in (common.ROOT / "morphbench").rglob("*") if p.suffix in (".py", ".js")}
+        self.assertFalse(sources - files)
+        assets = common.PageAssets()
+        self.assertEqual({assets.path(name) for name in assets.SCRIPTS}, {p for p in sources if p.suffix == ".js"})
+        for name in assets.SCRIPTS:
+            self.assertEqual(name, "js/" + Path(name).name)
+            self.assertEqual(assets.blob(name)[0], assets.path(name).read_bytes())
+        for invalid in ("morphbench/unknown/a.py", "morphbench/gui/native.pyd", "morphbench/gui/sub/a.js",
+                        "morphbench/physics/test/foo.py", "morphbench/physics/havok/mb.ps1"):
+            self.assertFalse(distribution.flat_app_path(invalid))
+        for name in ("../morphbench/gui/app.js", "js/../../morphbench/config.py", "js/serve.py"):
+            with self.assertRaises(FileNotFoundError):
+                assets.blob(name)
+
+    def test_game_contact_controls_are_separate_roundtrips(self):
+        for mode, make in (("fsmp", controls.fsmp), ("cbpc", controls.cbpc)):
+            self.assertNotEqual(make(True), make(False))
+            for enabled in (False, True):
+                text = make(enabled)
+                owner = PhysicsWorkspace(parse_document(mode, text))
+                self.assertEqual(owner.export_text(), text)
+        for edition in ("se", "vr"):
+            player = plan(edition, player_only=True)["steps"]
+            self.assertFalse(any(s["args"].get("function") in ("PushActorAway", "MoveTo") for s in player))
+            probes = [s["args"] for s in player if s["tool"] == "test-extension"]
+            self.assertTrue(all(s["request"]["targetFormId"] == 20 for s in probes))
+            for engine in ("autotest.cbpc", "autotest.fsmp"):
+                self.assertGreaterEqual(sum(s["extension"] == engine for s in probes), 3)
+
     def test_game_fixture_is_pinned_and_never_part_of_an_application(self):
         path = common.HERE / "game/fixtures/human-collider-witness" / PLUGIN
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),

@@ -82,7 +82,7 @@ class TestAddonExports(unittest.TestCase):
         self.payload = WebPage(bench).payload()
 
     def run_js(self, code):
-        source = "\n".join((ROOT / "web/js" / name).read_text(encoding="utf-8")
+        source = "\n".join(common.script(name).read_text(encoding="utf-8")
                            for name in ("addon_session.js", "addons.js"))
         return run_browser(self, self.tmp.name, self.payload, source + PLATFORM
                            + "\n(async()=>{\n" + code

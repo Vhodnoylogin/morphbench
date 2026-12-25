@@ -82,7 +82,9 @@ Build the root deployment. Register the deployed
 through MO2 and does not require Root Builder. On Nexus, both downloads are Main Files,
 Application Primary; Manual and Mod manager download are supported.
 
-Stop the server and close the launcher before an Application update. From `Morphbench`:
+For the first upgrade from 0.9.0, 0.9.1 or 0.10.0 to the modular layout, use the
+[updater from the new ZIP](docs/updating.md). For later updates, stop the server,
+close the launcher and run these commands from `Morphbench`.
 
 ```powershell
 .\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
@@ -232,9 +234,9 @@ The source checkout has this layout. Paths in the layer documentation are relati
 | `development/tools/release-build/` | build and packaging scripts |
 | `development/src/main/application/mb.py` | command-line client of the facade |
 | `development/src/main/application/mb_distribution.py`, `mb_paths.py`, `update.py` | release verification, path discovery and the local Application updater |
-| `development/src/main/application/morphbench/` | geometry, morphs, measurement and the facade; no drawing or windows |
-| `development/src/main/application/presenters/` | console tables, PNG, the page and external settings formats |
-| `development/src/main/application/web/` | browser files; `presenters/assets.py` serves them or creates self-contained HTML |
+| `development/src/main/application/morphbench/` | API and domain modules for common operations, morphs, physics, plugins, GUI and slots |
+| `development/src/main/application/presenters/` | compatibility imports for earlier Python clients |
+| `development/src/main/application/web/` | page markup, CSS and the public plugin SDK |
 | `development/src/main/application/locale/` | language folders of JSON text sections |
 | `development/docs/application/docs/` | the documentation linked below |
 | `development/src/main/launcher/` | C# source, build manifest, entry shim |
@@ -244,7 +246,7 @@ The source checkout has this layout. Paths in the layer documentation are relati
 | `target/` | ignored builds, generated EXE/icon files, staging trees, ZIPs and reports |
 | `LICENSE` at the checkout root | GNU GPL version 3 |
 
-The core, presenters, browser, launcher and test directories each carry a short README
+The module, browser, launcher and test directories each carry a short README
 in both languages explaining their layer boundary. Generated output is not committed;
 authoritative binary source resources require their origin, licence and role.
 

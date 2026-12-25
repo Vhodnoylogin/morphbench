@@ -82,7 +82,9 @@ Application больший приоритет, чем Launcher. Соберите
 установка тоже запускается через MO2 и не требует Root Builder. На Nexus оба пакета —
 Main Files, Application — Primary; доступны Manual и Mod manager download.
 
-Перед обновлением Application остановите сервер и закройте лаунчер. Из `Morphbench`:
+При первом переходе с 0.9.0, 0.9.1 или 0.10.0 на модульную структуру используйте
+[обновлятор из нового ZIP](docs/updating.ru.md). При последующих обновлениях
+остановите сервер, закройте лаунчер и выполните команды из `Morphbench`.
 
 ```powershell
 .\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
@@ -230,9 +232,9 @@ MO2 не копирует моды в папку игры. Она показыв
 | `development/tools/release-build/` | сценарии сборки и упаковки |
 | `development/src/main/application/mb.py` | клиент фасада для командной строки |
 | `development/src/main/application/mb_distribution.py`, `mb_paths.py`, `update.py` | проверка выпуска, поиск путей и локальное обновление Application |
-| `development/src/main/application/morphbench/` | геометрия, морфы, измерения и фасад; без рисования и окон |
-| `development/src/main/application/presenters/` | таблицы в консоли, PNG, страница и внешние форматы настроек |
-| `development/src/main/application/web/` | файлы браузера; `presenters/assets.py` отдаёт их или создаёт самодостаточный HTML |
+| `development/src/main/application/morphbench/` | API и модули common, morphs, physics, plugins, gui и slots |
+| `development/src/main/application/presenters/` | совместимость со старыми импортами Python |
+| `development/src/main/application/web/` | разметка страницы, CSS и публичный SDK плагинов |
 | `development/src/main/application/locale/` | папки языков с разделами текстов JSON |
 | `development/docs/application/docs/` | документы, перечисленные ниже |
 | `development/src/main/launcher/` | исходники C#, манифест сборки, диспетчер |
@@ -242,7 +244,7 @@ MO2 не копирует моды в папку игры. Она показыв
 | `target/` | игнорируемые сборки, сгенерированные EXE/значки, раскладки, ZIP и отчёты |
 | `LICENSE` в корне рабочей копии | GNU GPL версии 3 |
 
-У папок ядра, слоёв показа, браузера, лаунчера и проверок есть короткие README на обоих
+У папок модулей, браузера, лаунчера и проверок есть короткие README на обоих
 языках с границами слоя. Сгенерированные результаты в Git не попадают; для исходных
 авторских двоичных ресурсов нужны происхождение, лицензия и назначение.
 

@@ -263,7 +263,7 @@ class Element {
 const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),activeElement:null,
   createElement:(tag)=>new Element(tag),createTextNode:(text)=>({textContent:text}),body:new Element("body")};
 '''
-        source += "\n".join((root / "web" / "js" / name).read_text(encoding="utf-8") for name in scripts)
+        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
         script = Path(self.tmp.name) / "variant-mirror.cjs"
         script.write_text(source + "\n" + code, encoding="utf-8")
         process = subprocess.run([shutil.which("node"), str(script)], input=json.dumps({"payload": payload, **values}),

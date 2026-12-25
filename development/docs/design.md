@@ -18,24 +18,13 @@ corrected bounding spheres and fitted collision capsules. The development Physic
 It does not author morphs and does not build bodies. BodySlide does that; there is no reason to
 repeat it.
 
-## The contract — three rules, and they are the whole design
+## Application boundary
 
-**1. The core computes and knows nothing about showing.** Everything under `morphbench\` deals in
-numbers: vertices, weights, offsets, spheres, capsules, camera state. Not a pixel, not a line of
-markup, no word "colour". If something has to be worked out inside a presenter, it is missing from
-the core — move it down, do not grow it up there.
-
-**2. Every presenter goes through the facade.** `morphbench/api.py` (`MorphBench`) is the single
-set of methods every layer above it calls. Nothing above that file talks to the model, the morphs
-or the skeleton directly. If a button can do something a call cannot, the facade is incomplete,
-and the fix is a method in `api.py` — never logic grown inside a presenter.
-
-**3. Every action on the page is a facade call with the same name.** `web/js/bench.js` mirrors
-`MorphBench` method for method, and `App.invoke(method, ...args)` in `web/js/app.js` is the one
-door every button goes through. That is why the page prints the equivalent `mb.py render` line at
-the bottom of its panel: **any session must be reproducible from the command line.** When you add
-a control, add the facade method first and call it by its own name; a control that does something
-the CLI cannot reach breaks the property the whole arrangement exists for.
+The public Python API stays in `morphbench/api.py`. Each domain provides its
+own session operations to `MorphBench`. CLI and UI actions delegate to the facade.
+Computations and file validation can run headlessly. Display code consumes the
+result. `morphbench/gui/bench.js` mirrors facade calls in the browser. The command
+entry is `App.invoke(method, ...args)` in `morphbench/gui/app.js`.
 
 Host-only session staging is owned by `MorphBench.edit_session`, not by a presenter.
 `SessionEdit` isolates view/placements/sliders/navigation and optionally geometry/source
@@ -53,16 +42,18 @@ A fourth, smaller rule with the same weight: **the bench never writes over what 
 and skeletons belong to somebody else's mod. `bounds_write` and `collider_save` insist on a new
 file, and edits travel as a mod of their own.
 
-## Layout by layer, and where each boundary is
+## Source layout
 
-| Layer | Files | May depend on | Boundary |
-|---|---|---|---|
-| Core | `morphbench\` (`model`, `morphs`, `bounds`, `chains`, `colliders`, `ragdoll`, `analysis`, `catalog`, `view`, `nifpatch`) | numpy, PyNifly, `config`, `i18n`, `environment` | no drawing, no formats of other mods, no knowledge that a presenter exists |
-| Facade | `morphbench/api.py` | the whole core | the only surface above the core; returns plain data (`json.dumps`-ready) plus numpy arrays for bulk geometry |
-| Presenters | `presenters\` (`text`, `raster`, `web`, `assets`, `serve`, `ppb`, `smp`, `cbpc`) | the facade only | no computation; a presenter that computes is a bug report against the facade |
-| Page | `web\page.html`, `web\style.css`, `web\js\*.js` | the payload `presenters/web.py` packs | mirrors the facade by name; no library, no font, no request that leaves the machine |
-| Entry points | `mb.py`, `launcher\mb.py`, `launcher\morphbench.cs` | facade / updateable Application host | C# forwards argv to bundled Python; App owns discovery, options and UI |
-| Infrastructure | `morphbench/config.py`, `morphbench/i18n.py`, `morphbench/journal.py`, `morphbench/environment.py` | standard library | used by everyone; must not import the core |
+See the [module map](../src/main/application/morphbench/README.md).
+Shared geometry and file readers in `common` are independent of the GUI.
+`physics/workspace.py` prepares a detached preview. CBPC owns its contact
+interpolation, FSMP its joint frames, and Havok the distinction between bone and
+body coordinates. `physics/chains.py` is shared by the two chain exporters.
+`plugins` owns SDK sessions and package storage. The runtime plugin directory is
+separate from this source package. Legacy `presenters` paths alias the canonical
+module objects. The page, PNG renderer and host window live under `gui`.
+`mb.py` is the Application entry point. The native host and Python shim in
+`development/src/main/launcher` forward arguments to the updatable Application.
 
 Two cross-cutting rules that hold in every layer:
 
@@ -114,7 +105,7 @@ can connect to — Windows answers `WSAEADDRNOTAVAIL`. Both `WebServer.url` and 
 through `dial_host`; remove it and a server bound to `0.0.0.0` becomes unreachable from its own
 launcher.
 
-**The page's `rnd()` in `web/js/core.js` reproduces Python's half-to-even rounding.** It is not
+**The page's `rnd()` in `morphbench/common/core.js` reproduces Python's half-to-even rounding.** It is not
 `toFixed` with extra steps. On an exact binary half (0.125, 22.25) it rounds to the even side the
 way Python's `round()` does, and only otherwise falls back to `toFixed`, which gets the last digit
 right where the product `x * k` would already have lied. The reason: the page's `view_state()` and
@@ -124,7 +115,7 @@ that file — they are deliberate one-for-one mirrors of `colorsys.hsv_to_rgb` a
 `model.vertex_normals`, so the PNG and the page agree to the bit. Change one side, change both.
 
 **The page scripts are classic scripts, not ES modules.** The load order is declared once, in
-`PageAssets.SCRIPTS` (`presenters/assets.py`), and nowhere else. Top-level declarations of one
+`PageAssets.SCRIPTS` (`morphbench/gui/assets.py`), and nowhere else. Top-level declarations of one
 script are visible to the next, which is what makes the same list work both **linked** (the server
 hands the files out one by one, so a reload shows an edit) and **inlined** (everything folded into
 one file that opens over `file://`). A module would buy nothing and would break the inlined shape
@@ -140,7 +131,7 @@ the texts object is capital `T`, and a JS local `t` is fine.) Two neighbours of 
 `t()` keys are always spelled out literally in the call, never held in a variable — a key reached
 through a variable is invisible to `grep` and to the catalogue check; and a translated string is
 never a default argument value, because defaults are evaluated at import, before the language of
-the run is known (see the `empty` parameter of `presenters.text.table`).
+the run is known (see the `empty` parameter of `morphbench.common.text.table`).
 
 **Config selects the CLI language before argparse builds its help.** `main()` constructs
 `Config`, which calls `i18n.use`. `COMMANDS` stores the help keys at import time and
@@ -157,7 +148,7 @@ that consumes them is not finished; they go out with the one that brings swingin
 its first consumer. `offered()` is what `main()` walks, `COMMANDS` is what `catalogue_keys()`
 walks, and the difference is deliberate: a withheld command keeps its help text, and a text
 that stops being checked rots. So do not delete `cmd_chains`, `cmd_physics`,
-`presenters\smp.py`, `presenters\cbpc.py`, `morphbench\chains.py`, their locale files or their
+`morphbench/physics/fsmp/__init__.py`, `morphbench/physics/cbpc/__init__.py`, `morphbench/physics/chains.py`, their locale files or their
 suites because nothing reaches them - `WITHHELD` is what nothing reaches them through, and
 emptying that tuple brings all of it back at once. `development/src/test/integration/test_physics.py::TestWithheld` is
 the check that says so.
@@ -179,8 +170,8 @@ is the check.
 | Looks wrong | Why it is right |
 |---|---|
 | `Config` rewrites `morphbench.json` on start-up | it only fills in keys a newer version added; values the user set are untouched. Without it, new adjustable numbers hide in the code |
-| `morphs.py` keeps a morph that moves no vertex | it is in the file, takes a value and reads back — only a tool that shows it can tell its owner the slider does nothing. That is one of the four things this bench exists to find |
-| `morphs.py` clips a vertex index past the end of the shape instead of raising | it means the `.tri` was built against a different mesh; falling over in the middle of a report is worse than a short answer |
+| `morphs/__init__.py` keeps a morph that moves no vertex | it is in the file, takes a value and reads back — only a tool that shows it can tell its owner the slider does nothing. That is one of the four things this bench exists to find |
+| `morphs/__init__.py` clips a vertex index past the end of the shape instead of raising | it means the `.tri` was built against a different mesh; falling over in the middle of a report is worse than a short answer |
 | `api_environment()` runs **without** the lock | it reads the registry, not the facade, and `ServerLink.probe()` telling our server from another program must not wait behind a walk of a large folder |
 | `api_shutdown()` starts a thread to call `shutdown()` | the answer must leave before the serving loop stops, and `shutdown()` waits for that loop — it cannot be called from the request's own thread |
 | `nifpatch.py` edits raw NIF bytes | PyNifly's bounding-sphere setter raises no error and quietly changes nothing. The module is tiny on purpose and parses only block lengths. When PyNifly learns to write the sphere, delete it |
@@ -219,7 +210,7 @@ a malformed locale file, a key left as an English sentence.
 
 ## What not to touch
 
-- **`morphbench/nifpatch.py`** beyond what it already does. It is the only place that touches raw
+- **`morphbench/common/nifpatch.py`** beyond what it already does. It is the only place that touches raw
   NIF bytes, deliberately tiny. Parsing the format is PyNifly's job; do not grow a second reader.
 - **A second NIF or TRI parser anywhere.** PyNifly's modules are the same ones that write these
   files. A reading of our own would drift away from the writing without saying so.
@@ -237,7 +228,7 @@ a malformed locale file, a key left as an English sentence.
   state. `target/launcher/morphbench.exe`, `target/launcher/morphbench.ico`, icon previews,
   staging trees and release archives are ignored build products. Maintain
   `development/tools/release-build/make-icon.py` as the icon source; do not commit generated binaries through LFS.
-- **The `_TRUE` list in `presenters/serve.py`.** It is URL protocol, not text — it stays latin
+- **The `_TRUE` list in `morphbench/gui/serve.py`.** It is URL protocol, not text — it stays latin
   whatever language the run speaks, and its last entry (the Russian "yes", written as an escape)
   is kept so links already typed by hand go on working.
 

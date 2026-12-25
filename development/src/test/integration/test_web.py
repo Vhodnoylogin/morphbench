@@ -154,7 +154,7 @@ eval(require('fs').readFileSync(input.panelScript, 'utf8') + `
     value: panel.focusSelect.value, hidden: panel.focusSphereOption.hidden};
 `);
 console.log(JSON.stringify({custom: input.custom, untyped: input.untyped, named: input.named, whole: input.whole}));
-""", panelScript=str(common.ROOT / "web/js/panel.js"))
+""", panelScript=str(common.script("panel.js")))
         self.assertEqual(result["custom"]["value"], "@sphere")
         self.assertFalse(result["custom"]["hidden"])
         self.assertEqual(result["untyped"], result["custom"]["command"])
@@ -183,13 +183,12 @@ console.log(JSON.stringify({custom: input.custom, untyped: input.untyped, named:
     def test_morph_overflow_keeps_sliders_and_geometry(self):
         self.bench.set_slider("Wide", 0.25)
         payload = WebPage(self.bench).payload()
-        web = common.ROOT / "web" / "js"
         scripts = ("core", "shapes", "view", "placements", "body_slots", "bench", "addon_session")
         source = """
 const assert = require('node:assert/strict');
 const raw = require('node:fs').readFileSync(0, 'utf8');
 const document = {getElementById: () => ({textContent: raw})};
-""" + "\n".join((web / (name + ".js")).read_text(encoding="utf8") for name in scripts) + """
+""" + "\n".join(common.script(name + ".js").read_text(encoding="utf8") for name in scripts) + """
 const browser = new BenchMirror(DATA);
 assert.equal(browser.deformed('body')[0], browser.shape('body').base[0] + 0.25);
 browser.set_slider('Up', 2e38);

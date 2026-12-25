@@ -1,52 +1,29 @@
-# `morphbench\` — the core and its facade
+# MorphBench modules
 
-Source checkout location: `development/src/main/application/morphbench/`; paths to sibling layers are relative to `development/src/main/application/`.
+[Русский](README.ru.md)
 
-Русская версия этого файла — [README.ru.md](README.ru.md).
+The CLI and the browser share the public Python `MorphBench` facade. `api.py`
+owns the open model and assembles operations provided by the domain modules.
+`workspace.py` validates recipes and commits staged edits only after validation.
+Plugins use the public SDK and get detached views of the scene.
 
-Everything here deals in numbers: vertices, weights, offsets, spheres, capsules, camera state.
-Not a pixel, not a line of markup, not the word "colour". If something has to be worked out
-inside a presenter, it is missing from here — move it down rather than growing it up there.
+| Directory | Responsibility |
+|---|---|
+| `common/` | NIF model, frames and numbers, visibility, bounds, catalogue, environment, logging and translations |
+| `morphs/` | TRI, morph lookup, analysis, sliders and bounding-sphere export |
+| `physics/` | Chains, source-preserving documents, shared preview assembly and editing |
+| `physics/havok/` | Bodies, capsules, fitting, HKX frames, NIF and PPB edits |
+| `physics/cbpc/` | TXT parsing, weight interpolation, spheres and capsules |
+| `physics/fsmp/` | XML parsing, joint parameters, frames and limits |
+| `plugins/` | Package registry, tab API, state and preview isolation |
+| `gui/` | Launcher window, local server, camera, WebGL, PNG and page assembly |
+| `slots/` | Retained placement methods and Body Slots adapter |
 
-| Part | Files | What it is |
-|---|---|---|
-| Geometry and measurement | `model`, `morphs`, `bounds`, `chains`, `colliders`, `ragdoll`, `analysis`, `catalog`, `view`, `nifpatch` | the arithmetic: what a slider moves, what it tears, how far the geometry reaches, where a capsule sits and where the game stands its body, what the camera would see |
-| Facade | `api.py` (`MorphBench`), `workspace.py` | public methods, session transactions and the browser plugin interface |
-| Documents | `physics_workspace.py`, `placements.py` | normalized physics fields, capsule bindings and named placements |
-| Plugins | `addons.py` | package storage, validation and discovery |
-| Infrastructure | `config.py`, `i18n.py`, `journal.py`, `environment.py` | settings, texts, the journal, and what the surroundings are — used by everyone, including each other |
+`config.py` keeps per-instance fallback defaults. `SessionEdit` shares configuration
+and the input model, isolates editable data and invalidates staged state on commit.
+NIF edits go to separate files and preserve user inputs.
 
-The facade's host-only `edit_session` owns in-memory staging through `SessionEdit`
-in `workspace.py`; presenters never enumerate/copy private editor fields. Publication
-transfers state and invalidates the staged facade. Config remains shared within one
-session, while each Config owns its fallback nested defaults. Recipe validation and
-add-on JSON codecs are pure functions with explicit identity/limits; registry/disk
-operations stay at their separate effect boundaries.
-
-## May depend on
-
-`numpy`, the **PyNifly** add-on (the only reader and writer of NIF and TRI there is, or may
-ever be, in this program), and the infrastructure files above. Infrastructure itself depends on
-the standard library and nothing else — it is imported by every layer, so anything it imported
-would be imported by every layer too.
-
-## Must never import it
-
-**Nothing above the facade may reach past the facade.** A presenter, the page and `mb.py` call
-`MorphBench`; they do not import `model`, `morphs`, `colliders` or the rest. When a button can
-do something a call cannot, the facade is incomplete and the fix is a method in `api.py` —
-never logic grown inside a presenter.
-
-**Nothing here may import `presenters\` or read `web\`.** The core does not know that a way of
-showing its answers exists. That is the property the whole arrangement is built on: what can be
-driven without a window can be driven by a script.
-
-## Two rules that hold in every file here
-
-- **No adjustable number in the code.** It goes into `config.py` defaults, which write
-  `morphbench.json` on first run. Paths, sizes, angles, thresholds — settings, not constants.
-- **No text in the code.** Every string a person reads is a key into `..\locale\<lang>\*.json`,
-  reached through `t("some.key", name=value)`. A local variable is never called `t`.
-
-`environment.py` uses `mb_paths.py` for both flat and structured layouts. A qualified
-package import requires its own sibling helper even when a top-level copy is available.
+`common/environment.py` loads `mb_paths` from the application in a flat installation.
+Qualified imports require the helper belonging to that same parent package.
+Older paths including `morphbench.model` and `presenters.smp` share the same module
+objects. See [contracts](../../../../docs/design.md) and [page assembly](../web/README.md).

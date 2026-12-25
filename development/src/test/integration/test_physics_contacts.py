@@ -238,7 +238,7 @@ class TestContactBrowserParity(unittest.TestCase):
             self.skipTest("Node is unavailable for browser parity")
         document, radii, malformed = radius_binding_cases()
         texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
-        script_path = common.ROOT / "web/js/physics_workspace.js"
+        script_path = common.script("physics_workspace.js")
         code = "\nconst data=JSON.parse(require('fs').readFileSync(0,'utf8')),owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
                "const reject=(action)=>{const before=JSON.stringify(owner.state());let failed=false;try{action();}catch(error){failed=true;}if(!failed||JSON.stringify(owner.state())!==before)throw new Error('atomic rejection');};" \
                "if(owner.export_text()!==data.document.text)throw new Error('source');" \
@@ -278,7 +278,7 @@ class TestContactBrowserParity(unittest.TestCase):
             cases.append({"document": document, "frames": frames, "weight": weight, "radius": radius_id})
             expected.append({"state": owner.state(), "text": owner.export_text(),
                              "envelopes": owner.envelopes(frames, weight=weight, contact_segments=8)})
-        script_path = common.ROOT / "web/js/physics_workspace.js"
+        script_path = common.script("physics_workspace.js")
         code = "\nconst data=JSON.parse(require('fs').readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(data.cases.map(item=>{" \
                "const owner=new PhysicsWorkspaceMirror(item.document,data.texts),before=JSON.stringify(owner.state());let rejected=false;" \
                "try{owner.set(item.radius,-7);}catch(error){rejected=true;}if(!rejected||JSON.stringify(owner.state())!==before)throw new Error('atomicity');" \

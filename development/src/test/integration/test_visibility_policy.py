@@ -131,7 +131,7 @@ const recovered=new BenchMirror(DATA);recovered.workspace_replay(recipe.actions)
 eval(require('fs').readFileSync(input.panelScript,'utf8')+'\\n;input.command=Panel.prototype.buildCommand.call({bench},null);');
 console.log(JSON.stringify({states,rolledBack,visible:bench.visible_shapes(),recovered:recovered.file_visibility(),
   command:input.command,copied:(()=>{const r=bench.file_visibility();r.shapes[0].ancestors[0].flags=99;return bench.file_visibility().shapes[0].ancestors[0].flags!==99;})()}));
-""", panelScript=str(common.ROOT / "web/js/panel.js"))
+""", panelScript=str(common.script("panel.js")))
         expected = [self.bench.file_visibility()]
         self.bench.respect_file_visibility(True)
         expected.append(self.bench.file_visibility())

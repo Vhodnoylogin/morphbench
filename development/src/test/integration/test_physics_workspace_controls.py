@@ -62,7 +62,7 @@ const low=draw();
 bench.physics_weight(100);
 const high=draw();
 console.log(JSON.stringify({overlap,repeated,visible,cached,builds,low,high}));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result["overlap"], result["repeated"])
             self.assertEqual(result["overlap"]["havok"], [[62, 28], [70, 28]])
             self.assertEqual(result["overlap"]["cbpc"], "M62 28h0M70 28h0")
@@ -187,7 +187,7 @@ async function load(name,text){
   panel.exportPhysics();
   console.log(JSON.stringify({imported,downloads,errors}));
 })();
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result["imported"], ["cbpc", "fsmp"])
             self.assertEqual(result["downloads"], [
                 ["CBPCollisionConfig_CLAW.TXT", "\ufeff# comment\r\n[Ear]\r\n0,0,0,1\r\n"],
@@ -212,7 +212,7 @@ const applied=[],panel={rawDirty:false,kind:{value:'fsmp'},source:{value:origina
   await input.EditorPanel.prototype.applySource.call(panel);
   console.log(JSON.stringify({applied,rawDirty:panel.rawDirty}));
 })();
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result, {"applied": [['\ufeff<system>\r\n<!-- keep -->\r<bone/>\n</system>\r\n', "Motion.xml"],
                                                   ['<system><bone name="changed"/></system>', "Motion.xml"]], "rawDirty": False})
 
@@ -238,7 +238,7 @@ let rejected=false;
 try{bench.physics_replace({...known,sourceName:'../Motion.xml'});}catch(_){rejected=true;}
 console.log(JSON.stringify({notes,exported:bench.physics_export(),rejected,
   absent:input.bindingNote([],known),unknown:input.bindingNote(null,known)}));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"), documents=documents)
+""", panelScript=str(common.script("editor_panel.js")), documents=documents)
             self.assertTrue(result["rejected"])
             self.assertIn(path, result["notes"][0])
             self.assertIn("Open an FSMP XML", result["notes"][0])
@@ -302,7 +302,7 @@ const changed=restored.physics_envelopes().records[0].world_endpoints;
 restored.physics_weight(50);
 console.log(JSON.stringify({records:envelope.records,lineCount:envelope.lines.length, pathCount, projected,
   controlShown,changed,text:restored.physics_export(),collidersUnchanged:before===JSON.stringify(restored.collider_edit_state())}));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result["records"], envelopes["records"])
             self.assertEqual(result["lineCount"], len(envelopes["lines"]))
             self.assertEqual(result["pathCount"], 2)  # One wire and one centre marker batch.
@@ -334,7 +334,7 @@ const configurationPaths=panel.overlay.children.length;
 panel.overlay.children=[];tab='ranges';input.EditorPanel.prototype.refreshPhysics.call(panel);
 input.EditorPanel.prototype.drawOverlay.call(panel);
 console.log(JSON.stringify({configurationPaths,rangesPaths:panel.overlay.children.length,records:JSON.parse(panel.rangeValues.textContent),equilibriumNote:panel.rangeNotes.textContent===T.edLinearEquilibrium}));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result, {"configurationPaths": 0, "rangesPaths": 1,
                                       "records": [{"id": "constraint", "group": "joint",
                                                    "declared_linear_equilibrium": [0.1, 0, 0]}],
@@ -354,7 +354,7 @@ panel.makePhysics();
 const all=sections.flatMap(function flatten(node){return [node,...node.children.flatMap(flatten)];});
 const notices=all.filter(node=>node.textContent===T.edNominal);
 console.log(JSON.stringify(notices.map(node=>({mode:node['data-mode'],tab:node['data-tab']||null}))));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result, [{"mode": "physics", "tab": None}])
 
     def test_actual_panel_respects_field_roles_and_rebuilds_after_source_replacement(self):
@@ -381,7 +381,7 @@ fields=fields.map(({minimum,editable,...field})=>field);refresh();
 const replacement=panel.physicsInputs.get('f0');
 console.log(JSON.stringify({first,replaced:replacement!==original,disabled:replacement.disabled,
   minPresent:panel.physicsInputs.get('f1').min!==undefined}));
-""", panelScript=str(common.ROOT / "web/js/editor_panel.js"))
+""", panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result, {"first": {"count": 2, "disabled": True, "min": "0"},
                                       "replaced": True, "disabled": False, "minPresent": False})
 

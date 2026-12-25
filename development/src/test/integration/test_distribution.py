@@ -107,6 +107,25 @@ class TestApplicationUpdates(unittest.TestCase):
         self.assertEqual({name: dist.file_digest(self.root / name) for name in native}, native)
         self.assertFalse((self.root / dist.TRANSACTION).exists())
 
+    def test_flat_modules_migrate_to_namespaced_python_and_javascript(self):
+        legacy = {"morphbench/morphs.py": b"# old", "presenters/cbpc.py": b"# old",
+                  "web/js/physics_workspace.js": b"// old"}
+        nested = {"morphbench/morphs/__init__.py": b"# new",
+                  "morphbench/physics/cbpc/__init__.py": b"# new",
+                  "morphbench/physics/physics_workspace.js": b"// new"}
+        before, _ = self.package("0.10.0", legacy)
+        after, _ = self.package("0.10.1", nested)
+        dist.update(self.root, before)
+        saved = snapshot(self.root)
+        self.assertEqual(dist.update(self.root, after, check=True)["removed"], sorted(legacy))
+        self.assertEqual(snapshot(self.root), saved)
+        dist.update(self.root, after)
+        for name in legacy:
+            self.assertFalse((self.root / name).exists())
+        for name, data in nested.items():
+            self.assertEqual((self.root / name).read_bytes(), data)
+        self.assertEqual(dist.update(self.root, after)["removed"], [])
+
     def test_new_paths_do_not_overwrite_user_files(self):
         dist.update(self.root, self.first)
         (self.root / "morphbench/mine.py").write_bytes(b"# keep this")
@@ -243,7 +262,8 @@ class TestApplicationUpdates(unittest.TestCase):
         names = ("morphbench.exe", "morphbench/core.pyd", "web/js/native.dll", "python/code.py",
                  "vendor/numpy/__init__.py", "morphbench.json", "morphbench.launcher.json",
                  "addons/state.json", "tests/check.py", "morphbench/__pycache__/code.pyc",
-                 "launcher/build.cmd", "docs/test.zip")
+                 "launcher/build.cmd", "docs/test.zip", "morphbench/physics/user/file.py",
+                 "morphbench/physics/havok/payload.dll", "morphbench/plugins/state.json")
         for index, name in enumerate(names):
             with self.subTest(path=name):
                 archive, _ = self.package("9." + str(index), {name: b"forbidden"})

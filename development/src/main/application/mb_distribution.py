@@ -101,6 +101,10 @@ def relative(name: str) -> str:
     return name
 
 
+MODULE_DIRS = ("common", "gui", "morphs", "plugins", "slots",
+               "physics", "physics/havok", "physics/fsmp", "physics/cbpc")
+
+
 def flat_app_path(name: str) -> bool:
     relative(name)
     parts = name.split("/")
@@ -112,6 +116,8 @@ def flat_app_path(name: str) -> bool:
     if name == "launcher/mb.py":
         return True
     return bool((len(parts) == 2 and parts[0] in ("morphbench", "presenters") and name.endswith(".py"))
+                or (parts[0] == "morphbench" and "/".join(parts[1:-1]) in MODULE_DIRS
+                    and name.endswith((".py", ".js")))
                 or (len(parts) == 3 and parts[0] == "locale" and name.endswith(".json")
                     and parts[-1] != "release.json")
                 or (len(parts) == 2 and parts[0] == "docs" and name.endswith(".md"))

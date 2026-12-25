@@ -44,7 +44,7 @@ class TestPreviewEditorScope(unittest.TestCase):
         return bench
 
     def browser(self, code, **values):
-        source = (ROOT / "web/js/addon_session.js").read_text(encoding="utf-8")
+        source = common.script("addon_session.js").read_text(encoding="utf-8")
         return run_browser(self, self.tmp.name, self.main_data, source + "\n" + code,
                            secondary=self.secondary_data, **values)
 

@@ -80,10 +80,10 @@ class TestPreviewSurface(unittest.TestCase):
         self.payload["names"]["nif"] = "Human.nif"
 
     def run_js(self, code, **values):
-        sources = (ROOT / "web/js/addon_session.js").read_text(encoding="utf-8")
-        sources += "\n" + (ROOT / "web/js/render.js").read_text(encoding="utf-8")
+        sources = common.script("addon_session.js").read_text(encoding="utf-8")
+        sources += "\n" + common.script("render.js").read_text(encoding="utf-8")
         sources += "\n" + PLATFORM
-        sources += "\n" + (ROOT / "web/js/addon_previews.js").read_text(encoding="utf-8")
+        sources += "\n" + common.script("addon_previews.js").read_text(encoding="utf-8")
         return run_browser(self, self.tmp.name, self.payload, sources + "\n" + code, **values)
 
     def test_two_models_keep_overlapping_morphs_geometry_and_cameras_independent(self):

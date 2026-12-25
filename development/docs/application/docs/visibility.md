@@ -99,3 +99,13 @@ POST this to `/api/workspace`; no new HTTP route or arbitrary facade dispatcher 
 `visibilityGraphLimit` bounds native inventory/edge allocation and ancestor output. Reaching
 the limit reports unknown metadata rather than a guessed visible state. The setting does not
 alter geometry or visibility flags. No EXE rebuild is required to use the source entrypoints.
+
+## VR inspection
+
+`runtimeEvaluated=false` identifies a file-level report. The visibility filter
+reads `NiAVHidden` on a shape and its ancestors within the selected NIF.
+The slot 32 object and skeleton root can be separate branches of one game actor.
+Loading separate NIFs does not require nesting those branches. The viewer camera
+does not import live eye, skin and skeleton transforms. An occlusion check needs
+the active clone, rendered shapes, deformed geometry and per-eye view and
+projection matrices from the same game frame.

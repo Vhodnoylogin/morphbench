@@ -152,8 +152,8 @@ set MORPHBENCH_LANG=de
   не сделано ничего, и она не проверялась.
 
 Сама страница давно не одна строка в коде. Это файлы: `web\page.html`, `web\style.css` и
-`web\js\core.js`, `shapes.js`, `view.js`, `bench.js`, `render.js`, `panel.js`, `app.js`, `boot.js`.
-`presenters\assets.py` собирает их двумя способами: сервер отдаёт их по одному по адресам
+`morphbench/common/core.js`, `shapes.js`, `view.js`, `bench.js`, `render.js`, `panel.js`, `app.js`, `boot.js`.
+`morphbench/gui/assets.py` собирает их двумя способами: сервер отдаёт их по одному по адресам
 `/web/...`, а `save()` складывает всё в тот самый самодостаточный файл. Порядок загрузки объявлен
 один раз, в `PageAssets.SCRIPTS`. Переводимых строк в этих файлах нет ни одной — все они обращаются
 к `T`. Что делает каждая панель, написано в [page.ru.md](page.ru.md).

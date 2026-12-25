@@ -40,6 +40,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from morphbench import Bone, BodyModel, Config, Morph, MorphBench, MorphSet, Shape  # noqa: E402
+from morphbench.gui.assets import PageAssets  # noqa: E402
+
+
+def script(name):
+    """Resolve a browser script through the same public name used by the server."""
+    return PageAssets().path("js/" + name)
 
 
 def guard_post(server, path, body, headers):

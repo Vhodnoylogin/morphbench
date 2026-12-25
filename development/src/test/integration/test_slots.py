@@ -325,7 +325,7 @@ class TestBodySlotsFormat(PlacementFixture):
         recovery = self.bench.slots_session()
         scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js", "slots_panel.js", "app.js"]
         source = "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),body:{appendChild(){}}};\n"
-        source += "\n".join((root / "web" / "js" / name).read_text(encoding="utf-8") for name in scripts)
+        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
         source += r'''
 (async()=>{
   const bench=new BenchMirror(DATA),app=Object.create(App.prototype);
@@ -419,7 +419,7 @@ class Element {
 const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),activeElement:null,
   createElement:(tag)=>new Element(tag),createTextNode:(text)=>({textContent:text}),body:new Element("body")};
 '''
-        source += "\n".join((root / "web" / "js" / name).read_text(encoding="utf-8") for name in scripts)
+        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
         source += r'''
 (async()=>{
   const bench=new BenchMirror(DATA),app=Object.create(App.prototype);let panel;
@@ -478,7 +478,7 @@ const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})
             getattr(self.bench, action["method"])(*action["args"])
         scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js"]
         source = "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})};\n"
-        source += "\n".join((root / "web" / "js" / name).read_text(encoding="utf-8") for name in scripts)
+        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
         source += "\nconst bench=new BenchMirror(DATA);for(const action of input.actions) bench[action.method](...action.args);console.log(JSON.stringify({state:bench.slots_state(),meshes:bench.slots_meshes(),package:Buffer.from(BodySlotsFormat.encode(bench.slots_project(),bench)).toString('base64'),frame:bench.framing()}));"
         runner = "const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n" + source
         script = Path(self.tmp.name) / "mirror.cjs"

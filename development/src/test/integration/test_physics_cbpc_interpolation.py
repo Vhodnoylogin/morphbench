@@ -29,6 +29,14 @@ def contact(owner, weight):
 
 
 class TestCBPCInterpolation(unittest.TestCase):
+    def test_adjacent_edges_keep_detached_endpoints_in_both_previews(self):
+        owner = PhysicsWorkspace(parse_document("cbpc", SOURCE))
+        _, lines = contact(owner, 50)
+        self.assertEqual(lines[0]["b"], lines[1]["a"])
+        lines[0]["b"][0] += 1
+        self.assertNotEqual(lines[0]["b"], lines[1]["a"])
+        self.assertEqual(contact(owner, 50)[1][0]["b"], lines[1]["a"])
+
     def assert_provider_endpoints(self, record, weight):
         self.assertEqual(record["status"], "resolved")
         expected = EXPECTED[weight]
@@ -78,12 +86,14 @@ eval(fs.readFileSync(process.argv[1], 'utf8') + `
   const keys = document.records[0].geometry.high[0];
   owner.set(keys[0], 0.1);
   owner.set(keys[3], 0.1);
+  const lines = owner.envelopes(frames).lines;
+  if (lines[0].b === lines[1].a || JSON.stringify(lines[0].b) !== JSON.stringify(lines[1].a)) throw Error("edge");
   const projections = weights.map(weight => owner.envelopes(frames, { weight }).records[0]);
   const bad = new PhysicsWorkspaceMirror(invalid).envelopes(frames, { weight: 50 });
   console.log(JSON.stringify([owner.export_text(), projections, bad.records[0].status, bad.lines]));
 `);
 """
-        run = subprocess.run(["node", "-e", script, str(common.ROOT / "web/js/physics_workspace.js")],
+        run = subprocess.run(["node", "-e", script, str(common.script("physics_workspace.js"))],
                              input=json.dumps({"document": document, "invalid": invalid,
                                                "weights": list(EXPECTED), "frames": {"A": IDENTITY}}),
                              check=True, capture_output=True, encoding="utf-8")

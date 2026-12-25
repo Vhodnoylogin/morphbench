@@ -15,6 +15,7 @@
 | Путь | Назначение |
 |---|---|
 | [development/src/main/application/](development/src/main/application/) | Python, браузерный интерфейс, переводы и ресурсы |
+| [Модули MorphBench](development/src/main/application/morphbench/README.ru.md) | Общие функции, морфы, Havok, CBPC, FSMP, плагины и интерфейс |
 | [development/src/main/launcher/](development/src/main/launcher/) | нативный хост и точка входа Python |
 | [development/src/test/](development/src/test/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
 | `target/` | игнорируемые деревья сборки, сгенерированные значки, пакеты и отчёты |

@@ -28,7 +28,7 @@ version; the client must not assume the process on the same port comes from the 
 ## Supported routes
 
 The following table uses GET. The default address is `http://127.0.0.1:8767`; the host and port
-come from the settings. Source and protocol details are in `presenters/serve.py`.
+come from the settings. Source and protocol details are in `morphbench/gui/serve.py`.
 
 | Route | Result |
 |---|---|

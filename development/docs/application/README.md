@@ -24,8 +24,9 @@ The project was extracted from Skyrim-Mods on 2026-10-02. All 42 retained histor
 the module contents and Git LFS were verified on 2026-10-03. The old local and remote
 `Skyrim-Mods/morphbench` branches were deleted after verification; historical checkouts remain.
 
-Version **0.9.0** enables the Physics editor for existing FSMP/CBPC settings, configured FSMP
-limits and CBPC spheres and capsules on the loaded skeleton at rest. It retains mesh search, the model sidebar, the Plugins menu,
+Version **0.10.0** adds [morph search and paging](docs/page.md), [HTTP field selection](docs/http.md)
+and [SDK shortcuts](docs/addons.md). The FSMP/CBPC editor shows configured FSMP limits and
+CBPC spheres and capsules on the skeleton at rest. It retains mesh search, the model sidebar, the Plugins menu,
 visual capsule editing, source-preserving [PPB tuning editing](docs/ppb.md), browser API v1
 and the distinction between [native file visibility](docs/visibility.md) and viewer selection.
 The workspace enables **Morphs**, **Colliders** and **Physics**. No provider solver runs.
@@ -56,11 +57,10 @@ edited or fitted collision capsules, and edited physics configurations into new 
 ## What it needs
 
 **The packages include the required runtime.** For this guide, use
-**morphbench-application-0.9.0.zip**, either supplied with your local build or listed on
+**morphbench-application-0.10.0.zip**, either supplied with your local build or listed on
 [GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases) after publication.
-For a first installation, also download **morphbench-launcher-v3-win64.zip**
-from [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-These are separate releases with independent versions. On Nexus, download the two Main files.
+For a first installation, use **morphbench-launcher-v3-win64.zip** supplied with the build
+or from [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 If Launcher v3 is already installed, this update only needs Application.
 Application contains the workbench's Python, browser assets, translations and documentation;
 Launcher contains the separately versioned native Runtime (`runtime-3-win64`). Their versions are independent.
@@ -120,7 +120,7 @@ elsewhere, the `pynifly` key in `morphbench.json` says where. morphbench has no 
 of its own and must not have one: PyNifly's modules are the same ones that write these files, so
 a second reading that could drift away from the first never appears.
 
-Application 0.9.0 retains Launcher v1/v2 adapters and minimal host protocol 1 for v3.
+Application 0.10.0 retains Launcher v1/v2 adapters and minimal host protocol 1 for v3.
 Update Application first, then replace the Launcher folder with v3 while preserving its
 settings. Application 0.8.6 cannot run the v3 host. From 0.8.5, use the NEW extracted
 updater; see [transition steps](docs/install-layout.md). Future compatible hosts do not
@@ -301,7 +301,7 @@ stays in the source repository and is not included in the end-user archive.
 
 ## Editing workspace
 
-The 0.9.0 viewer enables **Morphs**, **Colliders** and **Physics**, with mode tabs above the view, models
+The 0.10.0 viewer enables **Morphs**, **Colliders** and **Physics**, with mode tabs above the view, models
 on the left and an inspector on the right. Edit supported collision capsules, save a
 replayable workspace and export new files. The Physics editor preserves source text;
 **Body Slots** is intended for a separate plugin. FSMP XML/CBPC TXT editing is also available through `mb.py workspace`
@@ -314,14 +314,14 @@ See [the workspace workflow](docs/workspace.md) for controls, automation and off
 Local preview variants add independent author → definition → variant inheritance. Session recipes preserve variants and edit targets; `mb.py slots --editor` recovers unfinished projects and exports unbound placement presets. Authored JSON and `.bslots` remain authored-only. See [the Slots workflow](docs/slots.md).
 
 Experimental Slots authoring remains available through `mb.py slots` and the local HTTP API;
-there is no built-in browser tab in 0.9.0. The backend supports named skeleton-node placements,
+there is no built-in browser tab in 0.10.0. The backend supports named skeleton-node placements,
 local transforms/access spheres, author defaults and temporary effective overrides, session
 recipes, Body Slots schema-v1 JSON and `.bslots` exports. It does not edit game saves,
 equipment or inventories. See [docs/slots.md](docs/slots.md) for the offline workflow and limits.
 
 ## Browser plugins
 
-Application 0.9.0 includes a versioned local browser plugin host. Use API v1 to select
+Application 0.10.0 includes a versioned local browser plugin host. Use API v1 to select
 models, read geometry, set existing morphs, control the view and save plugin state for
 the current browser tab. Installed plugins can be explicitly updated while disabled. [Contract and workflow](docs/addons.md);
 [neutral source example](../../src/main/application/examples/scene-inspector).

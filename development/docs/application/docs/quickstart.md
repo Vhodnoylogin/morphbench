@@ -13,8 +13,8 @@ mean physically is in [physics.md](physics.md); the whole tool at a glance is in
 
 ## What you need
 
-Download **Application 0.8.5** and **Morphbench Launcher v1** for a first installation.
-Launcher provides the pinned Runtime (`runtime-1-win64`), including Python 3.12, numpy,
+For a first installation use **Application 0.10.0** with **Morphbench Launcher v3**.
+Launcher provides the pinned Runtime (`runtime-3-win64`), including Python 3.12, numpy,
 pillow and PyNifly; no separate Python or Blender is needed. Application provides the
 workbench, browser, documentation and updater. Launcher and Application versions are independent.
 
@@ -211,20 +211,16 @@ the browse root is and how many meshes lie under it. The **browse root** field w
 `morphbench.launcher.json` beside the exe — under MO2 the root is always the game's `Data` and is
 not asked about. A server the window started stops with the window; somebody else's is left alone.
 
-Two more arguments of the exe are worth knowing. `--root <folder>` sets the browse root for one
-run, and a bare `<folder>` (or the `MORPHBENCH_HOME` variable) says where `mb.py` lives if the exe
-was copied somewhere else. `--diag` opens no window at all: it writes the answer of `env --json`
-plus a rendered frame into `morphbench.diag.json` and `morphbench.diag.png` beside the exe, which
-is how the VFS gets checked with nobody at the screen — started through the MO2 bridge, say. Be
-warned that the mesh `--diag` renders is currently a fixed catalogue entry rather than whatever
-your build has, so on another build the JSON half is the part that answers; the frame may simply
-not appear.
+Use `--root <folder>` to choose the browse root for one run. With a separate launcher,
+pass the path to the `app` directory as an argument or set `MORPHBENCH_HOME` to that path.
+The standard installation finds `app` next to `launcher` automatically.
 
-Behind the scenes the window passes `serve --parent <process id>`, which tells the server to leave
-when that process does. A window closed by its cross stops the server itself; one killed hard — a
-crash, *End task*, a logout — has no chance to, and without the watch there would be an invisible
-server left behind, holding a stale view of MO2's file system, which the next launch would happily
-connect to. From the console the argument is not needed and the behaviour is the old one.
+With Launcher v3, `.\launcher\morphbench.exe --diag` writes protocol versions, environment
+and server status to `launcher/morphbench.diag.json` without opening a window.
+For a PNG, choose the mesh explicitly with [render](cli.md).
+
+The v3 window watches the native host process. Closing the window stops a server
+it started. A separately started server stays running.
 
 ## Outside MO2: name the browse root yourself
 
@@ -359,8 +355,6 @@ its surface — from a folder of files, without launching Skyrim once.
 
 ## Where it is still rough
 
-- `--diag` renders a fixed catalogue entry rather than something chosen from your build, so its
-  PNG half may be empty while its JSON half still answers.
 - The single-file page has no `fetch`, no modules and no external links, and is built to open
   straight from disk over `file://`. That is the design; treat a browser that refuses local files
   as a browser setting to check rather than as a fault of the page.

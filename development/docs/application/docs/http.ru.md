@@ -8,7 +8,9 @@ English: [http.md](http.md).
 
 ## Запуск и среда
 
-Запускайте команды с `mb.py` из каталога `development/src/main/application/`.
+В исходниках запускайте примеры из `development/src/main/application/`. В установленном
+комплекте работайте из папки `Morphbench` и заменяйте `python mb.py` на
+`.\launcher\python\python.exe .\launcher\mb.py`.
 
 ```text
 python mb.py serve --no-browser --root <папка-мешей>
@@ -78,14 +80,23 @@ Data под MO2 — 403.
 | `/api/workspace` | `{"actions":[{"method":"workspace_mode","args":["physics"]}]}` | Применить ограниченный пакет действий и вернуть состояние рабочего пространства |
 | `/api/workspace/skeleton` | Рецепт `morphbench-workspace` версии 1, включая `source` и `actions` | Байты нового NIF скелета как `application/octet-stream` |
 
-Состояние содержит `workspace`, `colliders`, `physics`, `envelopes` и `text`.
-Также возвращается `fileVisibility`: статические сведения файла и отдельный результат выбора
-просмотрщика/политики. В пакетах разрешён `respect_file_visibility(on,show_hidden=false)`.
-Неполная цепочка родителей не даёт подтверждённого состояния; см. [видимость](visibility.ru.md).
-`text` — текущий экспорт конфигурации с сохранением исходного текста либо `null` до импорта.
-Разбор не устанавливает документ: воспроизведите `physics_replace` с возвращённым документом,
-затем `physics_set` с идентификатором импортированного поля и конечным числом. Сохранённое
-физическое состояние содержит исходный нормализованный `document` и словарь `edits` для воспроизведения.
+Без параметров GET и POST `/api/workspace` возвращают восемь полей —
+`workspace`, `colliders`, `physics`, `ppb`, `fileVisibility`, `ppbText`, `envelopes` и `text`.
+Для `fileVisibility` учитываются сведения из файла и отдельно выбор просмотрщика
+и политика [видимости](visibility.ru.md). Экспорты `text` и `ppbText` равны `null`
+до загрузки соответствующего документа.
+
+В Application 0.10.0 можно выбрать только нужные поля. Запрос
+`GET /api/workspace?fields=edits,sliders` вернёт текущие числовые правки FSMP/CBPC
+и ненулевые значения морфов. Эти два поля доступны при явном выборе. Параметр
+`fields` в POST действует на ответ после применения всего пакета. Например,
+`POST /api/workspace?fields=text` с телом `{"actions":[]}` вернёт только экспорт.
+Передавайте один список через запятую без пробелов. Пустые, повторяющиеся
+и неизвестные имена или второй параметр `fields` дают HTTP 400 до внесения правок.
+
+Разбор документа не меняет состояние сервера. Передайте результат разбора в
+`physics_replace`, затем вызовите `physics_set` с идентификатором поля и конечным
+числом. Состояние `physics` хранит нормализованный `document` и словарь `edits`.
 
 В запрос импорта физики можно добавить `sourceName` с именем файла предпросмотра
 без пути. Оно сохраняется только для отображения. В `physics.nifFsmpBindings`
@@ -99,12 +110,17 @@ Data под MO2 — 403.
 экспортируемая конфигурация провайдера не меняются. Значение находится в `physics.previewWeight`.
 Рецепты браузера явно сохраняют ноль, чтобы импорт сбрасывал предыдущий вес.
 
-Разрешены методы `workspace_mode`, `workspace_tab`, `physics_replace`, `physics_set`, `physics_weight`,
-`collider_select`, `collider_set`, `collider_translate`, `collider_add`, `collider_remove` и
-`collider_reset`. У каждого действия ровно два поля: `method` и массив `args`. Отвергнутый
-пакет сохраняет прежнее редактируемое состояние. Имена режимов — `morphs`, `colliders`,
-`physics` и `slots`; [руководство рабочего пространства](workspace.ru.md) описывает вкладки,
-системы координат и примеры рецептов.
+Каждое действие содержит только строку `method` и массив `args`. Допустимы следующие методы.
+
+- `workspace_mode`, `workspace_tab`, `morph_restore`, `respect_file_visibility`
+- `physics_replace`, `physics_set`, `physics_weight`
+- `ppb_replace`, `ppb_set`, `ppb_to_collider`, `ppb_from_collider`, `ppb_link`, `ppb_unlink`
+- `collider_select`, `collider_set`, `collider_translate`, `collider_add`, `collider_remove`, `collider_reset`
+
+Указывайте режим строкой (`morphs`, `colliders`, `physics` или `slots` для сценариев).
+Индекс капсулы — целое число от нуля. Логические значения и строки не подходят.
+Для `collider_set` передайте изменения объектом. При ошибке воспроизведения прежнее
+состояние сохраняется. См. [рабочее пространство](workspace.ru.md).
 
 Скачивание скелета проверяет путь/хеш исходного скелета и его текущие байты, затем воспроизводит
 рецепт на копии. Маршрут возвращает байты и не принимает произвольный путь записи в файловой

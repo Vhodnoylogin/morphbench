@@ -294,6 +294,24 @@ subscribe, older hosts and the core workspaces retain their existing model selec
 Explicit SDK `models.open` always keeps its documented navigation behavior, even while
 subscribed. Folder, skeleton and catalogue-filter reloads are separate host operations.
 
+Application 0.10.0 adds three SDK shortcuts for the main scene. They use the
+same promises, checks and v1 messages as `request`. Check for
+`MorphbenchAddon.morphs` if the plugin also supports older hosts.
+
+```js
+await MorphbenchAddon.connect();
+const { morphs } = MorphbenchAddon;
+const state = morphs ? await morphs.get() : await MorphbenchAddon.request("morphs.get");
+if (state.names.includes("Waist")) {
+  const values = { Waist: 0.5 };
+  if (morphs) await morphs.set(values);
+  else await MorphbenchAddon.request("morphs.set", { values });
+}
+```
+
+`await morphs.reset()` is equivalent to `await MorphbenchAddon.request("morphs.reset")`.
+It clears all main scene values. Use `previews.morphs.*` for independent previews.
+
 Morph names must already exist in `names`; v1 does not author morphs. `morphs.set` merges rather
 than replacing other slider values. If any name or value is invalid, none of that batch applies.
 With no loaded morphs, `morphs.get` returns empty names and values.

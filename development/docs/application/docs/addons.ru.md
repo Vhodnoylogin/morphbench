@@ -305,6 +305,25 @@ if (host.capabilities.includes("models.selection.subscribe")) {
 Явный вызов SDK `models.open` всегда сохраняет описанную перезагрузку, в том числе
 при подписке. Изменение папки, скелета и фильтра каталога остаётся отдельной операцией хоста.
 
+В Application 0.10.0 SDK предоставляет три коротких вызова для основной сцены.
+Они возвращают те же промисы, проходят те же проверки и используют протокол v1.
+При поддержке прежних версий проверяйте наличие `MorphbenchAddon.morphs`.
+
+```js
+await MorphbenchAddon.connect();
+const { morphs } = MorphbenchAddon;
+const state = morphs ? await morphs.get() : await MorphbenchAddon.request("morphs.get");
+if (state.names.includes("Waist")) {
+  const values = { Waist: 0.5 };
+  if (morphs) await morphs.set(values);
+  else await MorphbenchAddon.request("morphs.set", { values });
+}
+```
+
+`await morphs.reset()` соответствует `await MorphbenchAddon.request("morphs.reset")`.
+Эта команда сбрасывает все значения основной сцены. Для отдельных предпросмотров
+используйте `previews.morphs.*`.
+
 Имя морфа должно уже существовать в `names`; v1 не создаёт морфы. `morphs.set` объединяет
 значения, сохраняя остальные ползунки. При любом неверном имени или значении не применяется
 весь пакет. Если морфы не загружены, `morphs.get` возвращает пустые имена и значения.

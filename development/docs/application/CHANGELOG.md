@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0]
+
+- [Search morph names](docs/page.md) by multiple terms and browse 64 sliders per page.
+  Hidden values stay active. Orbiting the camera skips unnecessary editor refreshes.
+- Preset restore checks the NIF, TRI and resulting geometry before replacing slider values.
+  Improved name lookup, multi-slider CLI input, strain and bounds calculations.
+- The [workspace](docs/workspace.md) processes numeric edits in batches without taking
+  intermediate document snapshots. Added `physics_update`, `physics_edits` and `has_morph`.
+- Select [HTTP response fields](docs/http.md) with `?fields=edits,sliders`.
+  Default responses and version 1 recipes keep their existing formats. Fixed capsule
+  selection in PPB transfers. Use numeric indices. Booleans no longer select a capsule.
+- The [SDK](docs/addons.md) exposes `MorphbenchAddon.morphs.get()`, `.set(values)`
+  and `.reset()` over the existing v1 plugin protocol.
+- Keep Launcher v3. Use the [updater](docs/updating.md) to migrate from 0.9.x.
+  Extracting over a previous version can leave stale translations behind.
+
 ## [0.9.1]
 
 - Aim the standalone viewer at a saved focus sphere and replay it with `--focus-sphere`.

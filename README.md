@@ -1,8 +1,8 @@
 # Morphbench
 
 A Windows workbench for Skyrim NIF/TRI meshes, morphs, bounds and skeleton collision
-capsules. Version 0.9.1 offers Morphs, Colliders, Physics, CLI/HTTP automation and browser plugins.
-Find meshes by name or path in the left sidebar; manage plugins in their own menu.
+capsules. Version 0.10.0 adds multi-term search and paging to the morph sliders.
+The Morphs, Colliders and Physics tabs complement CLI/HTTP automation and browser plugins.
 Physics edits existing FSMP/CBPC settings and previews configured FSMP limits and
 CBPC spheres and capsules on the loaded skeleton at rest. Body Slots has no built-in tab.
 

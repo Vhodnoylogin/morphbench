@@ -2,7 +2,7 @@
 
 Русская версия — [updating.ru.md](updating.ru.md).
 
-For a first installation, download **Application 0.9.0** and **Morphbench Launcher v3**.
+A first installation needs **Application 0.10.0** and **Morphbench Launcher v3**.
 Their versions are independent. Application accepts Runtime API 1 / CPython 3.12 Windows
 x64 compatibility and verifies each Runtime inventory separately. Launcher v3 needs the
 host-protocol-1 adapter introduced in Application 0.8.7. Its minimal EXE starts bundled
@@ -14,12 +14,9 @@ this is not antivirus approval or a review exemption. Manual and Mod manager dow
 
 ## First installation
 
-On GitHub, download `morphbench-application-0.9.0.zip` from
-[Morphbench releases](https://github.com/Vhodnoylogin/morphbench/releases)
-and `morphbench-launcher-v3-win64.zip` from the separate
-[Launcher v3 release](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-On Nexus, download both Main files. If Launcher v3 is already installed, only Application
-needs updating. Both archives start at `root/Morphbench/` and merge into:
+Use `morphbench-application-0.10.0.zip` and `morphbench-launcher-v3-win64.zip` from the bundle.
+If Launcher v3 is already installed, only update Application as described below.
+For a fresh installation merge both `root/Morphbench/` directories into the following layout.
 
 ```text
 Morphbench/
@@ -84,10 +81,12 @@ shared lock; an update needs an exclusive lock. Wait for completion before resta
 For Root Builder, **update the persistent MO2 mod source**, then rebuild deployment.
 Sync changed settings/plugins back to their persistent source before clearing deployment;
 verify where Root Builder saved them. Deployment/sync/clear are outside the standalone
-updater's preservation guarantee. With separate Launcher/App mods, extract the App ZIP
-over its existing `root/Morphbench` source, preserving `app/morphbench.json` and `plugins`,
-or use the updater against a complete persistent installation with an intact sibling
-Runtime. An App-only source cannot pass the updater's Runtime check.
+updater's preservation guarantee. With separate Launcher/App mods, keep a backup,
+extract App into a fresh directory and transfer your settings, plugins, exports and
+custom files. Keep only the new App active. Extracting over an old version can leave
+obsolete modules and duplicate translation keys behind. You can also update a complete
+persistent installation with an intact sibling Runtime. An App-only source cannot pass
+the updater's Runtime check.
 
 ## Preservation and recovery
 

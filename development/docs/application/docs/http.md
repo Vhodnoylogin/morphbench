@@ -8,7 +8,9 @@ use the UI to inspect the picture or for an operation not exposed by the API.
 
 ## Launch and environment
 
-Run commands that use `mb.py` from `development/src/main/application/`.
+Run source examples from `development/src/main/application/`. In a structured installation,
+run them from `Morphbench`, replacing `python mb.py` with
+`.\launcher\python\python.exe .\launcher\mb.py`.
 
 ```text
 python mb.py serve --no-browser --root <mesh-folder>
@@ -77,14 +79,23 @@ count and replay action count are bounded by the workspace settings.
 | `/api/workspace` | `{"actions":[{"method":"workspace_mode","args":["physics"]}]}` | Apply the bounded action batch and return workspace state |
 | `/api/workspace/skeleton` | A `morphbench-workspace` version-1 recipe, including its `source` and `actions` | New skeleton NIF bytes as `application/octet-stream` |
 
-Workspace state contains `workspace`, `colliders`, `physics`, `envelopes` and `text`.
-It also includes `fileVisibility`: static native file evidence plus separate viewer/policy
-inclusion. `respect_file_visibility(on,show_hidden=false)` is an allowlisted workspace action.
-Unknown ancestry is never promoted to a confirmed file state; see [visibility](visibility.md).
-`text` is the current source-preserving configuration export, or `null` before import.
-Parsing does not install the document: replay `physics_replace` with the returned document,
-then `physics_set` with an imported field ID and a finite number. Saved physics state retains
-the original normalized `document` and an `edits` map for replay.
+Without a query, GET and POST `/api/workspace` return eight fields —
+`workspace`, `colliders`, `physics`, `ppb`, `fileVisibility`, `ppbText`, `envelopes` and `text`.
+`fileVisibility` distinguishes native file evidence from viewer selection and
+[visibility policy](visibility.md). Exports `text` and `ppbText` are `null` until the
+corresponding document is loaded.
+
+Application 0.10.0 can return just the requested fields.
+`GET /api/workspace?fields=edits,sliders` returns current numeric FSMP/CBPC overrides
+and nonzero morph values. These two fields are opt-in. In POST, `fields` selects
+the response after the complete batch has run. For example,
+`POST /api/workspace?fields=text` with body `{"actions":[]}` returns only the export.
+Supply a single comma-separated list without spaces. Blank, duplicate or unknown
+names and repeated `fields` parameters produce HTTP 400 before edits are applied.
+
+Parsing a document leaves server state unchanged. Apply `physics_replace` to the
+returned document, then call `physics_set` with its field ID and a finite number.
+The `physics` state keeps the normalized `document` and an `edits` map.
 
 A physics import may include `sourceName` with the plain filename of the preview
 document. It is retained as display metadata and is never used to open a path.
@@ -98,11 +109,17 @@ An FSMP document opened with a selected model records that model as
 body nor the exported provider configuration. `physics.previewWeight` records it in state.
 Saved browser recipes explicitly retain zero so importing them resets a previous weight.
 
-Allowed action methods are `workspace_mode`, `workspace_tab`, `physics_replace`, `physics_set`, `physics_weight`,
-`collider_select`, `collider_set`, `collider_translate`, `collider_add`, `collider_remove` and
-`collider_reset`. Every action has exactly `method` and an `args` array. A rejected batch leaves
-the previous editable state intact. Mode names are `morphs`, `colliders`, `physics` and `slots`;
-the [workspace guide](workspace.md) describes tabs, coordinate spaces and recipe examples.
+Each action contains only a string `method` and an `args` array. Supported methods are listed below.
+
+- `workspace_mode`, `workspace_tab`, `morph_restore`, `respect_file_visibility`
+- `physics_replace`, `physics_set`, `physics_weight`
+- `ppb_replace`, `ppb_set`, `ppb_to_collider`, `ppb_from_collider`, `ppb_link`, `ppb_unlink`
+- `collider_select`, `collider_set`, `collider_translate`, `collider_add`, `collider_remove`, `collider_reset`
+
+Supply the mode as a string (`morphs`, `colliders`, `physics`, or scripted `slots`).
+Capsule indices are zero-based whole numbers. Booleans and strings are invalid.
+Pass an object for the changes in `collider_set`. A rejected replay preserves the
+previous editable state. See the [workspace guide](workspace.md).
 
 Skeleton download verifies the original skeleton path/hash and its current bytes, then replays
 the recipe on a copy. The endpoint returns bytes; it accepts no arbitrary output filesystem

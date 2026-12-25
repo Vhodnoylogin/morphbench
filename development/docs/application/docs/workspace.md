@@ -249,12 +249,21 @@ exactly `method` and `args`, for example:
 {"method":"physics_set","args":["f12",0.5]}
 ```
 
-Use a field ID from that document's returned `fields`, after its `physics_replace` action.
-Field IDs address the imported source; do not assume they identify the same setting after a
-different import. Capsule actions use bone name and capsule index. Available actions are
-`workspace_mode`, `workspace_tab`, `physics_replace`, `physics_set`, `collider_select`,
-`collider_set`, `collider_translate`, `collider_add`, `collider_remove` and `collider_reset`.
-Invalid replay batches leave the previous editable state intact.
+Use field IDs from the document's `fields` after `physics_replace`. A new import can
+associate the same IDs with different settings. Address capsules by bone name and
+zero-based index. Version 1 recipes, CLI and HTTP share the [action list](http.md).
+A rejected batch preserves the previous editable state.
+
+In Python, `bench.physics_update({field_id: 0.5})` applies all supplied ID/value pairs
+together and returns one detached document state. The standalone page model uses
+`bench.physics_update({[fieldId]: 0.5})`. In both, `bench.physics_edits()` returns a
+copy of just the numeric FSMP/CBPC overrides. Keep using a sequence of `physics_set`
+actions in version 1 recipes.
+
+`bench.has_morph(name)` checks one name. `bench.set_sliders(values)` merges values.
+For full replacement pass `replace=True` in Python or a second argument
+`{replace: true}` in JavaScript. Replacing with an empty mapping resets all values.
+Plugins use the [SDK](addons.md).
 
 The [HTTP API](http.md) offers the same bounded action replay and returns configuration text
 or new skeleton bytes. Browser edits are local until you submit their recipe; reading server

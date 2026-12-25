@@ -1,7 +1,7 @@
 # Сборка и выпуск Morphbench
 
-Application 0.9.0 включает редактор Физики, рабочие вкладки плагинов и поиск мешей и использует
-Launcher v3 без изменений. Вкладки Body Slots нет; сохранённая реализация ждёт
+Application 0.10.0 включает поиск морфов, рабочие вкладки плагинов и редактор Физики.
+Launcher v3 остаётся прежним. Вкладки Body Slots нет. Сохранённая реализация ждёт
 отдельного плагина. Перечни выпущенных Runtime неизменяемы. Опорные меши и скелеты не входят в пользовательский архив; проверку браузера
 описывайте отдельно от проверки комплекта.
 
@@ -33,7 +33,7 @@ Application схемы 2 проверяет API/ABI: совместимый бу
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <распакованный-launcher> --runtime-version 3 --out <результат>
-python development/tools/release-build/release.py --package application --runtime <распакованный-launcher>/runtime-manifest.json --version 0.9.0 --out <результат>
+python development/tools/release-build/release.py --package application --runtime <распакованный-launcher>/runtime-manifest.json --version 0.10.0 --out <результат>
 ```
 
 Сборщик сравнивает ID, contentHash и Python с закреплением исходников. Оба архива имеют
@@ -43,8 +43,8 @@ python development/tools/release-build/release.py --package application --runtim
 
 На GitHub публикуйте проверенные структурированные компоненты отдельными релизами:
 
-- Application 0.9.0 будет содержать `morphbench-application-0.9.0.zip` из точного
-  коммита исходников Application под тегом `v0.9.0` после приёмки и публикации.
+- Application 0.10.0 будет содержать `morphbench-application-0.10.0.zip` из точного
+  коммита исходников Application под тегом `v0.10.0` после приёмки и публикации.
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   содержит неизменённый нативный пакет как `morphbench-launcher-v3-win64.zip`; тег указывает точный коммит
   нативных исходников `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.

@@ -1,17 +1,16 @@
 # Portable installation and Root Builder
 
-Application 0.9.0 uses a structured layout with Morphbench Launcher v3.
+Application 0.10.0 uses a structured layout with Morphbench Launcher v3.
 The versions are independent, and Application retains the released v1/v2 adapters.
 To move an existing flat 0.8.0 installation to the structured layout, use a fresh folder.
 
-Download `morphbench-application-0.9.0.zip` and `morphbench-launcher-v3-win64.zip`.
-On GitHub, find Application in [Morphbench releases](https://github.com/Vhodnoylogin/morphbench/releases).
-The native package has its own [Launcher v3 release](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-These are separate releases with independent versions. A first installation needs both;
-if Launcher v3 is already installed, only update Application. **Nexus:** install the two
-Main files as described below. The optional Nifly corresponding-source ZIP is for
-developers and is not installed. For an existing installation, use the Application
-updater and migration steps below; extraction over an old installation is not a managed update.
+For a fresh installation use `morphbench-application-0.10.0.zip` and `morphbench-launcher-v3-win64.zip`
+from the local bundle. Published builds are also listed under
+[Application](https://github.com/Vhodnoylogin/morphbench/releases) and
+[Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+If Launcher v3 is already installed, only update Application using the updater below.
+Extracting over an older installation can leave obsolete files behind.
+The Morphbench and Nifly source archives are for developers only.
 
 ```text
 Morphbench/
@@ -101,7 +100,7 @@ path to keep an external registry unambiguous. No installation is automatically 
 
 Application 0.8.6 cannot drive the minimal v3 host. Stop the server and close Launcher.
 **Update Application first** using the check/update commands above with the installed v2 Python.
-Launcher v3 requires Application 0.8.7 or newer, and Application 0.9.0 also works with v2.
+Launcher v3 requires Application 0.8.7 or newer, and Application 0.10.0 also works with v2.
 Keep a rollback copy, replace the old `launcher` folder with the clean v3 folder,
 and copy back only
 `morphbench.launcher.json` if present. Leave `app/morphbench.json` and `plugins` intact;
@@ -121,7 +120,7 @@ ZIP into a temporary folder. Use its **new** updater with the old bundled Python
 
 The old 0.8.5 updater cannot read schema 2. The new updater can read the old installation
 and removes obsolete inventoried App files transactionally while preserving settings/plugins.
-Update Application first. Application 0.9.0 retains the v1 adapter. Then replace the `launcher` folder
+Update Application first. Application 0.10.0 retains the v1 adapter. Then replace the `launcher` folder
 with clean v3 as described above, retaining only your launcher state
 (`morphbench.launcher.json`) if present. Keep any older custom state filename in the
 rollback copy until verified. Do not merge old native/developer files into v3.

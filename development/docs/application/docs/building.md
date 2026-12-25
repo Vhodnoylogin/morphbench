@@ -1,7 +1,7 @@
 # Building and releasing Morphbench
 
-Application 0.9.0 includes the Physics editor, generic plugin workspaces and mesh search and reuses
-Launcher v3 unchanged. Body Slots has no core tab; its legacy implementation awaits
+Application 0.10.0 includes morph search, plugin workspaces and the Physics editor.
+It reuses Launcher v3 unchanged. Body Slots has no core tab. Its legacy implementation awaits
 a separate plugin. Published Runtime inventories remain immutable. No reference meshes or skeletons belong
 in a user archive; report browser checks separately from package validation.
 
@@ -34,7 +34,7 @@ extract `root/Morphbench/launcher`. Do not modify its inventoried files. Package
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 3 --out <output>
-python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.9.0 --out <output>
+python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.10.0 --out <output>
 ```
 
 The builder checks Runtime ID, content hash and Python version against the source pin.
@@ -45,8 +45,8 @@ format is structured. Do not perform in-place cross-layout updates.
 
 On GitHub, publish the verified structured components in separate releases:
 
-- Application 0.9.0 will supply `morphbench-application-0.9.0.zip` from its exact
-  Application source commit under tag `v0.9.0` after acceptance and publication.
+- Application 0.10.0 will supply `morphbench-application-0.10.0.zip` from its exact
+  Application source commit under tag `v0.10.0` after acceptance and publication.
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   supplies the unchanged native package as `morphbench-launcher-v3-win64.zip`, tagged at the exact native
   source commit `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.

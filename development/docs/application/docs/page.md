@@ -196,6 +196,16 @@ lose the direction you typed in the other mode.
 
 ### Sliders
 
+Type one or more parts of a name, separated by spaces, into **Find a morph**.
+For example, `paw size` matches `CLAWPawSize`. All terms must occur, in any order
+and case. Results keep their original order. In the search box, press Enter to
+focus the first result's number or Esc to clear the query. Use the ‹ and ›
+buttons or Page Up and Page Down in the search box to change pages.
+
+Each page shows up to 64 morphs by default. Set `sliderPageSize` in
+`morphbench.json` to a positive integer to adjust this. Filtering and paging
+preserve hidden values. Reset clears values across all pages.
+
 One row per morph: name, a slider, and a number box that takes a typed value. The range and
 the step come from `sliderRange` and `sliderStep` — the default range is 0…1, and the number
 box accepts values outside it, which is how you push a morph past its intended amount to see

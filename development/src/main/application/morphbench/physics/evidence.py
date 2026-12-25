@@ -132,7 +132,8 @@ def report(model, morph_set, rig, sliders, visible, state, exported, envelopes, 
         resolved = any(row["type"] == "contact" and row["status"] == "resolved"
                        for row in envelopes["records"])
         offline_checks["cbpcSpatialFit"] = "authored_rest_preview" if resolved else "no_resolved_geometry"
-        runtime_checks.update(affectedNodeRegistration="unverified", handContact="unverified")
+        runtime_checks.update(affectedNodeRegistration="unverified", handContact="unverified",
+                              cbpcEventPoseAlignment="unverified")
     return {
         "format": "morphbench-physics-evidence", "version": 1,
         "scope": "offline_authoring", "offlineChecks": offline_checks,

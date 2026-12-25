@@ -178,6 +178,7 @@ class TestPhysicsEvidence(unittest.TestCase):
             self.assertEqual(result["physics"]["document"]["export"]["sha256"], sha256(config.read_bytes()).hexdigest())
             self.assertIsNone(result["runtimeObservation"])
             self.assertEqual(result["runtimeChecks"]["handContact"], "unverified")
+            self.assertEqual(result["runtimeChecks"]["cbpcEventPoseAlignment"], "unverified")
             self.assertEqual(result["offlineChecks"]["cbpcSpatialFit"], "no_resolved_geometry")
             contacts = [row for row in result["physics"]["records"] if row["type"] == "contact"]
             self.assertEqual(len(contacts), 2)

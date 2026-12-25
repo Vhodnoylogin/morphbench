@@ -1,4 +1,5 @@
 """Contact preview weight is explicit, replayable and atomic across Python/browser."""
+from pathlib import Path
 import tempfile
 import unittest
 
@@ -281,6 +282,13 @@ console.log(JSON.stringify({notes,exported:bench.physics_export(),rejected,
             evidence = bench.physics_evidence()
             self.assertEqual(evidence["offlineChecks"]["cbpcSpatialFit"], "authored_rest_preview")
             self.assertEqual(evidence["runtimeChecks"]["handContact"], "unverified")
+            trace = Path(temporary) / "callbacks.json"
+            trace.write_text('{"callbackFrame":42,"observedNs":100,"poseFrame":42}', encoding="utf-8")
+            linked = bench.physics_evidence(runtime_evidence=trace, runtime_stage="mixed", runtime_animation="running")
+            self.assertEqual(linked["runtimeObservation"]["scope"], "external_reference")
+            self.assertEqual(linked["runtimeChecks"]["cbpcEventPoseAlignment"], "unverified")
+            self.assertEqual(linked["runtimeChecks"], evidence["runtimeChecks"])
+            self.assertEqual(linked["physics"], evidence["physics"])
             result = run_browser(self, temporary, WebPage(bench).payload(), r"""
 eval(require('fs').readFileSync(input.panelScript,'utf8')+'\n;input.EditorPanel=EditorPanel;');
 const bench=new BenchMirror(DATA),before=JSON.stringify(bench.collider_edit_state());

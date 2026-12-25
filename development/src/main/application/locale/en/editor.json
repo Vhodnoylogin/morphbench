@@ -132,5 +132,5 @@
   "cli.opt.workspace.action": "One allowlisted facade action as JSON.",
   "cli.opt.workspace.mode": "Workspace mode.",
   "page.edContactWeight": "Contact preview weight (0–100)",
-  "page.edContactHelp": "CBPC spheres and capsules are shown in the loaded skeleton at rest, using the selected actor weight (0–100). The weight does not change the mesh. Measure contact in game."
+  "page.edContactHelp": "CBPC spheres and capsules use the skeleton's rest pose. Actor weight (0–100) leaves the mesh unchanged. In game, events can arrive late. A gap in the last pose does not rule out earlier contact."
 }

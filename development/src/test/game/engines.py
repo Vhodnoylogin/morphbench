@@ -48,30 +48,38 @@ def axis_angle(bones):
 
 
 def cbpc(reads):
-    events = {}
+    """Check cumulative delivery windows. No pose or solver timestamp is supplied."""
+    require(len(reads) >= 3, "No fresh CBPC observations")
     start = reads[0]["cbpc"]["windowStartNs"]
-    require(len(reads) >= 3 and reads[0]["cbpc"]["status"] == "armed"
-            and all(d["cbpc"]["status"] in ("observed", "no_matching_events") for d in reads[1:]),
-            "No fresh CBPC observations")
-    end = 0
-    for data in reads:
-        row = data["cbpc"]
-        require(row["moduleLoaded"] and row["sinkReady"] and row["windowStartNs"] == start
-                and row["count"] == len(row["events"]) and row["windowEndNs"] > end
+    events, end = [], 0
+    for i, data in enumerate(reads):
+        row, sample = data["cbpc"], data["sample"]
+        current, until = row["events"], row["windowEndNs"]
+        produced = sample["producerMonotonicNs"]
+        require(sample["clock"] == "steady_clock" and row["windowStartNs"] == start
+                and all(type(t) is int for t in (row["windowStartNs"], until, produced))
+                and end < until <= produced, "Inconsistent CBPC timestamps")
+        if i == 0:
+            require(start == until and not current, "Expected an empty CBPC window at arming")
+            status = "armed"
+        else:
+            status = "observed" if current else "no_matching_events"
+        require(row["moduleLoaded"] and row["sinkReady"] and row["status"] == status
+                and row["count"] == row["sequence"] == len(current) and current[:len(events)] == events
                 and not (row["dropped"] or row["contentionDropsSinceLoad"] or row["unattributed"]),
                 "Incomplete CBPC window")
-        end = row["windowEndNs"]
-        previous = 0
-        for event in row["events"]:
-            key = event["sequence"]
-            require(previous < key <= row["sequence"] and start <= event["observedNs"] <= end
-                    and event["senderForm"] == data["actor"]["form"] == 20 and event["callbackFrame"] > 0
+        for key, event in enumerate(current[len(events):], len(events) + 1):
+            require(event["sequence"] == key and type(event["observedNs"]) is int
+                    and start <= event["observedNs"] <= until
+                    and event["senderForm"] == data["actor"]["form"] == 20
+                    and type(event["callbackFrame"]) is int and event["callbackFrame"] > 0
                     and event["stringArg"] == "NPC L Finger12 [LF12]" and isfinite(event["numberArg"])
-                    and event["name"].startswith("CBPCPlayerCollision")
-                    and event == events.setdefault(key, event), "Unattributed or stale CBPC event")
-            previous = key
-    return dict(events=len(events), frames=len({e["callbackFrame"] for e in events.values()}),
-                windowMs=(end-start)/1e6)
+                    and event["name"].startswith("CBPCPlayerCollision"), "Unattributed or stale CBPC event")
+        events, end = current, until
+    times = [e["observedNs"] for e in events]
+    return dict(scope="callback_delivery", events=len(events), frames=len({e["callbackFrame"] for e in events}),
+                windowStartNs=start, windowEndNs=end, windowMs=(end-start)/1e6,
+                firstDeliveryNs=min(times, default=None), lastDeliveryNs=max(times, default=None))
 
 
 def body_key(body):

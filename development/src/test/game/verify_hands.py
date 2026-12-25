@@ -129,8 +129,9 @@ def check(family, inputs, tmp):
             compare("mesh", centre, (1 - t) * centres[0][name] + t * centres[1][name])
     evidence = bench.physics_evidence()
     require(evidence["offlineChecks"]["cbpcSpatialFit"] == "authored_rest_preview"
-            and all(evidence["runtimeChecks"][k] == "unverified" for k in ("affectedNodeRegistration", "handContact")),
-            "The file preview cannot confirm in-game activation")
+            and all(evidence["runtimeChecks"][k] == "unverified"
+                    for k in ("affectedNodeRegistration", "handContact", "cbpcEventPoseAlignment")),
+            "The file preview cannot confirm in-game activation or event timing")
     require(digest(rig) == plan["skeletonSha256"] and digest(hkx) == plan["hkxSha256"]
             and list(map(digest, meshes)) == hashes, "Input changed")
     return dict(family=family, bound=hashes == plan["boundSha256"], maxErrorGU=errors)

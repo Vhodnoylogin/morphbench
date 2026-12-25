@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 import common
-from game.engines import axis_angle, pose_window
+from game.engines import axis_angle, cbpc, pose_window
 from morphbench.colliders import ColliderSet
 from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
@@ -16,6 +16,54 @@ from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
 from test_workspace_integration import run_browser
 from test_physics_workspace import XML
+
+
+class CBPCWindowTests(unittest.TestCase):
+    event = dict(senderForm=20, sequence=1, observedNs=12, callbackFrame=43,
+                 stringArg="NPC L Finger12 [LF12]", numberArg=0.25, name="CBPCPlayerCollisionWithMaleEvent")
+
+    @staticmethod
+    def sample(end, *events):
+        status = "armed" if end == 10 else "observed" if events else "no_matching_events"
+        return dict(actor={"form": 20}, sample=dict(clock="steady_clock", producerMonotonicNs=end + 1),
+                    cbpc=dict(status=status, moduleLoaded=True, sinkReady=True, dropped=0, unattributed=0,
+                              contentionDropsSinceLoad=0, windowStartNs=10, windowEndNs=end,
+                              sequence=len(events), count=len(events), events=list(events)))
+
+    def test_cumulative_delivery_times_survive_later_silence(self):
+        first = self.event
+        second = dict(first, sequence=2, observedNs=18)
+        result = cbpc([self.sample(10), self.sample(20, first, second), self.sample(40, first, second)])
+        self.assertEqual((result["events"], result["frames"]), (2, 1))
+        self.assertEqual(result["scope"], "callback_delivery")
+        self.assertEqual((result["firstDeliveryNs"], result["lastDeliveryNs"]), (12, 18))
+        self.assertEqual((result["windowStartNs"], result["windowEndNs"]), (10, 40))
+        empty = cbpc([self.sample(10), self.sample(20), self.sample(40)])
+        self.assertIsNone(empty["firstDeliveryNs"])
+        self.assertIsNone(empty["lastDeliveryNs"])
+
+    def test_reject_mixed_clocks_gaps_and_disappearing_callbacks(self):
+        event = self.event
+        for field, change in (("sample", {"clock": "other"}), ("sample", {"producerMonotonicNs": 29}),
+                              ("cbpc", {"sequence": 2}), ("cbpc", {"status": "no_matching_events"}),
+                              ("cbpc", {"events": [], "count": 0, "sequence": 0, "status": "no_matching_events"}),
+                              ("cbpc", {"events": [dict(event, observedNs=14)]})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                last = self.sample(30, event)
+                last[field].update(change)
+                cbpc([self.sample(10), self.sample(20, event), last])
+
+    def test_window_starts_empty_and_bounds_each_delivery_at_first_read(self):
+        for change in (dict(windowEndNs=11), dict(events=[self.event], count=1, sequence=1)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                initial = self.sample(10)
+                initial["cbpc"].update(change)
+                cbpc([initial, self.sample(20, self.event), self.sample(30, self.event)])
+        for change in (dict(observedNs=9), dict(observedNs=21), dict(observedNs=12.5),
+                       dict(callbackFrame=None), dict(sequence=2)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                event = dict(self.event, **change)
+                cbpc([self.sample(10), self.sample(20, event), self.sample(30, event)])
 
 
 class HavokWindowTests(unittest.TestCase):

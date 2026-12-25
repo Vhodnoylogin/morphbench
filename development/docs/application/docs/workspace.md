@@ -221,6 +221,13 @@ no effect in game, check the provider's node registration. For a male actor with
 containing `Thigh`, `Calf` or `Breast`. The NIF filename alone cannot establish
 actor sex or effective settings.
 
+When comparing with a game trace, pair hand and receiver readings by time.
+Check the actor and collider set, then retain both timestamps and the gap
+on either side of event delivery. The receiver can move while the hand stays
+still. The last gap describes a single pose and cannot establish whether
+contact occurred at any point in the interval. Identifying the solver step
+requires solver data. The CBPC delivery frame alone cannot provide it.
+
 ### Check the editor without running the game
 
 Save this diagnostic example as

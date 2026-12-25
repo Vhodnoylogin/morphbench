@@ -82,6 +82,21 @@ def cbpc(reads):
                 firstDeliveryNs=min(times, default=None), lastDeliveryNs=max(times, default=None))
 
 
+def cbpc_probe_window(samples, callbacks, *, actor, node, event_name):
+    """Separate sampled gaps from node deliveries in (first, last] on one probe clock."""
+    samples = list(samples)
+    require(samples and all(type(t) is int and isfinite(gap) for t, gap in samples)
+            and all(a[0] < b[0] for a, b in zip(samples, samples[1:])), "Invalid CBPC probe samples")
+    start, end = samples[0][0], samples[-1][0]
+    deliveries = []
+    for stamp, sender, name, target in callbacks:
+        require(type(stamp) is int and type(sender) is int, "Invalid CBPC delivery")
+        if start < stamp <= end and (sender, name, target) == (actor, event_name, node):
+            deliveries.append(stamp)
+    # A callback carries neither the probe slot nor the solver time. Never pair it to a pose.
+    return dict(overlapSampleUs=[t for t, gap in samples if gap <= 0], deliveryUs=deliveries)
+
+
 def cbpc_coverage(vertices, geometry, node_world, *, world_scale=None):
     """Check one equal-radius primitive and its skin support in the same captured pose."""
     import numpy as np

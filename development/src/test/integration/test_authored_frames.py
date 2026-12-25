@@ -1,6 +1,7 @@
 """Independent model/driver/capsule frames, through the real Python and browser facades."""
 from pathlib import Path
 from types import SimpleNamespace
+import json
 import tempfile
 import unittest
 from collections import defaultdict
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 import common
-from game.engines import axis_angle, cbpc, cbpc_coverage, pose_window
+from game.engines import axis_angle, cbpc, cbpc_coverage, cbpc_probe_window, pose_window
 from morphbench.colliders import ColliderSet
 from morphbench.common.frames import node_matrix
 from morphbench.model import Bone, MeshRestNode, _skin_palette
@@ -31,6 +32,48 @@ class CBPCWindowTests(unittest.TestCase):
                     cbpc=dict(status=status, moduleLoaded=True, sinkReady=True, dropped=0, unattributed=0,
                               contentionDropsSinceLoad=0, windowStartNs=10, windowEndNs=end,
                               sequence=len(events), count=len(events), events=list(events)))
+
+    def test_single_overlap_with_and_without_a_node_delivery(self):
+        fixture = common.HERE / "game/fixtures/cbpc-windows.json"
+        windows = json.loads(fixture.read_bytes())["windows"]
+        for key, overlap, delivery in (("t20/probe17", 23144618336, []), ("t18/probe3", 22585283269, [22585018914])):
+            with self.subTest(probe=key), tempfile.TemporaryDirectory() as folder:
+                row = windows[key]
+                node = row["node"]
+                gaps = []
+                for stamp, receiver, token, *ends, radius in row["samples"]:
+                    self.assertLess(stamp, receiver)
+                    shape = cap(node, row["slot"], ends[:3], ends[3:], radius)
+                    gap = float(shape.distance_to([[0, 0, 0]])[0]) - row["wandRadiusGU"]
+                    gaps.append((stamp, gap))
+                result = cbpc_probe_window(gaps, row["callbacks"], actor=row["actor"], node=node,
+                                           event_name=row["eventName"])
+                self.assertEqual(result, dict(overlapSampleUs=[overlap], deliveryUs=delivery))
+                if key == "t20/probe17":
+                    np.testing.assert_allclose([gaps[i][1] for i in (0, -2, -1)],
+                                               [-5.116805, 18.794513, 14.258361], atol=5e-6)
+                # Link the observations to a resolved preview of the actual overlapping capsule.
+                _, _, _, x, y, z, u, v, w, r = next(s for s in row["samples"] if s[0] == overlap)
+                bench = common.MorphBench(common.config(folder))
+                bench.attach(common.model(common.grid("body", 2, 2)), rig=rig(matrices={node: shift()}))
+                bench.physics_replace(parse_document("cbpc", f"[{node}]\n{x},{y},{z},{r} & {u},{v},{w},{r}\n"))
+                trace = Path(folder) / "probe.json"
+                trace.write_text(json.dumps(dict(row, **result)), encoding="utf-8")
+                report = bench.physics_evidence(runtime_evidence=trace, runtime_stage="mixed", runtime_animation="running")
+                self.assertEqual(report["offlineChecks"]["cbpcSpatialFit"], "authored_rest_preview")
+                self.assertEqual(report["runtimeChecks"]["handContact"], "unverified")
+                self.assertEqual(report["runtimeChecks"]["cbpcEventPoseAlignment"], "unverified")
+
+    def test_probe_deliveries_belong_to_one_window_and_one_receiver(self):
+        target = dict(actor=42, node="Hand", event_name="Collision")
+        events = [(10, 42, "Collision", "Hand"), (11, 43, "Collision", "Hand"),
+                  (12, 42, "Other", "Hand"), (13, 42, "Collision", "Arm"),
+                  (20, 42, "Collision", "Hand"), (21, 42, "Collision", "Hand")]
+        result = cbpc_probe_window([(10, 1.), (20, 2.)], events, **target)
+        self.assertEqual(result, dict(overlapSampleUs=[], deliveryUs=[20]))
+        for samples in ([], [(20, 1.), (10, 0.)], [(10, 1.), (10, 0.)], [(10, np.nan)]):
+            with self.subTest(samples=samples), self.assertRaises(ValueError):
+                cbpc_probe_window(samples, events, **target)
 
     def test_cumulative_delivery_times_survive_later_silence(self):
         first = self.event

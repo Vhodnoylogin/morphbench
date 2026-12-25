@@ -159,7 +159,7 @@ walks, and the difference is deliberate: a withheld command keeps its help text,
 that stops being checked rots. So do not delete `cmd_chains`, `cmd_physics`,
 `presenters\smp.py`, `presenters\cbpc.py`, `morphbench\chains.py`, their locale files or their
 suites because nothing reaches them - `WITHHELD` is what nothing reaches them through, and
-emptying that tuple brings all of it back at once. `development/src/test/test_physics.py::TestWithheld` is
+emptying that tuple brings all of it back at once. `development/src/test/integration/test_physics.py::TestWithheld` is
 the check that says so.
 
 **`ColliderSet` keeps two frames per bone, and `fit` takes a `matrix`.** `matrix(bone)` is the
@@ -171,7 +171,7 @@ of the game turned by 90 degrees - which is what happened while there was one. T
 ragdoll body and stays on its node. `chain_capsules` hands `matrix(link)` to `fit` on purpose:
 SMP and CBPC hang their capsules on the bone itself, and without the argument they would be
 seated on a ragdoll that has nothing to do with them.
-`development/src/test/test_physics.py::TestFacade::test_chain_capsules_stay_on_the_node_whatever_the_ragdoll_says`
+`development/src/test/integration/test_physics.py::TestFacade::test_chain_capsules_stay_on_the_node_whatever_the_ragdoll_says`
 is the check.
 
 **Other deliberate oddities, shorter:**
@@ -195,7 +195,8 @@ Run these commands from the source checkout root:
 ```
 python development/src/test/run.py                 every suite, one summary line at the end
 python development/src/test/run.py test_tri.py     one suite, by file-name pattern
-python development/src/test/test_layers.py         any file also runs on its own
+python development/src/test/run.py unit            unit tests only
+python development/src/test/run.py integration     offline integration only
 ```
 
 `unittest` from the standard library only; no outside framework, and the checks live **outside**

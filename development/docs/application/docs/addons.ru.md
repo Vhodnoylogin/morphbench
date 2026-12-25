@@ -165,7 +165,7 @@ Windows имена отклоняются. Допустимы `.html`, `.css`, `
 прежних байтов пакетов не обеспечивает поддержку такого возврата к старой версии.
 
 Чтобы упаковать нейтральный пример, выполните из
-`development/src/main/application/examples/scene-inspector` рабочей копии, указав
+`development/src/test/integration/fixtures/scene-inspector` рабочей копии, указав
 выходную папку вне репозитория:
 
 ```text

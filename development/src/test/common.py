@@ -34,6 +34,7 @@ REPOSITORY = HERE.parents[2]
 ROOT = REPOSITORY / "development/src/main/application"
 BUILD = REPOSITORY / "development/tools/release-build"
 SHIM = REPOSITORY / "development/src/main/launcher/mb.py"
+sys.path.extend(str(HERE / group) for group in ("unit", "integration"))
 sys.path.insert(0, str(BUILD))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -355,7 +356,7 @@ def by_key(rows: list[dict], key: str) -> dict:
 
 
 def main() -> None:
-    """Running one file on its own: python development/src/test/test_x.py."""
+    """Run one suite directly or through development/src/test/run.py."""
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     unittest.main(verbosity=2)

@@ -158,7 +158,7 @@ The current host reads legacy v1 registries and writes v2 state on mutation. Old
 v2 state; retaining old package bytes does not make such a downgrade supported.
 
 To pack the neutral example, run this from the source checkout's
-`development/src/main/application/examples/scene-inspector`, with an output folder
+`development/src/test/integration/fixtures/scene-inspector`, with an output folder
 outside the repository:
 
 ```text

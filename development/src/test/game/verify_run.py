@@ -1,0 +1,130 @@
+"""Check a completed hand scene offline. No game files or profiles are written."""
+from collections import Counter
+import json
+from math import dist, isclose, sumprod
+from pathlib import Path
+import sys
+
+from scenario import ACTORS, HANDS, PLUGIN, THIGH, NODES, REALM
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def project(frame, point):
+    return [t + sumprod(row, point) for t, row in zip(frame["translation"], frame["rotation"], strict=True)]
+
+
+def contacts(data):
+    capture = data["physics"]["capture"]
+    native = capture["native"]
+    samples = data["physics"]["contacts"]["samples"]
+    require(capture["available"] and native["windowComplete"] and not native["bodySelectionChanged"],
+            "Missing or incomplete contact window")
+    by_uid = {row["bodyUid"]: row for row in native["initialBodies"]}
+    actor = data["actor"]["reference"]
+    require(len(by_uid) == 18 and all(row["form"] == actor for row in by_uid.values()), "Capture body identity")
+    last, nodes = 0, Counter()
+    for sample in samples:
+        require(sample["phase"] == "havok_contact_point_callback" and sample["sequence"] > last
+                and native["startedNs"] <= sample["producerMonotonicNs"] < native["endNs"], "Stale callback")
+        last = sample["sequence"]
+        matches = [by_uid[k] for k in (sample["bodyA"], sample["bodyB"]) if k in by_uid]
+        require(matches and all(row["worldId"] == sample["worldId"] for row in matches), "Unknown body or world")
+        nodes.update(row["node"] for row in matches)
+    return dict(actor=actor, callbacks=len(samples), handParticipations={n: nodes[n] for n in HANDS})
+
+
+def check(managed):
+    receipt = read(managed)
+    require(receipt["result"] == "passed" and receipt["restored"] is True
+            and receipt["launchNoticeClosed"] is True, "Unfinished test or recovery")
+    run = Path(receipt["run"])
+    result = read(run / "result.json")
+    require(result["id"] == run.name and result["result"] == "passed" and result["restored"] is True,
+            "Mismatched run receipt")
+    expected = read(Path(__file__).parent / "fixtures/hand-physics/hands.json")["3BA"]["capsules"]
+    steps = read(run / "scenario.json")["steps"]
+    start = read(run / "step-000.json")
+    cell = int(start["cell"]["formId"], 16)
+    require(cell in (int(REALM, 16), 0x32AE7), "Unexpected cell")
+    handles, scale, thighs, windows = {}, {}, {}, []
+    membership = {local: Counter() for local in ACTORS}
+    sequence = time = poses = max_local = max_world = 0
+    epoch = None
+    for i, step in enumerate(steps):
+        data = read(run / f"step-{i:03d}.json")
+        if step["name"].startswith("Inspect callbacks "):
+            windows.append(contacts(data))
+        if step["args"].get("nodes"):
+            poses += 1
+            for local, info in zip(ACTORS, data["refs"], strict=True):
+                identity = info["identity"]
+                fid = int(identity["form"], 16)
+                require(info["loaded3D"] and int(info["cellForm"], 16) == cell
+                        and identity["sourcePlugin"] == PLUGIN and fid & 0xffffff == local
+                        and int(info["baseForm"], 16) == (fid & 0xff000000) + 0x806 + local - 0x900,
+                        "Wrong fixture")
+                handle = identity["runtimeHandle"]
+                require(handle and handles.setdefault(fid, handle) == handle, "Changed actor")
+                scale[fid] = info["scale"]
+                names = {node["name"] for node in data["nodes"] if node["status"] == "available"
+                         and int(node["form"], 16) == fid and node["identity"]["runtimeHandle"] == handle}
+                require(names == set(NODES), "Missing hand or skeleton node")
+        if step["args"].get("extension") != "autotest.havok":
+            continue
+        observed = data["result"]
+        sample, actor = observed["sample"], observed["actor"]
+        if epoch is None:
+            epoch = sample["lifecycleEpoch"]
+        require(epoch > 0 and sample["lifecycleEpoch"] == epoch and sample["sequence"] > sequence
+                and sample["producerMonotonicNs"] > time, "Stale Havok frame")
+        sequence, time = sample["sequence"], sample["producerMonotonicNs"]
+        if "nativeStartupWitness" in observed:
+            require(observed["nativeStartupWitness"]["cellFormId"] == cell, "Different startup cell")
+        fid = step["args"]["request"]["targetFormId"]
+        require(actor["form"] == fid and actor["cell"] == cell and observed["truncated"] is False
+                and observed["bodyStatus"] == "available", "Incomplete actor sample")
+        if fid == 20:
+            continue
+        local = actor["localId"]
+        require(actor["plugin"] == PLUGIN and fid & 0xffffff == local
+                and handles[fid] == actor["runtimeHandle"], "Actor identity changed")
+        bones = {row["node"]: row for row in observed["bodies"]}
+        require(len(bones) == len(observed["bodies"]) == 18, "Unexpected body count")
+        radius = bones[THIGH]["shape"]["radiusGameUnits"]
+        require(isclose(thighs.setdefault(local, radius), radius, abs_tol=.0001), "Thigh changed")
+        for name in HANDS:
+            body = bones[name]
+            state, shape = body["membership"], body["shape"]
+            require(state in ("detached", "cell_world") and shape["kind"] == "capsule"
+                    and shape["status"] == "available", "Hand body unavailable")
+            membership[local][state] += 1
+            world = state == "cell_world"
+            require(shape["space"] == ("world" if world else "body_local"), "Wrong space")
+            require(isclose(shape["radiusGameUnits"], scale[fid]*expected[name]["radius"], abs_tol=.0001),
+                    "Hand radius mismatch")
+            for suffix, key in [("A", "p1"), ("B", "p2")]:
+                point = shape["local"+suffix if world else suffix.lower()]
+                max_local = max(max_local, dist(point, [x*scale[fid] for x in expected[name][key]]))
+                if world:
+                    max_world = max(max_world, dist(project(body["bodyWorld"], point), shape[suffix.lower()]))
+    require(max_local < .0001 and max_world < .005, "Endpoint discrepancy")
+    require(isclose(thighs[0x901], 3*thighs[0x900], abs_tol=.0001), "Missing marker")
+    require(poses >= 10 and all(set(group) == {"cell_world", "detached"} for group in membership.values()),
+            "No independent before/after observation")
+    if cell == int(REALM, 16):
+        require({int(w["actor"], 16) for w in windows} == set(handles), "Missing VR capture")
+    return dict(run=run.name, poses=poses, handSamples=membership, maxEndpointError=max_local,
+                maxWorldError=max_world, thighRadii=thighs, observations=windows)
+
+
+if __name__ == "__main__":
+    for arg in sys.argv[1:]:
+        print(json.dumps(check(Path(arg)), indent=2))

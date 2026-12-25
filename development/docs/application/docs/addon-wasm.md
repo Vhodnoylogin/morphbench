@@ -75,7 +75,7 @@ avoid starting long-running computations on the UI thread.
 
 ## Qualification
 
-`development/src/test/test_addon_wasm.py` verifies actual local HTTP policy headers, unchanged sandbox
+`development/src/test/integration/test_addon_wasm.py` verifies actual local HTTP policy headers, unchanged sandbox
 restrictions, package generation/enable checks, rejection of raw WASM assets and the
 embedded-byte instantiation pattern using Node when present. Browser CSP enforcement
 requires a real browser check; a consumer must also test its own actual compiled kernel.

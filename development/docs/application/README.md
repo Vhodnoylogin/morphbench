@@ -239,7 +239,7 @@ The source checkout has this layout. Paths in the layer documentation are relati
 | `development/docs/application/docs/` | the documentation linked below |
 | `development/src/main/launcher/` | C# source, build manifest, entry shim |
 | `development/src/test/` | checks; run `python development/src/test/run.py` from the checkout root |
-| `development/src/test/fixtures/` | reusable test fixtures, generators and game-test instructions |
+| `development/src/test/game/fixtures/` | reusable test fixtures, generators and game-test instructions |
 | `development/tools/release-build/dependencies.json` | dependency roles, provenance and licences |
 | `target/` | ignored builds, generated EXE/icon files, staging trees, ZIPs and reports |
 | `LICENSE` at the checkout root | GNU GPL version 3 |
@@ -324,7 +324,7 @@ equipment or inventories. See [docs/slots.md](docs/slots.md) for the offline wor
 Application 0.10.0 includes a versioned local browser plugin host. Use API v1 to select
 models, read geometry, set existing morphs, control the view and save plugin state for
 the current browser tab. Installed plugins can be explicitly updated while disabled. [Contract and workflow](docs/addons.md);
-[neutral source example](../../src/main/application/examples/scene-inspector).
+[neutral source example](../../src/test/integration/fixtures/scene-inspector).
 
 Model selection stays on the left, including during plugin previews. Search by part of
 a filename or path; Enter opens the only matching mesh. Plugins have distinct coloured tabs and a separate **Plugins** menu with

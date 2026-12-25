@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MorphBench hand witness. Right index, anchored to the middle phalanx. -->
+<system>
+  <bone name="NPC R Finger11 [RF11]"><mass>0</mass></bone>
+  <bone name="NPC R Finger22 [RF22]">
+    <mass>0</mass>
+    <shape type="sphere"><radius>0.98</radius></shape>
+    <can-collide-with-bone>NPC R Finger12 [RF12]</can-collide-with-bone>
+  </bone>
+  <bone name="NPC R Finger12 [RF12]">
+    <mass>0.055</mass>
+    <inertia x="0.1" y="0.1" z="0.1" />
+    <linearDamping>0.45</linearDamping>
+    <angularDamping>0.45</angularDamping>
+    <gravity-factor>0.05</gravity-factor>
+    <wind-factor>0</wind-factor>
+    <shape type="sphere"><radius>0.98</radius></shape>
+    <can-collide-with-bone>NPC R Finger22 [RF22]</can-collide-with-bone>
+  </bone>
+  <generic-constraint bodyA="NPC R Finger11 [RF11]" bodyB="NPC R Finger12 [RF12]">
+    <frameInB />
+    <linearLowerLimit x="-0.28" y="-0.28" z="-0.28"/>
+    <linearUpperLimit x="0.28" y="0.28" z="0.28"/>
+    <angularLowerLimit x="-0.12" y="-0.12" z="-0.12"/>
+    <angularUpperLimit x="0.12" y="0.12" z="0.12"/>
+    <linearStiffness x="1" y="1" z="1"/>
+    <angularStiffness x="0.5" y="0.5" z="0.5"/>
+    <linearDamping x="0.45" y="0.45" z="0.45"/>
+    <angularDamping x="0.45" y="0.45" z="0.45"/>
+    <linearEquilibrium x="0" y="0" z="0"/>
+    <angularEquilibrium x="0" y="0" z="0"/>
+  </generic-constraint>
+</system>

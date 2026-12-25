@@ -1,5 +1,7 @@
 # Проверки
 
+Игровые проверки SE и VR запускаются отдельно через Skyrim Autotest. [Сцена и проверка отчётов](game/README.md). Пример устанавливаемого плагина [Scene Inspector](integration/fixtures/scene-inspector) служит входом теста импорта ZIP.
+
 Проверки Launcher v2 компилируют реальный C#: ошибки процессов, таймауты и оба канала,
 отмену, callbacks окна, владение по PID, HTTP и stdlib-bootstrap. Проверки установки охватывают
 API/ABI схемы 2, старые точные привязки, транзакционный переход и целостность Runtime/Python.
@@ -16,7 +18,8 @@ English version of this file — [README.md](README.md).
 ```
 python development/src/test/run.py                 все наборы подряд, одна итоговая строка в конце
 python development/src/test/run.py test_tri.py     один набор, по образцу имени файла
-python development/src/test/test_layers.py         любой файл запускается и сам по себе
+python development/src/test/run.py unit            только модульные тесты
+python development/src/test/run.py integration     только локальная интеграция
 ```
 
 Только `unittest` из стандартной библиотеки: стороннего фреймворка проверок нет. Проверки лежат

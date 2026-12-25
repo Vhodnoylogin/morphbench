@@ -1,5 +1,7 @@
 # Checks
 
+Use Skyrim Autotest separately for SE and VR. See the [scene and report checks](game/README.md). The [Scene Inspector](integration/fixtures/scene-inspector) example doubles as the ZIP installation fixture.
+
 Launcher v2 checks compile the actual production C# with synthetic children: failures,
 deadlines, both pipes, cancellation, guarded UI callbacks, pid-pinned ownership, HTTP body
 deadlines and the stdlib bootstrap. Distribution checks cover schema-2 API/ABI compatibility,
@@ -17,7 +19,8 @@ settings and plugins. Actual MO2/usvfs execution is qualified separately.
 ```
 python development/src/test/run.py                 every suite in turn, one summary line at the end
 python development/src/test/run.py test_tri.py     one suite, by a file name pattern
-python development/src/test/test_layers.py         any file also runs on its own
+python development/src/test/run.py unit            unit tests only
+python development/src/test/run.py integration     offline integration only
 ```
 
 Only `unittest` from the standard library: no outside test framework. The checks live

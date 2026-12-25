@@ -2,6 +2,9 @@
 # the lines are then run in fragments. Batch files get CRLF, on every machine.
 *.cmd text eol=crlf
 *.bat text eol=crlf
+*.esp binary
+/development/src/test/game/fixtures/hand-physics/*.txt text eol=crlf
+/development/src/test/game/fixtures/hand-physics/*.xml text eol=lf
 
 # Maintained cover artwork is an authoritative source resource, not generated output.
 /development/src/main/application/resources/branding/cover-v1.png filter=lfs diff=lfs merge=lfs -text

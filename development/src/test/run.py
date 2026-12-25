@@ -1,11 +1,9 @@
-"""Run every check in one go.
+"""Run offline tests only. Game scenarios use Skyrim Autotest separately.
 
-The suites are found by walking this folder (unittest discovery, files named test_*.py).
-The ones that need PyNifly to write a real file skip themselves with a plain reason when the
-addon is absent: a skip is not a failure, it is an honest "there was nothing to check with".
-
-    python development/src/test/run.py               every suite
-    python development/src/test/run.py test_tri.py   one suite (a file name pattern)
+    python development/src/test/run.py                all offline tests
+    python development/src/test/run.py unit           algorithms and contracts
+    python development/src/test/run.py integration    adapters and cross-module checks
+    python development/src/test/run.py test_tri.py    a file pattern in either group
 """
 import os
 import sys
@@ -37,8 +35,19 @@ def _modules(suite, acc: set) -> set:
 
 
 def main(argv) -> int:
-    pattern = argv[1] if len(argv) > 1 else "test_*.py"
-    suite = unittest.defaultTestLoader.discover(HERE, pattern=pattern, top_level_dir=HERE)
+    groups = ("unit", "integration")
+    args = argv[1:]
+    if args and args[0] in groups:
+        groups = (args.pop(0),)
+    if len(args) > 1:
+        raise SystemExit(__doc__)
+    pattern = args[0] if args else "test_*.py"
+    suite = unittest.TestSuite()
+    for group in groups:
+        folder = os.path.join(HERE, group)
+        suite.addTests(unittest.TestLoader().discover(folder, pattern=pattern, top_level_dir=folder))
+    if not suite.countTestCases():
+        raise SystemExit("No offline tests matched " + pattern)
     modules = _modules(suite, set())
     result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
 

@@ -1,0 +1,5 @@
+[Settings]
+TuningMode=0
+MalePhysics=1
+[ConfigMap]
+NPC L Finger12 [LF12]=MBIndex

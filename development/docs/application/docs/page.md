@@ -294,7 +294,7 @@ a model or a folder goes to `/?name=…&root=…` on the same `127.0.0.1` port, 
 stylesheet come from `/web/…` on that same port. The file-on-disk form makes not one request at
 all — it is one file, and it works with the network cable out.
 
-The test suite asserts this rather than trusting it: `development/src/test/test_web.py` has a case,
+The test suite asserts this rather than trusting it: `development/src/test/integration/test_web.py` has a case,
 `test_no_external_links`, whose whole job is that the built page contains no link that leaves the
 machine.
 

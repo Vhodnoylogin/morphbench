@@ -6,6 +6,7 @@ class Shape {
     this.name = raw.name;
     this.addonFrame = raw.addonFrame;
     this.base = Codec.f32(raw.vertices);          // the vertices as they came, never touched
+    this.restPose = raw.restPose ? Codec.f32(raw.restPose) : null;
     this.pos = new Float32Array(this.base);        // the vertices with the sliders applied
     this.nrm = new Float32Array(this.base.length); // vertex normals over the deformed positions
     this.count = raw.vertexCount;
@@ -14,6 +15,19 @@ class Shape {
     this.boneKey = Codec.i16(raw.boneKey);
     this.boneNames = raw.boneNames;
     this.heldBones = raw.heldBones;      // bones that hold vertices: they decide which capsules show
+  }
+  posed(sliders) {
+    if (!this.restPose) return this.pos;
+    if (this.poseKey === sliders) return this.posedVertices;
+    const v = this.pos, m = this.restPose;
+    const result = this.posedVertices ??= new Float32Array(v.length);
+    for (let i = 0, j = 0; i < v.length; i += 3) {
+      const x = v[i], y = v[i+1], z = v[i+2];
+      for (let a = 0; a < 3; a++, j += 4)
+        result[i+a] = m[j]*x + m[j+1]*y + m[j+2]*z + m[j+3];
+    }
+    this.poseKey = sliders;
+    return result;
   }
 }
 

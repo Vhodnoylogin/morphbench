@@ -176,24 +176,31 @@ class BenchMirror {
   }
   sliders() { return Object.fromEntries(this._sliders); }
   reset_sliders() {
-    this._sliders.clear();
+    this._sliders = new Map();
     for (const shape of this.shapes.values()) shape.pos.set(shape.base);
     return {};
   }
 
   deformed(name) { return this.shape(name).pos; }
+  skin_vertices(name) { return this.shape(name).posed(this._sliders); }
+  display_vertices(name) {
+    const shape = this.shape(name);
+    return shape.restPose && ["physics","colliders"].includes(this.workspace_state().mode)
+      ? this.skin_vertices(name) : shape.pos;
+  }
   // vertex normals of a shape with the sliders applied - what smooth shading needs
   vertex_normals(name) {
     const s = this.shape(name);
-    return vertexNormals(this.deformed(name), s.tris, s.nrm);
+    return vertexNormals(this.display_vertices(name), s.tris, s.nrm);
   }
   // Centre and half-span of the frame: the extent of the visible shapes with the sliders applied,
   // measured in camera axes, then the aim and the pan - a mirror of MorphBench.framing(). The
   // half-span stays in ViewMirror, so zooming to a point knows which frame was on the screen.
   framing() {
     const shapes = this.visible_shapes().map((n) => this.shape(n)).filter((s) => s.triCount > 0);
-    const clouds = shapes.map((shape) => this.deformed(shape.name));
-    if(this.has_skeleton()&&(this.view.colliders||!clouds.length)) for(const mesh of this.collider_meshes()) clouds.push(mesh.pos);
+    const clouds = shapes.map((shape) => this.display_vertices(shape.name));
+    if(this.has_skeleton()&&(this.view.colliders||!clouds.length))
+      for(const mesh of clouds.length?this.collider_mesh():this.collider_meshes()) clouds.push(mesh.pos);
     if(this.placements.mode === "slots") for(const mesh of this.slots_meshes()) clouds.push(new Float32Array(mesh.vertices.flat()));
     if(!clouds.length&&this.placements.mode!=="slots"&&this.has_skeleton()) {
       const points=Object.values(this.slots_anchors()).map((matrix)=>matrix.slice(0,3).map((row)=>row[3]));

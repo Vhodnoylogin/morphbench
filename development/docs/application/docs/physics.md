@@ -124,6 +124,13 @@ fitted.
 The skeleton named by `skeletonFile` is picked up from the mesh's own folder automatically;
 `--skeleton` names another.
 
+Physics display and fitting apply morphs first. A fully bound mesh is then skinned
+to the selected skeleton's rest pose using the vertex weights. Incomplete bindings
+leave the whole shape in mesh space. Morphs always shows the original NIF space.
+The local scale of an XP32 hand affects its skin and nodes. A rigid Havok capsule
+uses the skeleton root scale and inherits actor height in game. Animated poses and
+actual contacts require in-game observations.
+
 Saving numeric capsule edits preserves the native list order, material and unchanged fields.
 Wrapped shapes, spheres and lists with native filter entries can be inspected. Their source
 blocks are protected from edits that would replace them with different collision shapes.

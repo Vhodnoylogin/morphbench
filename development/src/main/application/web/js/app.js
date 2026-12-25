@@ -96,6 +96,8 @@ class App {
     }
     this.lastCall = "bench." + method + "(" + args.map((a) => JSON.stringify(a)).join(", ") + ")";
     const positions = POSITION_METHODS.has(method) ||
+      (["workspace_mode", "workspace_replay"].includes(method) &&
+       this.bench.shape_names().some(name=>this.bench.shape(name).restPose)) ||
       (method === "workspace_replay" && args[0].some(action => action.method === "morph_restore"));
     if (positions) this.refreshPositions();
     if (COLOUR_METHODS.has(method)) this.refreshColours();

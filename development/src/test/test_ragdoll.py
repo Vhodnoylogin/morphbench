@@ -311,6 +311,17 @@ class TestBodiesStandOnTheRagdoll(unittest.TestCase):
         np.testing.assert_allclose(spine.p2, (0.0, 0.0, 55.0), atol=1e-4)    # unknown: on node
         self.assertEqual(self.rig.departure(HEAD)["turn"], 90.0)
 
+    def test_float32_mapper_roundoff_keeps_the_capsule_but_not_distortion(self):
+        # XP32 LHnd has an HKX scale of 0.99999899 along Z. The NIF axis
+        # lengths differ by another 0.2 ppm before the two frames compose.
+        self.rig.matrices[HEAD][0, 0] = 1.0000002
+        for scale, expected in ((0.99999899, True), (0.99999, False), (-1, False), (0, False)):
+            with self.subTest(scale=scale):
+                offset = np.diag([1., 1., scale, 1.])
+                self.rig.set_ragdoll(RagdollMap("memory.hkx", {HEAD: offset}))
+                self.assertEqual(self.rig.projection_frame(HEAD) is not None, expected)
+                self.assertEqual(any(c.bone == HEAD for c in self.rig.world_capsules()), expected)
+
     def test_the_bumper_is_no_ragdoll_body_and_stays_on_its_node(self):
         self.rig.set_ragdoll(self.ragdoll)
         bumper = self.rig.world_capsules([], bumper=True)[0]

@@ -8,7 +8,7 @@ const ViewportDrawing = {
     for (const name of bench.shape_names()) {
       const shape = bench.shape(name);
       bench.vertex_normals(name);
-      renderer.setPositions(shape);
+      renderer.setPositions(shape, bench.display_vertices(name));
       renderer.setNormals(shape);
     }
   },

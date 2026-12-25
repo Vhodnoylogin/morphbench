@@ -22,6 +22,7 @@ from .config import Config
 from .environment import file_exists
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
                               unknown_visibility)
+from .frames import nif_matrix, node_matrix
 from .i18n import t
 
 
@@ -290,6 +291,31 @@ class MeshRestNode(NamedTuple):
     world: np.ndarray | None
 
 
+def _skin_palette(shape, bones):
+    # PyNifly's index getter is for BSGeometry, where buffer units differ.
+    # Only the unambiguous, named SSE skin transform is in NIF units.
+    getter = getattr(shape, "get_shape_skin_to_bone", None)
+    if not getter or not bones or len({b.name for b in bones.values()}) != len(bones):
+        return {}
+    palette = {}
+    for bone in bones.values():
+        if not bone.weights:
+            continue
+        if not bone.node_name or bone.wrapper_labels != (bone.name,):
+            return {}
+        try:
+            buf = getter(bone.name)
+            if buf is None or not buf.scale > 0:
+                return {}
+            transform = nif_matrix(buf)
+        except (AttributeError, TypeError, ValueError, OSError):
+            return {}
+        if not np.isfinite(transform).all():
+            return {}
+        palette[bone.name] = transform
+    return palette
+
+
 def _mesh_rest_nodes(nif, pynifly, graph: NifSceneGraph) -> dict[int, MeshRestNode]:
     """Read authored transforms by block, composing WORLD only along a unique root path."""
     nodes: dict[int, MeshRestNode] = {}
@@ -302,10 +328,7 @@ def _mesh_rest_nodes(nif, pynifly, graph: NifSceneGraph) -> dict[int, MeshRestNo
             continue
         local = None
         try:
-            buf = node.transform
-            matrix = np.eye(4, dtype=np.float64)
-            matrix[:3, :3] = np.asarray(buf.rotation, dtype=np.float64) * float(buf.scale)
-            matrix[:3, 3] = np.asarray(buf.translation, dtype=np.float64)
+            matrix = nif_matrix(node.transform)
             if np.isfinite(matrix).all():
                 local = matrix
         except Exception:                   # a missing transform does not erase the node
@@ -346,6 +369,8 @@ class Shape:
         self.uvs = uvs
         self.bones = bones
         self.skin_bones: dict[int, Bone] = {}
+        self.skin_to_bone = {}
+        self._pose_cache = (None, None)
         self.has_skin = bool(bones)
         self.textures = textures or []
         # How the shape is written in the file: the bounding sphere and the block number -
@@ -363,6 +388,53 @@ class Shape:
     @property
     def triangle_count(self) -> int:
         return int(self.tris.shape[0])
+
+    def pose_map(self, nodes):
+        """Linear blend skinning, after morphs, in the chosen skeleton's rest pose.
+
+        A ragdoll frame must never enter skinning. Refuse an incomplete palette as a
+        unit so a mismatch cannot tear the mesh along the edge of a missing bone.
+        """
+        if not self.skin_to_bone or not nodes:
+            return None
+        if self._pose_cache[0] is not nodes:
+            self._pose_cache = (nodes, self._blend_pose(nodes))
+        return self._pose_cache[1]
+
+    def _blend_pose(self, nodes):
+        matrix = np.zeros((self.vertex_count, 3, 4), dtype=np.float64)
+        total = np.zeros(self.vertex_count, dtype=np.float64)
+        for name, bone in self.bones.items():
+            if not bone.weights:
+                continue
+            if name not in nodes or name not in self.skin_to_bone:
+                return None
+            indices = np.fromiter(bone.weights, dtype=np.int64)
+            weights = np.fromiter(bone.weights.values(), dtype=np.float64)
+            if ((indices < 0).any() or (indices >= self.vertex_count).any()
+                    or (weights < 0).any() or not np.isfinite(weights).all()):
+                return None
+            node, bind = nodes[name], self.skin_to_bone[name]
+            if (node_matrix(np.asarray(node).tolist()) is None
+                    or node_matrix(np.asarray(bind).tolist()) is None):
+                return None
+            frame = node[:3] @ bind
+            if not np.isfinite(frame).all():
+                return None
+            matrix[indices] += weights[:, None, None] * frame
+            total[indices] += weights
+        if (total <= 0).any() or not np.isfinite(total).all():
+            return None
+        matrix /= total[:, None, None]
+        if not (np.abs(matrix) <= np.finfo(np.float32).max).all():
+            return None
+        return matrix.astype(np.float32)
+
+    def posed(self, vertices, nodes):
+        pose = self.pose_map(nodes)
+        if pose is None:
+            return vertices
+        return np.einsum("ijk,ik->ij", pose[:, :, :3], vertices) + pose[:, :, 3]
 
     def bounds(self, indices=None) -> tuple[np.ndarray, np.ndarray]:
         """The extent of a cloud of vertices: the least and the greatest along each axis.
@@ -504,6 +576,7 @@ class BodyModel:
                                             if hasattr(s, "textures") else []) if tex]
                 shape = Shape(s.name, verts, tris, normals, uvs, bones, textures)
                 shape.skin_bones = skin_bones
+                shape.skin_to_bone = _skin_palette(s, skin_bones)
                 pr = getattr(s, "properties", None)
                 if getattr(pr, "skinInstanceID", 0xFFFFFFFF) not in (-1, 0xFFFFFFFF):
                     shape.has_skin = True

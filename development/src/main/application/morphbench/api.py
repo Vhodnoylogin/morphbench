@@ -808,13 +808,21 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         (`Shape.owned_vertices`): by default it goes to the bone holding it hardest, or else
         chains - a tail, fingers - bleed onto the neighbouring links.
         """
+        return self._skin_points([bone], min_weight, shapes, dominant)
+
+    def _skin_points(self, bones, min_weight, shapes, dominant):
+        """Evaluate each shape once per query, preserving bone then shape order."""
         self._require()
         thr = float(self.cfg["colliderMinWeight"] if min_weight is None else min_weight)
-        chunks = []
-        for name in (list(shapes) if shapes else self.visible_shapes()):
-            idx = self.model.shape(name).owned_vertices(bone, thr, dominant)
-            if idx.size:
-                chunks.append(self.deformed(name)[idx])
+        names = list(shapes) if shapes else self.visible_shapes()
+        vertices, chunks = {}, []
+        for bone in bones:
+            for name in names:
+                idx = self.model.shape(name).owned_vertices(bone, thr, dominant)
+                if idx.size:
+                    if name not in vertices:
+                        vertices[name] = self.skin_vertices(name)
+                    chunks.append(vertices[name][idx])
         return np.vstack(chunks) if chunks else np.zeros((0, 3), dtype=np.float32)
 
     def covered_skin_points(self, bone: str, min_weight: float | None = None,
@@ -828,10 +836,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         the buttocks.
         """
         self._require_rig()
-        chunks = [self.skin_points(b, min_weight, shapes)
-                  for b in self.rig.covered_bones(bone)]
-        chunks = [c for c in chunks if c.shape[0]]
-        return np.vstack(chunks) if chunks else np.zeros((0, 3), dtype=np.float32)
+        return self._skin_points(self.rig.covered_bones(bone), min_weight, shapes, True)
 
     def collider_clearance(self, needle: str | None = None,
                            min_weight: float | None = None) -> list[dict]:
@@ -971,6 +976,18 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         return str(self.rig.save_as(path, self.cfg))
 
     # ---- geometry for the presenters --------------------------------------------------
+    def skin_vertices(self, shape_name: str) -> np.ndarray:
+        """Morphed vertices in skeleton rest space for fitting and physics display."""
+        vertices = self.deformed(shape_name)
+        if self.rig is None:
+            return vertices
+        return self.model.shape(shape_name).posed(vertices, self.rig.matrices)
+
+    def display_vertices(self, shape_name: str) -> np.ndarray:
+        if self.workspace_state()["mode"] in ("colliders", "physics"):
+            return self.skin_vertices(shape_name)
+        return self.deformed(shape_name)
+
     def deformed(self, shape_name: str) -> np.ndarray:
         """The vertices of a shape with the slider values applied."""
         self._require()
@@ -1037,7 +1054,7 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
     def vertex_normals(self, shape_name: str) -> np.ndarray:
         """Vertex normals of a shape with the sliders applied - for smooth shading."""
         self._require()
-        return vertex_normals(self.deformed(shape_name), self.model.shape(shape_name).tris)
+        return vertex_normals(self.display_vertices(shape_name), self.model.shape(shape_name).tris)
 
     def framing(self) -> tuple[np.ndarray, float]:
         """The centre and half-span of the frame: the extent of the visible shapes with the
@@ -1046,13 +1063,18 @@ class MorphBench(WorkspaceMixin, AddonSessionMixin):
         point knows which frame was on the screen."""
         if self._placements.mode != "slots" and self.rig is None:
             self._require()
-        chunks = [] if self.model is None else [self.deformed(n) for n in self.visible_shapes()
+        chunks = [] if self.model is None else [self.display_vertices(n) for n in self.visible_shapes()
                   if self.model.shape(n).triangle_count]
         if self._placements.mode == "slots":
             chunks.extend(np.asarray(mesh["vertices"], dtype=np.float32) for mesh in self.slots_meshes())
         if self.rig is not None and (self.view.colliders or not chunks):
-            chunks.extend(piece["verts"] for piece in self.collider_meshes()
-                          if len(piece["verts"]))
+            if chunks:
+                vertices, _ = self.collider_mesh()
+                if len(vertices):
+                    chunks.append(vertices)
+            else:
+                chunks.extend(piece["verts"] for piece in self.collider_meshes()
+                              if len(piece["verts"]))
         if (not chunks and self._placements.mode != "slots"
                 and self.rig is not None and self.rig.matrices):
             chunks.append(np.asarray([matrix[:3, 3] for matrix in self.rig.matrices.values()],

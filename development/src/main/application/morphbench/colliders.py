@@ -17,13 +17,9 @@ the mesh vertices lie in.
 
 Three classes: `Capsule` - a segment with a thickness, `CollisionBody` - a bone with its
 capsules and with what that body is to the engine, `ColliderSet` - every body of the skeleton
-together with where the bones stand. Reading and writing go through PyNifly: it cannot edit
-a capsule in place (`setBlock` is NYI), but it can give a body a new shape - one capsule or
-a `bhkListShape` bundle - and a round trip of the skeleton through it loses nothing (490
-blocks, constraints and controllers all in place, checked on 10.09). So a changed body gets
-a new shape and everything else is written back as it was. Not a line here about pictures and
-not a line about other programs' settings files: lines for other programs are assembled by
-the presentation layer.
+together with where the bones stand. PyNifly reads the skeleton and writes changes to
+shape topology. A numeric edit of an exclusively owned direct capsule can instead
+patch a copy of the original block, retaining reserved bytes that PyNifly omits.
 """
 from __future__ import annotations
 
@@ -37,15 +33,21 @@ import numpy as np
 from .bounds import rounded_point
 from .config import Config
 from .environment import file_exists, same_file
+from .frames import nif_matrix, node_matrix
 from .model import load_nifly, open_nif, reading_nif
 from .i18n import t
 from .nifpatch import NifPatch
-from .physics_workspace import node_matrix
 from .ragdoll import RagdollMap
 
 #: Havok measures lengths in its own units; the game in its own. This is a property of the
 #: NIF format, not a setting: it cannot be changed, it can only be used.
 HAVOK_SCALE = 69.99125
+
+
+def _capsule_frame(matrix) -> bool:
+    # Composition accumulates the scale error of the NIF and HKX float32
+    # transforms. Angular checks and the original matrix remain unchanged.
+    return node_matrix(matrix.tolist(), scale_epsilon=2e-6) is not None
 
 
 def _apply(matrix: np.ndarray, point: np.ndarray) -> np.ndarray:
@@ -152,7 +154,7 @@ class Capsule:
         return (self.p1 + self.p2) * 0.5
 
     def transformed(self, matrix: np.ndarray) -> "Capsule":
-        if node_matrix(matrix.tolist()) is None:
+        if not _capsule_frame(matrix):
             raise ValueError(t("colliders.invalidFrame", bone=self.bone))
         scale = float(np.linalg.norm(matrix[:3, 0].astype(np.float64)))
         return Capsule(self.bone, self.index,
@@ -444,7 +446,7 @@ class ColliderSet:
                 if up is not None and getattr(up, "name", None):
                     parents[name] = up.name
                 try:
-                    matrices[name] = cls._matrix(node.global_transform)
+                    matrices[name] = nif_matrix(node.global_transform, np.float32)
                 except Exception:                   # a node without a transform is not a bone
                     pass
                 body = getattr(getattr(node, "collision_object", None), "body", None)
@@ -518,7 +520,7 @@ class ColliderSet:
             if offset is None or self.projection_frame(bone, node_only=True) is None:
                 unmatched.append(bone)
                 continue
-            node = self.matrix(bone).astype(np.float64)
+            node = self._rigid_frame(bone, self.matrix(bone)).astype(np.float64)
             self.body_matrices[bone] = (node @ offset).astype(np.float32)
         self.ragdoll_state = self._state("read", ragdoll.path, bones=len(ragdoll),
                                          unmatched=unmatched)
@@ -533,15 +535,6 @@ class ColliderSet:
         `unmatched` are bodies the ragdoll has no bone for."""
         return {"state": state, "file": str(path) if path else None, "reason": reason,
                 "bones": int(bones), "unmatched": list(unmatched or [])}
-
-    @staticmethod
-    def _matrix(buf) -> np.ndarray:
-        """The transform of a bone as a 4x4 matrix: rotation, translation and overall scale."""
-        m = np.eye(4, dtype=np.float32)
-        rot = np.asarray([list(r) for r in buf.rotation], dtype=np.float32)
-        m[:3, :3] = rot * float(buf.scale)
-        m[:3, 3] = np.asarray(list(buf.translation), dtype=np.float32)
-        return m
 
     @classmethod
     def _shape_editable(cls, shape, block_sizes=None) -> bool:
@@ -673,28 +666,54 @@ class ColliderSet:
         the pelvis without the buttocks, the shoulder without its own skin, the part of it
         handed over to the twist bones.
         """
+        children = {}
+        for child, up in self.parents.items():
+            if child not in self.bodies and child != bone:
+                children.setdefault(up, []).append(child)
         out = [bone]
         stack = [bone]
         while stack:
-            top = stack.pop()
-            for child, up in self.parents.items():
-                if up != top or child in self.bodies or child == bone:
-                    continue
-                out.append(child)
-                stack.append(child)
+            group = children.get(stack.pop(), ())
+            out.extend(group)
+            stack.extend(group)
         return out
 
     def capsule_count(self) -> int:
         return sum(len(b.capsules) for b in self.bodies.values())
 
+    def _rigid_frame(self, bone, matrix):
+        """Keep the rest position and rotation, with the scale of the skeleton root.
+
+        Visual child scales affect skinning. A rigid Havok capsule inherits the
+        actor scale only, including on XP32 hands whose NiNode scale is 0.8517.
+        """
+        root, seen = bone, set()
+        while root in self.parents:
+            if root in seen:
+                return matrix  # No unambiguous root in a malformed hierarchy.
+            seen.add(root)
+            root = self.parents[root]
+        if root == bone or root not in self.matrices:
+            return matrix
+        base = self.matrices[root]
+        if node_matrix(base.tolist()) is None:
+            return matrix
+        ratio = np.linalg.norm(base[:3, 0]) / np.linalg.norm(matrix[:3, 0])
+        if abs(ratio - 1) < 1e-6:
+            return matrix
+        rigid = matrix.copy()
+        rigid[:3, :3] *= ratio
+        return rigid
+
     def projection_frame(self, bone: str, *, node_only=False) -> np.ndarray | None:
         """Keep an unknown or degenerate transform distinct from an actual identity."""
+        if not node_only and bone in self.body_matrices:
+            matrix = self.body_matrices[bone]
+            return matrix if _capsule_frame(matrix) else None
         matrix = self.matrices.get(bone)
-        if not node_only:
-            matrix = self.body_matrices.get(bone, matrix)
         if matrix is None or node_matrix(matrix.tolist()) is None:
             return None
-        return matrix
+        return matrix if node_only else self._rigid_frame(bone, matrix)
 
     def matrix(self, bone: str) -> np.ndarray:
         """World frame of a skeleton node, independent of ragdoll placement."""
@@ -986,7 +1005,7 @@ class ColliderSet:
         if pts.shape[0] < 4:
             return None
         frame = self.body_matrix(bone) if matrix is None else matrix
-        if matrix is not None and node_matrix(matrix.tolist()) is None:
+        if matrix is not None and not _capsule_frame(matrix):
             raise ValueError(t("colliders.invalidFrame", bone=bone))
         return Capsule.fit(self._local(pts, frame), bone, 0, percentile)
 
@@ -1035,11 +1054,12 @@ class ColliderSet:
         return [name for name, body in self.bodies.items() if body.changed]
 
     def save_as(self, path, cfg: Config | None = None) -> Path:
-        """Write the capsules as they stand now into a new skeleton file - through PyNifly.
+        """Write the capsules into a new skeleton file.
 
         Always into a new one: the skeleton that was read belongs to somebody else's mod and
         must not be touched; edits travel as a separate mod on top of it. The skeleton is
-        opened again, and the shape of every changed body is replaced with a new one: one
+        opened again. Direct edits preserve the source blocks, including opaque data.
+        For other shapes the native writer replaces the shape of every changed body: one
         capsule by a capsule, several by a `bhkListShape` bundle with a capsule for each.
         An original list remains a list even with one child. Numeric edits preserve the
         child addresses and list properties of a supported nested tree. The
@@ -1057,13 +1077,15 @@ class ColliderSet:
         changed = self.changed_bodies()
         if not changed:
             raise ValueError(t("colliders.nothingChanged"))
-        if self.source_sha256 is not None:
-            with open(self.path, "rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != self.source_sha256:
-                    raise ValueError(t("workspace.stale"))
+        source_layout = self._source_layout(self.path)
+        if self.source_sha256 is not None and (
+                source_layout is None or hashlib.sha256(source_layout.raw).hexdigest() != self.source_sha256):
+            raise ValueError(t("workspace.stale"))
+        if source_layout is None:
+            raise ValueError(t("colliderEditor.unsupported", bone=changed[0], kind=self.bodies[changed[0]].shape_kind))
         pynifly = load_nifly(cfg or Config())
         nif = open_nif(pynifly, self.path)
-        source_layout = self._source_layout(self.path)
+        targets = []
         for bone in changed:
             body = self.bodies[bone]
             body.require_editable()
@@ -1075,16 +1097,23 @@ class ColliderSet:
                 self._editor_radius(cap.radius)
             if not body.capsules:
                 raise ValueError(t("colliderEditor.lastCapsule", bone=bone))
-            node = nif.nodes[bone]
-            target = node.collision_object.body
-            source = target.shape
+            target = nif.nodes[bone].collision_object.body
+            targets.append((body, target, target.shape))
+        if all(body.shape_kind == "bhkCapsuleShape" and len(body.capsules) == 1
+               and body.capsules[0].block == source.id == body._original_capsules[0].block
+               and source_layout.direct_capsule(source.id, target.id)
+               for body, target, source in targets):
+            for body, _, source in targets:
+                props = self._capsule_props(copy.copy(source.properties), body.capsules[0],
+                                            body._original_capsules[0])
+                source_layout.write_capsule(source.id, props)
+            return source_layout.save(path)
+        for body, target, source in targets:
             caps = body.capsules
-            if source_layout is None:
-                raise ValueError(t("colliderEditor.unsupported", bone=bone, kind=body.shape_kind))
             if body.fixed_topology:
                 original = body._original_capsules
                 if [cap.block for cap in caps] != [cap.block for cap in original]:
-                    raise ValueError(t("colliderEditor.fixedTopology", bone=bone))
+                    raise ValueError(t("colliderEditor.fixedTopology", bone=body.bone))
                 self._write_nested_shape(target, source, iter(zip(original, caps)), source_layout)
             else:
                 self._write_flat_shape(target, source, body, source_layout)

@@ -9,10 +9,9 @@ inside it.
 What it is for: writing the bounding sphere of a shape through PyNifly's setter raises no
 error and quietly changes nothing. The sphere is a field of fixed size inside the block of
 the shape, so the file is copied byte for byte and the numbers are overwritten where they
-lie: no block length, no string table and no reference moves. Collision capsules are no
-longer patched this way - PyNifly writes them as a new body shape (see
-`colliders.ColliderSet.save_as`). The day PyNifly learns to write the sphere as well, this
-module can go entirely.
+lie: no block length, no string table and no reference moves. Direct, uniquely owned
+capsules use the same strategy to preserve the eight bytes omitted by the native writer.
+Changes to shape topology still use PyNifly.
 """
 from __future__ import annotations
 
@@ -88,6 +87,25 @@ class NifPatch:
 
     def has_block(self, block: int) -> bool:
         return block in self.offsets
+
+    def direct_capsule(self, block: int, owner: int) -> bool:
+        """Prove one direct Havok owner. Ambiguous byte matches use the native path."""
+        if (not self.has_block(block) or self.types[block] != "bhkCapsuleShape"
+                or self.sizes[block] != 48 or not self.has_block(owner)
+                or self.types[owner] not in ("bhkRigidBody", "bhkRigidBodyT")):
+            return False
+        token = struct.pack("<I", block)
+        if not self.raw.startswith(token, self.offsets[owner]):
+            return False
+        return sum(self.raw.count(token, self.offsets[i], self.offsets[i] + self.sizes[i])
+                   for i, kind in enumerate(self.types) if kind.startswith("bhk")) == 1
+
+    def write_capsule(self, block, props):
+        """Only for a checked direct capsule. Keep opaque bytes 8..15 intact."""
+        offset = self.offsets[block]
+        struct.pack_into("<If", self.raw, offset, props.bhkMaterial, props.bhkRadius)
+        struct.pack_into("<8f", self.raw, offset + 16, *props.point1, props.radius1,
+                         *props.point2, props.radius2)
 
     # ---- the bounding sphere of a shape -----------------------------------------------
     def _bounds_offset(self, block: int) -> int:

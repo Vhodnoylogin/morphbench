@@ -61,6 +61,22 @@ class TestColliderEditor(unittest.TestCase):
         self.assertEqual(moved["p2"], [3, -4, 6])
         self.assertEqual((moved["radius"], moved["length"]), (original["radius"], original["length"]))
 
+    def test_child_scale_skins_mesh_but_does_not_shrink_rigid_capsules(self):
+        # Real XP32 hands use 0.8517. The actor's 1.03 multiplies each Havok
+        # endpoint and the radius once regardless of the visual hand scale.
+        actor, hand = 1.03, .8517
+        bodies = rig(body("Hand", cap("Hand")), matrices={
+            "Root": shift(scale=actor), "Hand": shift(dx=12, scale=hand*actor)})
+        bodies.parents["Hand"] = "Root"
+        for mapping, dy in [(None, 0), (RagdollMap("memory.hkx", {"Hand": shift(dy=2)}), 2)]:
+            bodies.set_ragdoll(mapping)
+            capsule, = bodies.world_capsules()
+            self.assertAlmostEqual(capsule.radius, 2*actor, places=5)
+            np.testing.assert_allclose(capsule.p1, [12, dy*actor, -5*actor], atol=1e-5)
+            self.assertAlmostEqual(bodies.matrix("Hand")[0, 0], actor*hand, places=6)
+            np.testing.assert_allclose(bodies._local(np.array([capsule.p2]), bodies.body_matrix("Hand")),
+                                       [[0, 0, 5]], atol=1e-5)
+
     def test_bad_edits_are_atomic_including_selection(self):
         self.bench.collider_select("B")
         before = self.bench.collider_edit_state()
@@ -349,6 +365,40 @@ class TestColliderEditorSave(unittest.TestCase):
         reduced_layout = NifPatch(reduced)
         offset = reduced_layout.offsets[reduced_list.children[0].id]
         self.assertEqual(reduced_layout.raw[offset + 8:offset + 16], b"reserved")
+
+    def test_direct_capsule_edits_only_selected_fields_even_with_opaque_data(self):
+        layout = NifPatch(self.path)
+        block = self.bench.rig.body("A").capsules[0].block
+        offset = layout.offsets[block]
+        layout.raw[offset + 8:offset + 16] = bytes.fromhex("3400000048000000")
+        self.path.write_bytes(layout.raw)
+        self.bench.open_skeleton(self.path)
+        self.bench.collider_set("A", 0, {"p1": [1, 2, 3], "radius": 4.5})
+        out = Path(self.bench.collider_save(Path(self.tmp.name) / "direct-opaque.nif"))
+        expected = layout.raw.copy()
+        struct.pack_into("<3f", expected, offset + 16, *(i / HAVOK_SCALE for i in [1, 2, 3]))
+        for index in (4, 28, 44):
+            struct.pack_into("<f", expected, offset + index, 4.5 / HAVOK_SCALE)
+        self.assertEqual(out.read_bytes(), expected)
+        self.assertEqual(self.path.read_bytes(), layout.raw)
+        self.bench.open_skeleton(out)
+        capsule = self.bench.rig.body("A").capsules[0]
+        self.assertAlmostEqual(capsule.radius, 4.5, places=5)
+        np.testing.assert_allclose(capsule.p1, [1, 2, 3], atol=1e-6)
+
+    def test_direct_edit_requires_a_unique_matching_owner_and_known_size(self):
+        layout = NifPatch(self.path)
+        block = self.bench.rig.body("A").capsules[0].block
+        first, second = [i for i, kind in enumerate(layout.types) if kind == "bhkRigidBody"]
+        owner, other = (first, second) if layout.direct_capsule(block, first) else (second, first)
+        self.assertTrue(layout.direct_capsule(block, owner))
+        self.assertFalse(layout.direct_capsule(block, other))
+        layout.sizes[block] -= 1
+        self.assertFalse(layout.direct_capsule(block, owner))
+        layout.sizes[block] += 1
+        struct.pack_into("<I", layout.raw, layout.offsets[other], block)
+        self.assertFalse(layout.direct_capsule(block, owner))
+        self.assertFalse(layout.direct_capsule(block, other))
 
     def test_direct_capsule_retains_raw_radii_on_an_endpoint_edit(self):
         source = self._flat_source()

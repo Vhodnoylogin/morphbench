@@ -2,6 +2,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -40,6 +41,76 @@ class AuthoredFrameTests(unittest.TestCase):
         addon = (common.ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
         return run_browser(self, self.folder, WebPage(self.bench).payload(), addon +
                            "\nconst bench=new BenchMirror(DATA);\n" + code)
+
+    def test_blend_skin_in_skeleton_space_after_morphs_never_in_body_space(self):
+        mesh = common.grid("skin", 2, 2, bones={
+            "A": common.bone("A", [0, 1, 3], .25),
+            "B": common.bone("B", [0, 2, 3], .75)})
+        mesh.skin_to_bone = {"A": shift(dx=-1), "B": shift()}
+        morphs = common.morph_set(common.morph("Reach", "skin", [0], [1, 0, 0]))
+        b = self.bench = common.bench(self.folder, common.model(mesh), morphs)
+        # A maps (x,y,z) to (10-y,x-1,z). B translates four units along Y.
+        a = np.array([[0., -1., 0., 10.], [1., 0., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]])
+        b.rig = rig(body("A", cap("A")), matrices={"A": a, "B": shift(dy=4)})
+        b.rig.body_matrices["A"] = shift(dx=99)
+        raw = b.deformed("skin").copy()
+        b.workspace_mode("physics")
+        expected = [[2.5, 2.75, 0], [10, 0, 0], [0, 5, 0], [3, 3.75, 0]]
+        np.testing.assert_allclose(b.display_vertices("skin"), expected)
+        np.testing.assert_allclose(b.skin_points("A", 0), [expected[1]])
+        b.set_slider("Reach", 1)
+        changed = [[3.25, 3, 0], *expected[1:]]
+        np.testing.assert_allclose(b.skin_vertices("skin"), changed)
+        self.assertEqual(b.deformed("skin")[0].tolist(), [1, 0, 0])
+        b.reset_sliders()
+        np.testing.assert_array_equal(b.deformed("skin"), raw)
+        self.assertEqual(self.browser("""
+const display=()=>Array.from(bench.display_vertices('skin'));
+const result=[display()];
+bench.set_slider('Reach',1); result.push(display());
+bench.reset_sliders(); result.push(display());
+bench.workspace_mode('morphs'); result.push(display());
+console.log(JSON.stringify(result));
+"""), [np.ravel(v).tolist() for v in [expected, changed, expected, raw]])
+
+    def test_invalid_skinning_is_all_or_nothing_and_rig_switch_is_fresh(self):
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", [0, 1]),
+                                                "B": common.bone("B", [2, 3])})
+        mesh.skin_to_bone = {"A": shift(), "B": shift()}
+        for invalid in [None, shift(scale=0), shift(scale=-1), np.full((4, 4), np.nan),
+                        np.eye(3), np.diag([1., 2., 1., 1.])]:
+            nodes = {"A": shift(dx=10)}
+            if invalid is not None:
+                nodes["B"] = invalid
+            self.assertIsNone(mesh.pose_map(nodes))
+        valid = {"A": shift(dx=10), "B": shift(dz=20)}
+        original = mesh.pose_map(valid)
+        self.assertIs(mesh.pose_map(valid), original)
+        self.assertEqual(mesh.pose_map(dict(valid, B=shift(dz=4)))[2, 2, 3], 4)
+        for weight in [-1, 0, float("inf")]:
+            mesh.bones["B"].weights[3] = weight
+            self.assertIsNone(mesh.pose_map(valid.copy()))
+
+    def test_invisible_capsules_do_not_shrink_a_visible_mesh(self):
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", range(4))})
+        b = self.bench = common.bench(self.folder, common.model(mesh),
+                                      collidersFollowParts=True, boneMinVertices=1)
+        b.rig = rig(body("A", cap("A")), body("Hidden", cap("Hidden")),
+                    matrices={"A": shift(), "Hidden": shift(dx=1000)})
+        b.workspace_mode("colliders")
+        self.assertEqual(b.visible_collider_bones(), ["A"])
+        self.assertLess(b.framing()[1], 10)
+        self.assertLess(self.browser("console.log(bench.framing()[1]);"), 10)
+
+    def test_cover_deforms_each_shape_once_and_keeps_vertex_order(self):
+        b = common.bench(self.folder, common.sample_model())
+        b.rig = rig(body("Hand", cap("Hand")))
+        b.rig.parents = {"Finger": "Hand", "Fur": "Finger"}
+        expected = np.vstack([b.skin_points(n) for n in ("Hand", "Finger", "Fur")])
+        with patch.object(b, "skin_vertices", wraps=b.skin_vertices) as vertices:
+            actual = b.covered_skin_points("Hand", shapes=iter(b.visible_shapes()))
+        self.assertEqual(vertices.call_count, 2)
+        np.testing.assert_array_equal(actual, expected)
 
     def test_mesh_only_driver_is_static_and_does_not_become_a_cbpc_node(self):
         self.bench.physics_replace(parse_document("fsmp", XML, source_name="Physics.xml"))

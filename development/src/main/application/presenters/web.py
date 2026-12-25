@@ -59,7 +59,9 @@ class WebPage:
         """One part: vertices, triangles, the key of the leading bone and the bone names."""
         shape = self.bench.model.shape(name)
         count = shape.vertex_count
+        pose = shape.pose_map(self.bench.rig.matrices) if self.bench.rig is not None else None
         return {
+            **({"restPose": self._b64(pose, "<f4")} if pose is not None else {}),
             "name": name,
             "vertexCount": count,
             "addonFrame": self.bench.addon_geometry_frame(name),

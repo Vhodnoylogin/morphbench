@@ -175,7 +175,7 @@ class Renderer {
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, buffer);
     this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, data);
   }
-  setPositions(shape) { const m = this.meshes.get(shape.name); if (m) this._refill(m.pos, shape.pos); }
+  setPositions(shape, positions = shape.pos) { const m = this.meshes.get(shape.name); if (m) this._refill(m.pos, positions); }
   setNormals(shape) { const m = this.meshes.get(shape.name); if (m) this._refill(m.nrm, shape.nrm); }
   setColours(shape, colours) { const m = this.meshes.get(shape.name); if (m) this._refill(m.col, colours); }
   // A chunk of capsules gets the same buffers as a shape of the mesh, but a single colour for
@@ -230,7 +230,7 @@ class Renderer {
     const clouds = bench.visible_shapes().map((n) => bench.shape(n)).filter((s) => s.triCount > 0)
       .concat(this._colliderChunks(bench),this._slotChunks(bench));
     for (const s of clouds) {
-      const p = s.pos;
+      const p = s.restPose ? bench.display_vertices(s.name) : s.pos;
       for (let i = 0, n = p.length; i < n; i += 3) {
         const z = (p[i] - centre[0]) * forward[0] + (p[i + 1] - centre[1]) * forward[1] + (p[i + 2] - centre[2]) * forward[2];
         if (z < zmin) zmin = z; if (z > zmax) zmax = z;

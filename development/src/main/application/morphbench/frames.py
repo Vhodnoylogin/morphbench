@@ -1,0 +1,58 @@
+"""Conversions and checks shared by NIF skinning, collider and physics frames."""
+import itertools
+import math
+
+import numpy as np
+
+from .i18n import t
+
+
+def nif_matrix(buf, dtype=np.float64):
+    """NIF transform in game units. Only the basis carries uniform scale."""
+    matrix = np.eye(4, dtype=dtype)
+    matrix[:3, :3] = np.asarray(buf.rotation, dtype=dtype) * float(buf.scale)
+    matrix[:3, 3] = np.asarray(buf.translation, dtype=dtype)
+    return matrix
+
+
+def finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(t("physicsw.finite"))
+    try:
+        result = float(value)
+    except (ValueError, OverflowError):
+        raise ValueError(t("physicsw.finite")) from None
+    if not math.isfinite(result):
+        raise ValueError(t("physicsw.finite"))
+    return result
+
+
+def node_matrix(frame, *, scale_epsilon=1e-6):
+    """A finite affine row-major 4x4 node frame (never a Havok body frame)."""
+    if isinstance(frame, dict):
+        if frame.get("source", "node") in ("ragdoll", "havok", "body"):
+            return None
+        frame = frame.get("matrix")
+    try:
+        rows = [[finite_number(value) for value in row] for row in frame]
+    except (TypeError, ValueError):
+        return None
+    if len(rows) != 4 or any(len(row) != 4 for row in rows):
+        return None
+    if rows[3] != [0.0, 0.0, 0.0, 1.0]:
+        return None
+    # A sheared/nonuniform/singular node frame has no unambiguous angular glyph.
+    columns = [[rows[row][col] for row in range(3)] for col in range(3)]
+    lengths = [math.sqrt(sum(value * value for value in col)) for col in columns]
+    if not all(math.isfinite(size) and size > 0 for size in lengths):
+        return None
+    epsilon = 1e-6  # Numerical equality, not a physical/configurable threshold.
+    if max(lengths) - min(lengths) > scale_epsilon * max(lengths):
+        return None
+    for a, b in itertools.combinations(range(3), 2):
+        if abs(sum(x * y for x, y in zip(columns[a], columns[b]))) > epsilon * lengths[a] * lengths[b]:
+            return None
+    determinant = (rows[0][0] * (rows[1][1] * rows[2][2] - rows[1][2] * rows[2][1])
+                   - rows[0][1] * (rows[1][0] * rows[2][2] - rows[1][2] * rows[2][0])
+                   + rows[0][2] * (rows[1][0] * rows[2][1] - rows[1][1] * rows[2][0]))
+    return rows if math.isfinite(determinant) and determinant > 0 else None

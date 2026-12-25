@@ -76,7 +76,7 @@ class Raster:
             shape = self.bench.model.shape(name)
             if shape.triangle_count == 0:
                 continue
-            v = self.bench.deformed(name)
+            v = self.bench.display_vertices(name)
             c = self._vertex_colours(name, shape.vertex_count)
             verts.append(v)
             norms.append(self.bench.vertex_normals(name))

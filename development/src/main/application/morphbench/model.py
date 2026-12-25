@@ -294,6 +294,8 @@ class MeshRestNode(NamedTuple):
 def _skin_palette(shape, bones):
     # PyNifly's index getter is for BSGeometry, where buffer units differ.
     # Only the unambiguous, named SSE skin transform is in NIF units.
+    # Raw shape vertices already live in skin space. Applying global_to_skin here
+    # would offset meshes whose bind space differs from the skeleton's root.
     getter = getattr(shape, "get_shape_skin_to_bone", None)
     if not getter or not bones or len({b.name for b in bones.values()}) != len(bones):
         return {}

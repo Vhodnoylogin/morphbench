@@ -1,5 +1,6 @@
 """Independent model/driver/capsule frames, through the real Python and browser facades."""
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -8,7 +9,7 @@ import numpy as np
 
 import common
 from morphbench.colliders import ColliderSet
-from morphbench.model import MeshRestNode
+from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
@@ -41,6 +42,22 @@ class AuthoredFrameTests(unittest.TestCase):
         addon = (common.ROOT / "web/js/addon_session.js").read_text(encoding="utf8")
         return run_browser(self, self.folder, WebPage(self.bench).payload(), addon +
                            "\nconst bench=new BenchMirror(DATA);\n" + code)
+
+    def test_raw_vertices_skip_global_to_skin_even_when_bind_origin_is_offset(self):
+        name = "Clavicle"
+        bone = Bone(name, dict.fromkeys(range(4), 1.), node_name=name, wrapper_labels=(name,))
+        bind = SimpleNamespace(translation=[0., -1., 0.], rotation=np.eye(3), scale=1.)
+        raw = SimpleNamespace(global_to_skin=SimpleNamespace(translation=[0., -.28, 0.],
+                              rotation=np.eye(3), scale=1.), get_shape_skin_to_bone=lambda key: bind)
+        mesh = common.grid("skin", 2, 2, bones={name: bone})
+        mesh.skin_to_bone = _skin_palette(raw, {1: bone})
+        self.bench = common.bench(self.folder, common.model(mesh))
+        self.bench.rig = rig(matrices={name: shift(dy=3)})
+        self.bench.workspace_mode("physics")
+        expected = mesh.verts + [0, 2, 0]
+        np.testing.assert_allclose(self.bench.display_vertices("skin"), expected)
+        self.assertEqual(self.browser("console.log(JSON.stringify(Array.from(bench.display_vertices('skin'))));"),
+                         expected.ravel().tolist())
 
     def test_blend_skin_in_skeleton_space_after_morphs_never_in_body_space(self):
         mesh = common.grid("skin", 2, 2, bones={

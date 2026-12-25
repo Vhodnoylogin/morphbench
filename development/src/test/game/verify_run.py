@@ -1,20 +1,17 @@
 """Check a completed hand scene offline. No game files or profiles are written."""
+import argparse
 from collections import Counter
+from hashlib import sha256
 import json
 from math import dist, isclose, sumprod
 from pathlib import Path
-import sys
 
+from engines import check_engines, require
 from scenario import ACTORS, HANDS, PLUGIN, THIGH, NODES, REALM
 
 
 def read(path):
     return json.loads(path.read_bytes())
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
 
 
 def project(frame, point):
@@ -47,14 +44,19 @@ def check(managed):
             and receipt["launchNoticeClosed"] is True, "Unfinished test or recovery")
     run = Path(receipt["run"])
     result = read(run / "result.json")
-    require(result["id"] == run.name and result["result"] == "passed" and result["restored"] is True,
+    require(result["id"] == run.name and result["result"] == "passed" and result["restored"] is True
+            and result["admissionId"] == receipt["admissionId"] and result["collectionComplete"]
+            and not result["restoreErrors"],
             "Mismatched run receipt")
     expected = read(Path(__file__).parent / "fixtures/hand-physics/hands.json")["3BA"]["capsules"]
     steps = read(run / "scenario.json")["steps"]
     start = read(run / "step-000.json")
     cell = int(start["cell"]["formId"], 16)
     require(cell in (int(REALM, 16), 0x32AE7), "Unexpected cell")
-    handles, scale, thighs, windows = {}, {}, {}, []
+    if cell == int(REALM, 16):
+        require(result["saveCustody"]["status"] == "unchanged", "VR save custody")
+    handles, scale, thighs, windows, readings = {}, {}, {}, [], []
+    player = None
     membership = {local: Counter() for local in ACTORS}
     sequence = time = poses = max_local = max_world = 0
     epoch = None
@@ -77,6 +79,8 @@ def check(managed):
                 names = {node["name"] for node in data["nodes"] if node["status"] == "available"
                          and int(node["form"], 16) == fid and node["identity"]["runtimeHandle"] == handle}
                 require(names == set(NODES), "Missing hand or skeleton node")
+        if step["args"].get("extension") in ("autotest.fsmp", "autotest.cbpc"):
+            readings.append((step["args"], data["result"]))
         if step["args"].get("extension") != "autotest.havok":
             continue
         observed = data["result"]
@@ -92,6 +96,7 @@ def check(managed):
         require(actor["form"] == fid and actor["cell"] == cell and observed["truncated"] is False
                 and observed["bodyStatus"] == "available", "Incomplete actor sample")
         if fid == 20:
+            player = actor["runtimeHandle"]
             continue
         local = actor["localId"]
         require(actor["plugin"] == PLUGIN and fid & 0xffffff == local
@@ -115,6 +120,9 @@ def check(managed):
                 max_local = max(max_local, dist(point, [x*scale[fid] for x in expected[name][key]]))
                 if world:
                     max_world = max(max_world, dist(project(body["bodyWorld"], point), shape[suffix.lower()]))
+    engines = check_engines(readings, {20: player, **handles}, cell) if readings else {}
+    if not handles and engines:
+        return dict(run=run.name, **engines)
     require(max_local < .0001 and max_world < .005, "Endpoint discrepancy")
     require(isclose(thighs[0x901], 3*thighs[0x900], abs_tol=.0001), "Missing marker")
     require(poses >= 10 and all(set(group) == {"cell_world", "detached"} for group in membership.values()),
@@ -122,9 +130,46 @@ def check(managed):
     if cell == int(REALM, 16):
         require({int(w["actor"], 16) for w in windows} == set(handles), "Missing VR capture")
     return dict(run=run.name, poses=poses, handSamples=membership, maxEndpointError=max_local,
-                maxWorldError=max_world, thighRadii=thighs, observations=windows)
+                maxWorldError=max_world, thighRadii=thighs, observations=windows, **engines)
+
+
+def compare_controls(positive, negative):
+    """Only the two designed physical controls may differ in the staged file set."""
+    import controls
+
+    expected = {"SKSE/Plugins/CBPCollisionConfig.txt": controls.cbpc,
+                "SKSE/Plugins/hdtSkinnedMeshConfigs/MorphBench/MBHand.xml": controls.fsmp}
+    pins, results, scenarios = [], [], []
+    for active, path in ((True, positive), (False, negative)):
+        result = check(path)
+        config = read(path.parent / "config.json")
+        files = {p["destination"]: p["sha256"] for p in config["staged_plugins"]}
+        require(len(files) == len(config["staged_plugins"]), "Duplicate staged path")
+        for key, make in expected.items():
+            require(files.pop(key) == sha256(make(active).encode()).hexdigest(), "Unexpected stimulus")
+        pins.append((config["game_edition"], config["test_extensions"], files))
+        scenarios.append(read(Path(read(path)["run"]) / "scenario.json")["steps"])
+        player = result["fsmp"]["0x14"]
+        require(player["diagnostic"] and set(result["fsmp"]) == {"0x14"}, "Expected player control")
+        require((result["cbpc"]["events"] > 0) == active and (player["points"] > 0) == active,
+                "No contrast in the recorded contact windows")
+        if active:
+            require(player["minDistance"] < 0, "No negative signed distance")
+        results.append(result)
+    require(results[0]["run"] != results[1]["run"] and pins[0] == pins[1]
+            and scenarios[0] == scenarios[1], "Controls are not comparable")
+    return dict(edition=pins[0][0], positive=results[0], negative=results[1])
 
 
 if __name__ == "__main__":
-    for arg in sys.argv[1:]:
-        print(json.dumps(check(Path(arg)), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("receipts", type=Path, nargs="+")
+    parser.add_argument("--controls", action="store_true", help="Compare positive and negative player runs")
+    options = parser.parse_args()
+    if options.controls:
+        if len(options.receipts) != 2:
+            parser.error("Expected two managed receipts in positive, negative order")
+        print(json.dumps(compare_controls(*options.receipts), indent=2))
+    else:
+        for receipt in options.receipts:
+            print(json.dumps(check(receipt), indent=2))

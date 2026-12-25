@@ -15,7 +15,7 @@ REALM = "0x0A01A5C6"
 OFFSETS = ((-110.0, 130.0, 0.0), (110.0, 130.0, 0.0))
 
 
-def plan(edition):
+def plan(edition, *, engines=True, player_only=False):
     vr = edition == "vr"
     cell = "RealmLorkhan" if vr else "QASmoke"
     # Pinned full plugins only. Stop at lookup if the load order changed.
@@ -48,6 +48,16 @@ def plan(edition):
                         request={"targetFormId": number}), **expected)
         step["timeout"] = 20
 
+    def probe(engine, ref, label):
+        ready = "sinkReady" if engine == "cbpc" else "ready"
+        number = int(ref, 16)
+        step = add(f"{engine} {label} {number:#x}", "test-extension",
+                   dict(extension="autotest." + engine, version="1.0.0", operation="sample",
+                        request={"targetFormId": number}),
+                   **{"result.actor.form": number, f"result.{engine}.{ready}": True})
+        step["assert"].append(dict(path="result.actor.runtimeHandle", min=1))
+        step["timeout"] = 20
+
     def pose(label, targets=(), **expected):
         nodes = [dict(name=n, ref=r, firstPerson=False) for r in refs for n in NODES]
         step = add(label, "inspect", dict(kind="world_observer", action="snapshot", refs=refs,
@@ -67,6 +77,17 @@ def plan(edition):
     sample("Observer supported domains", "0x14")
     if not vr:
         call("View hands in the world", "ForceThirdPerson", [], timeout=6000)
+    startup = dict(startMode="new-game", requireSaveCustody=True) if vr else {}
+    scenario = dict(schemaVersion=1, name=f"MorphBench | {edition} | hands", cell=cell, steps=steps, **startup)
+
+    def inspect_player():
+        for n in range(4):
+            for engine in ("cbpc", "fsmp"):
+                probe(engine, "0x14", f"player {n}")
+
+    if player_only:
+        inspect_player()
+        return scenario
     for local, ref in zip(ACTORS, refs):
         call(f"Resolve {local:06X}", "GetFormFromFile", [local, PLUGIN], **{"returned.formId": ref})
     # No player transition in VR. These are persistent ACHR references, never NPC bases.
@@ -89,6 +110,8 @@ def plan(edition):
                 path = f"refs.{i}.position.{j}"
                 first["assert"].extend([dict(path=path, min=base+offset[j]-90),
                                         dict(path=path, max=base+offset[j]+90)])
+    if engines:
+        inspect_player()
     for i in range(3):
         pose(f"Pre stimulus {i}", refs if i == 2 else ())
     for i, (local, ref) in enumerate(zip(ACTORS, refs)):
@@ -99,6 +122,9 @@ def plan(edition):
             add(f"{name} {label}", "platform", dict(operation="world.read",
                 request=dict(observation=observation, actor=actor, **fields)))
 
+        if engines:
+            for n in range(3):
+                probe("fsmp", ref, f"before {n}")
         if vr:
             observe("Confirm identity and bones", "actor.skeleton_physics", nodeNames=NODES,
                     perspective="third-person")
@@ -113,19 +139,22 @@ def plan(edition):
             if vr and n == 0:
                 observe("Open bounded capture", "actor.contact_capture", afterSequence=0,
                         maximumSamples=256, captureWindowSeconds=.55)
-        if vr:
-            observe("Inspect callbacks", "actor.contacts", afterSequence=0, maximumSamples=256)
-    # SE starts in the declared cell. Only VR uses the new-game menu.
-    startup = dict(startMode="new-game", requireSaveCustody=True) if vr else {}
-    return dict(schemaVersion=1, name=f"MorphBench | {edition} | hands", cell=cell,
-                steps=steps, **startup)
+            if vr and n == 2:
+                observe("Inspect callbacks", "actor.contacts", afterSequence=0, maximumSamples=256)
+        if engines:
+            for n in range(2):
+                probe("fsmp", ref, f"after {n}")
+    return scenario
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("edition", choices=("se", "vr"))
     parser.add_argument("output", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--havok-only", action="store_true")
+    variant.add_argument("--player-only", action="store_true")
     args = parser.parse_args()
     with args.output.open("x", encoding="utf-8") as output:
-        json.dump(plan(args.edition), output, indent=2)
+        json.dump(plan(args.edition, engines=not args.havok_only, player_only=args.player_only), output, indent=2)
         output.write("\n")

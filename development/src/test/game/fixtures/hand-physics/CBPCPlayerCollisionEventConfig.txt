@@ -1,0 +1,4 @@
+[Settings]
+MinimumCollisionDuration=0.1
+[PlayerCollisionEventNodes]
+NPC L Finger22 [LF22]

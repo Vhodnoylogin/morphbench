@@ -256,6 +256,83 @@ class TestWorkspaceHttp(unittest.TestCase):
         self.assertIn("text", result)
         self.assertIsNone(result["text"])
 
+    def test_action_contract_across_json_http_and_browser(self):
+        """Keep an independent answer for each action, including JSON 1.0 and booleans."""
+        from test_ppb_document import block
+        model, morphs = common.sample_model(), common.sample_morphs()
+        model.source_sha256, morphs.source_sha256 = "1" * 64, "2" * 64
+        bench = self.bench
+        bench.attach(model, morphs)
+        bench.rig = rig(body("A", cap("A"), cap("A", 1, radius=3)))
+        xml, ppb = parse_document("fsmp", XML), parse_document("ppb", block())
+        bench.physics_replace(xml)
+        bench.ppb_replace(ppb)
+        group = ppb["capsules"][0]
+        mass = next(f["id"] for f in xml["fields"] if f.get("label") == "mass")
+        # Accepted substitutions by argument, independent of the implementation.
+        number = (0, 1.0, 1.5, -1, 1234)
+        index, flags = (0, 1.0), (False, True)
+        cases = []
+
+        def expect(method, args, *accepted, optional=False, bone=None):
+            cases.extend([(action(method, *args), 200), (action([method], *args), 400),
+                          (action(method, *args, True), 400)])
+            if args:
+                cases.append((action(method, *args[:-1]), 200 if optional else 400))
+            for pos, (arg, allowed) in enumerate(zip(args, accepted, strict=True)):
+                for item in (None, False, True, 0, 1.0, 1.5, -1, 1234, "", [], {}, [arg]):
+                    ok = any(type(item) is type(value) and item == value for value in allowed)
+                    status = 200 if ok else 404 if pos == bone and item == "" else 400
+                    cases.append((action(method, *args[:pos], item, *args[pos+1:]), status))
+
+        expect("workspace_mode", ["colliders"], ())
+        expect("workspace_tab", ["display"], ())
+        expect("morph_restore", [bench.morph_source(), [["Up", .25]]], (), ([],))
+        expect("respect_file_visibility", [False, True], flags, flags, optional=True)
+        expect("physics_replace", [xml], ())
+        expect("physics_set", [mass, 1.25], (), number)
+        expect("physics_weight", [34], (0, 1.0, 1.5))
+        expect("ppb_replace", [ppb], ())
+        expect("ppb_set", [group["geometry"]["p1"][0], 5.25], (), number)
+        for method in ("ppb_link", "ppb_to_collider", "ppb_from_collider"):
+            expect(method, [group["id"], "A", 1], (), (), index,
+                   bone=None if method == "ppb_from_collider" else 1)
+        expect("ppb_unlink", [])
+        expect("collider_select", ["A", 1], (None,), index, optional=True, bone=0)
+        expect("collider_set", ["A", 1, {"radius": 2}], (), index, ({},), bone=0)
+        expect("collider_add", ["A", [1, 2, 3], [4, 5, 6], 1.25], (), (), (), (0, 1.0, 1.5, 1234), bone=0)
+        expect("collider_reset", [])
+        expect("collider_remove", ["A", 1], (), index, optional=True, bone=0)
+        expect("collider_translate", ["A", 1, [1, 0, 2]], (), index, (), bone=0)
+        self.assertEqual(len(cases), 506)
+
+        def snapshot(b):
+            return (b.workspace_state(), b.sliders(), b.view_state(), b.collider_editor_payload(),
+                    b.physics_state(), b.ppb_state())
+
+        before = snapshot(bench)
+        for i, (call, status) in enumerate(cases):
+            with self.subTest(i=i, method=call["method"]):
+                candidate = bench.edit_session(editors=True).candidate
+                with self.server.lock:
+                    self.server.bench = candidate
+                code, _, result = self.request("/api/workspace", {"actions": [call]})
+                self.assertEqual(code, status, result.get("error"))
+                if code != 200:
+                    self.assertEqual(snapshot(candidate), before)
+        outcomes = run_browser(self, self.root, WebPage(bench).payload(), """
+console.log(JSON.stringify(input.calls.map(call => {
+  const b = new BenchMirror(DATA);
+  const snapshot = () => JSON.stringify([b.workspace_recipe(), b.sliders(), b.collider_edit_state(),
+                                         b.physics_state(), b.ppb_state(), b.view.as_dict()]);
+  const before = snapshot();
+  try { b.workspace_replay([call]); return true; }
+  catch (error) { return before === snapshot() ? false : "mutated"; }
+})));
+""", calls=[call for call, _ in cases])
+        for (call, status), accepted in zip(cases, outcomes, strict=True):
+            self.assertIs(accepted, status == 200, call)
+
     def test_workspace_response_reuses_each_document_snapshot(self):
         from test_ppb_document import block
         for loaded in (False, True):

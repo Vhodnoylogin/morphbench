@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .addons import AddonRegistry, decode_state, state_limits, validate_state
+from .colliders import CapsuleIndexError
 from .environment import _canonical
 from .i18n import t
 from .physics_workspace import PhysicsWorkspace, PpbDocument, _finite, node_matrix, ppb_value
@@ -47,13 +48,39 @@ _WORKSPACE_ACTIONS = {
 }
 
 
+_PPB_TRANSFERS = ("ppb_to_collider", "ppb_from_collider", "ppb_link")
+_CAPSULE_INDEX = dict.fromkeys(_PPB_TRANSFERS, 2) | {
+    "collider_select": 1, "collider_set": 1, "collider_translate": 1, "collider_remove": 1,
+}
+
+
+def _workspace_call(action):
+    """Decode the wire arguments without mutating a saved recipe or relaxing the Python API."""
+    if not isinstance(action, dict) or action.keys() != {"method", "args"}:
+        raise ValueError(t("workspace.invalid", field="action"))
+    name, args = action["method"], action["args"]
+    if not isinstance(name, str) or name not in _WORKSPACE_ACTIONS or not isinstance(args, list):
+        raise ValueError(t("workspace.invalid", field="method"))
+    lo, hi = _WORKSPACE_ACTIONS[name]
+    if not lo <= len(args) <= hi:
+        raise ValueError(t("workspace.invalid", field="arguments"))
+    if name == "collider_set" and not isinstance(args[2], dict):
+        raise ValueError(t("colliderEditor.changes"))
+    # JSON numbers have no separate integer type in the browser.
+    pos = _CAPSULE_INDEX.get(name)
+    if pos is not None and pos < len(args) and type(args[pos]) is float and args[pos].is_integer():
+        args = args.copy()
+        args[pos] = int(args[pos])
+    return name, args
+
+
 def recipe_actions(recipe, source, *, require_source=False):
     """Validate a recipe envelope/loaded identity without reading files or state."""
     if (not isinstance(recipe, dict) or recipe.get("format") != "morphbench-workspace"
             or recipe.get("version") != 1 or not isinstance(recipe.get("actions"), list)):
         raise ValueError(t("workspace.invalid", field="recipe"))
     geometry = any(str(action.get("method", "")).startswith("collider_")
-                   or action.get("method") in ("ppb_to_collider", "ppb_from_collider", "ppb_link")
+                   or action.get("method") in _PPB_TRANSFERS
                    for action in recipe["actions"] if isinstance(action, dict))
     if (require_source and source is None) or ((require_source or geometry) and recipe.get("source") != source):
         raise ValueError(t("workspace.stale"))
@@ -196,7 +223,7 @@ class WorkspaceMixin:
 
     def workspace_mode(self, mode="morphs"):
         mode = "morphs" if mode == "mesh" else mode
-        if mode not in WORKSPACE_TABS:
+        if not isinstance(mode, str) or mode not in WORKSPACE_TABS:
             raise ValueError(t("workspace.invalid", field="mode"))
         self._workspace_mode = mode
         self.slots_mode("slots" if mode == "slots" else "mesh")
@@ -445,11 +472,11 @@ class WorkspaceMixin:
     def ppb_from_collider(self, capsule_id, bone, index):
         """Copy selected NIF geometry to existing source spans, preserving every other byte."""
         ids, _ = self._ppb_owner().geometry(capsule_id)
-        state = self.collider_edit_state()
-        matches = [cap for cap in state["capsules"] if cap["bone"] == bone and cap["index"] == index]
-        if len(matches) != 1:
-            raise ValueError(t("ppbw.transfer"))
-        cap = matches[0]
+        self._require_rig()
+        try:
+            cap = self.rig.capsule_row(bone, index)
+        except (KeyError, CapsuleIndexError):
+            raise ValueError(t("ppbw.transfer")) from None
         if cap["radius"] <= 0:
             raise ValueError(t("ppbw.transfer"))
         values = [ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
@@ -460,18 +487,13 @@ class WorkspaceMixin:
         """Bounded allowlist; numerical calls only, never arbitrary attribute access."""
         if not isinstance(actions, list) or len(actions) > int(self.cfg["workspaceActionLimit"]):
             raise ValueError(t("workspace.invalid", field="actions"))
-        for action in actions:
-            if not isinstance(action, dict) or set(action) != {"method", "args"}:
-                raise ValueError(t("workspace.invalid", field="action"))
-            name, args = action["method"], action["args"]
-            if not isinstance(name, str) or name not in _WORKSPACE_ACTIONS or not isinstance(args, list):
-                raise ValueError(t("workspace.invalid", field="method"))
-            lo, hi = _WORKSPACE_ACTIONS[name]
-            if not lo <= len(args) <= hi:
-                raise ValueError(t("workspace.invalid", field="arguments"))
+        calls = [_workspace_call(action) for action in actions]
         with _workspace_batch(self) as candidate:
-            for action in actions:
-                getattr(candidate, action["method"])(*action["args"])
+            try:
+                for name, args in calls:
+                    getattr(candidate, name)(*args)
+            except CapsuleIndexError as exc:
+                raise ValueError(str(exc)) from None
         return self.workspace_state()
 
 

@@ -139,7 +139,7 @@ const editorOwner = (bench) => bench._editor||(bench._editor=new EditorState(ben
 Object.assign(BenchMirror.prototype,{
   workspace_state() {const owner=editorOwner(this);return {mode:owner.mode,tab:editorWorkspaceTab(owner.mode,owner.tabs[owner.mode]||WORKSPACE_TABS[owner.mode][0]),tabs:WORKSPACE_TABS[owner.mode].slice()};},
   workspace_mode(mode="morphs") {
-    mode=mode==="mesh"?"morphs":mode;if(!Object.hasOwn(WORKSPACE_TABS,mode)) editorError("mode");
+    mode=mode==="mesh"?"morphs":mode;if(typeof mode!=="string"||!Object.hasOwn(WORKSPACE_TABS,mode)) editorError("mode");
     editorOwner(this).mode=mode;this.slots_mode(mode==="slots"?"slots":"mesh");
     this.show_colliders(mode==="colliders",false);return this.workspace_state();
   },
@@ -148,7 +148,7 @@ Object.assign(BenchMirror.prototype,{
   collider_select(bone,index=0) {const owner=editorOwner(this);if(bone===null)owner.state.selected=null;else{owner.capsule(bone,index,false);owner.state.selected={bone,index};}return this.collider_edit_state();},
   collider_set(bone,index,changes) {
     const owner=editorOwner(this),cap=owner.capsule(bone,index);
-    if(!changes||typeof changes!=="object"||Object.keys(changes).some((key)=>!["p1","p2","radius"].includes(key))) editorError("changes");
+    if(!changes||typeof changes!=="object"||Array.isArray(changes)||Object.keys(changes).some((key)=>!["p1","p2","radius"].includes(key))) editorError("changes");
     const next=editorClone(cap);
     for(const key of ["p1","p2"]) if(Object.hasOwn(changes,key)) next[key]=editorVector(changes[key]);
     if(Object.hasOwn(changes,"radius")) {if(typeof changes.radius!=="number"||!Number.isFinite(changes.radius)||!Number.isFinite(Math.fround(changes.radius))||changes.radius<0) editorError("radius");next.radius=changes.radius;}
@@ -319,7 +319,7 @@ Object.assign(BenchMirror.prototype,{
     const allowed={workspace_mode:[1,1],workspace_tab:[1,1],morph_restore:[2,2],respect_file_visibility:[1,2],physics_replace:[1,1],physics_set:[2,2],physics_weight:[1,1],ppb_replace:[1,1],ppb_set:[2,2],ppb_link:[3,3],ppb_unlink:[0,0],ppb_to_collider:[3,3],ppb_from_collider:[3,3],collider_select:[1,2],collider_set:[3,3],collider_translate:[3,3],collider_add:[4,4],collider_remove:[1,2],collider_reset:[0,0]};
     if(!Array.isArray(actions)||actions.length>this.settings.workspaceActionLimit) editorError("actions");
     for(const action of actions) {
-      if(!action||Object.keys(action).sort().join()!=="args,method"||!Object.hasOwn(allowed,action.method)||!Array.isArray(action.args)) editorError("action");
+      if(!action||Object.keys(action).sort().join()!=="args,method"||typeof action.method!=="string"||!Object.hasOwn(allowed,action.method)||!Array.isArray(action.args)) editorError("action");
       const range=allowed[action.method];if(action.args.length<range[0]||action.args.length>range[1]) editorError("arguments");
     }
     const owner=editorOwner(this),before={state:editorClone(owner.state),actions:editorClone(owner.actions),mode:owner.mode,tabs:editorClone(owner.tabs),physics:owner.physics.state(),physicsWeight:owner.physicsWeight,ppb:owner.ppb.state(),binding:editorClone(owner.binding),placementMode:this.placements.mode,colliders:this.view.colliders,bumper:this.view.bumper,respectFileVisibility:this.view.respectFileVisibility,showFileHidden:this.view.showFileHidden};

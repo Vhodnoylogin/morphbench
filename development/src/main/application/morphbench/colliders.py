@@ -368,6 +368,10 @@ class CollisionBody:
         return "CollisionBody(%r, capsules=%d)" % (self.bone, len(self.capsules))
 
 
+class CapsuleIndexError(IndexError):
+    """A caller supplied an invalid capsule index."""
+
+
 class ColliderSet:
     """Every physical body of a skeleton together with where its bones stand.
 
@@ -643,6 +647,8 @@ class ColliderSet:
         return list(self.bodies)
 
     def body(self, bone: str) -> CollisionBody:
+        if not isinstance(bone, str):
+            raise ValueError(t("workspace.invalid", field="bone"))
         if bone not in self.bodies:
             near = [n for n in self.bodies if bone.lower() in n.lower()]
             raise KeyError(t("colliders.noBodyOnBone", bone=bone,
@@ -788,8 +794,8 @@ class ColliderSet:
         if (isinstance(index, (bool, np.bool_))
                 or not isinstance(index, (int, np.integer))
                 or not 0 <= index < len(body.capsules)):
-            raise IndexError(t("core.capsuleIndex", bone=bone,
-                               count=len(body.capsules), index=index))
+            raise CapsuleIndexError(t("core.capsuleIndex", bone=bone,
+                                      count=len(body.capsules), index=index))
         if editable:
             body.require_editable()
         return body.capsules[int(index)]
@@ -798,6 +804,10 @@ class ColliderSet:
         body = self.body(capsule.bone)
         return {**capsule._row(precise=True), "material": capsule.material, "sourceBlock": capsule.block,
                 **body._editor_fields(body.changed if changed is None else changed)}
+
+    def capsule_row(self, bone, index):
+        """Snapshot one capsule, including read-only bodies, with strict index validation."""
+        return self._editor_row(self._editor_capsule(bone, index, editable=False))
 
     def edit_state(self) -> dict:
         """An independent JSON-ready state in game units, explicitly in each body's frame."""

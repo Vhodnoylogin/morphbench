@@ -65,6 +65,15 @@ class TestPPBWorkspace(unittest.TestCase):
         self.assertEqual(self.bench.ppb_export().encode(), expected.encode())
         self.assertTrue(parse_document("ppb", expected)["capsules"][0]["transfer_supported"])
 
+    def test_copy_back_validates_index_even_when_both_capsules_exist(self):
+        self.bench.collider_add("A", [1, 2, 3], [4, 5, 6], 7)
+        before = self.bench.ppb_state(), self.bench.collider_editor_payload()
+        for index in (False, True, None, "0", -1, 2, [], {}, 1.0):
+            with self.subTest(index=index):
+                with self.assertRaises(ValueError):
+                    self.bench.ppb_from_collider(self.group, "A", index)
+                self.assertEqual(before, (self.bench.ppb_state(), self.bench.collider_editor_payload()))
+
     def test_radius_support_updates_without_reparse(self):
         ident = self.field("R")["id"]
         self.bench.ppb_set(ident, -1)

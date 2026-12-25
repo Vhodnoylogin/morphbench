@@ -131,6 +131,17 @@ The local scale of an XP32 hand affects its skin and nodes. A rigid Havok capsul
 uses the skeleton root scale and inherits actor height in game. Animated poses and
 actual contacts require in-game observations.
 
+For pose replay, pass `shape.pose_map(nodes)` a 4×4 bone transform for each
+weighted bone of that shape. Skinning allows the small variation in axis scales
+observed with VRIK. The ratio of largest to smallest singular value must be at
+most 1.0002. Skinning uses the original matrices without realigning their axes.
+NIF bindings, Havok capsules and angular guides keep their stricter checks.
+
+If `pose_map` returns `None`, the pose is unavailable. In this case `shape.posed`
+returns the input vertices. Skip coverage measurements for that shape. Supply
+bone transforms only. The numbers in a plain array cannot identify whether it
+came from a bone or a Havok body.
+
 Saving numeric capsule edits preserves the native list order, material and unchanged fields.
 Wrapped shapes, spheres and lists with native filter entries can be inspected. Their source
 blocks are protected from edits that would replace them with different collision shapes.

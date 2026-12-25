@@ -3,13 +3,15 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
+from collections import defaultdict
 from unittest.mock import patch
 
 import numpy as np
 
 import common
-from game.engines import axis_angle, cbpc, pose_window
+from game.engines import axis_angle, cbpc, cbpc_coverage, pose_window
 from morphbench.colliders import ColliderSet
+from morphbench.common.frames import node_matrix
 from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
@@ -64,6 +66,35 @@ class CBPCWindowTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 event = dict(self.event, **change)
                 cbpc([self.sample(10), self.sample(20, event), self.sample(30, event)])
+
+
+class CBPCGeometryTests(unittest.TestCase):
+    # Translation and scale are already baked into the receiver rows.
+    frame = [[0, -2, 0, 5], [2.0001, 0, 0, 6], [0, 0, 2, 7]]
+    capsule = [1, 0, 0, 1, 0, 2, 3]
+
+    def test_separate_runtime_scale_and_already_scaled_endpoints(self):
+        points = [[5, 8.0001, 7], [11, 8.0001, 9], [5, 8.0001, 17]]
+        local = cbpc_coverage(points, self.capsule, self.frame)
+        self.assertAlmostEqual(local["localMaxGap"], 0)
+        self.assertEqual(local["scaleSource"], "unavailable")
+        self.assertIsNone(local["worldRadius"])
+        self.assertIsNone(local["worldMaxGap"])
+        world = cbpc_coverage(points, self.capsule, self.frame, world_scale=np.float32(2))
+        self.assertEqual(world["worldRadius"], 6)
+        self.assertEqual(world["scaleSource"], "node.world.scale")
+        self.assertAlmostEqual(world["worldMaxGap"], 0)
+        sphere = cbpc_coverage([[5, 8.0001, 14]], [1, 0, 0, 1, 0, 0, 3], self.frame, world_scale=2.)
+        self.assertAlmostEqual(sphere["worldMaxGap"], 1.)
+        self.assertAlmostEqual(sphere["localMaxGap"], .5)
+
+    def test_invalid_measurements_cannot_claim_coverage(self):
+        for scale in (0., -1., np.nan, np.inf, True):
+            with self.subTest(scale=scale), self.assertRaises(ValueError):
+                cbpc_coverage([[0, 0, 0]], self.capsule, self.frame, world_scale=scale)
+        for points, frame in (([], self.frame), ([[0, 0, 0]], np.zeros((3, 4))), ([[0, np.nan, 0]], self.frame)):
+            with self.assertRaises(ValueError):
+                cbpc_coverage(points, self.capsule, frame)
 
 
 class HavokWindowTests(unittest.TestCase):
@@ -171,12 +202,104 @@ bench.workspace_mode('morphs'); result.push(display());
 console.log(JSON.stringify(result));
 """), [np.ravel(v).tolist() for v in [expected, changed, expected, raw]])
 
+    def test_vrik_skin_retains_the_measured_basis_without_relaxing_rigid_frames(self):
+        # Player 0x14, t16, token 1, body/NPC L Clavicle [RClv]. The measured
+        # basis is close to a uniform scale but replacing it changes the vertices.
+        frame = np.array([
+            [0.3261070403494557, 0.37725075676041797, 0.7492163817295392, -5.267578125],
+            [-0.7301330015359184, -0.26803305929149346, 0.45274817936292777, 23.701171875],
+            [0.41293701031639785, -0.7718861435019662, 0.20898252619021385, 103.35400390625],
+            [0, 0, 0, 1]])
+        original = frame.copy()
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", range(4))})
+        mesh.skin_to_bone = {"A": shift(dy=-8)}
+        self.bench = common.bench(self.folder, common.model(mesh))
+        self.bench.rig = rig(matrices={"A": frame})
+        self.bench.workspace_mode("physics")
+        expected = frame[:3].copy()
+        expected[:, 3] -= 8 * frame[:3, 1]
+        pose = mesh.pose_map(self.bench.rig.matrices)
+        self.assertIsNotNone(pose)
+        np.testing.assert_array_equal(pose, np.repeat(expected[None], 4, axis=0).astype(np.float32))
+        vertices = mesh.verts @ expected[:, :3].T + expected[:, 3]
+        np.testing.assert_allclose(self.bench.display_vertices("skin"), vertices, atol=1e-5, rtol=0)
+        shown = self.browser("console.log(JSON.stringify(Array.from(bench.display_vertices('skin'))));")
+        np.testing.assert_allclose(shown, vertices.ravel(), atol=1e-5, rtol=0)
+        np.testing.assert_array_equal(frame, original)
+        self.assertIsNone(node_matrix(frame.tolist()))
+        self.assertIsNone(self.bench.rig.projection_frame("A"))
+        with self.assertRaises(ValueError):
+            cap("A").transformed(frame)
+
+    def test_skin_drift_bound_is_relative_and_does_not_apply_to_bind_or_body_frames(self):
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", range(4))})
+        mesh.skin_to_bone = {"A": shift()}
+        for scale in (0.1, 1., 10.):
+            for spread, valid in ((0.00019, True), (0.00021, False)):
+                frame = np.diag([scale, scale * (1 + spread), scale, 1.])
+                with self.subTest(scale=scale, spread=spread):
+                    self.assertEqual(mesh.pose_map({"A": frame}) is not None, valid)
+        for source in ("body", "havok", "ragdoll"):
+            self.assertIsNone(mesh.pose_map({"A": {"source": source, "matrix": shift().tolist()}}))
+        skeleton = rig(matrices={"A": shift()})
+        skeleton.body_matrices["A"] = shift(dx=10)
+        self.assertIsNone(mesh.pose_map(skeleton.body_matrices))
+        self.assertIsNone(mesh.pose_map(skeleton.body_matrices.copy()))
+        missing = defaultdict(shift)
+        self.assertIsNone(mesh.pose_map(missing))
+        self.assertFalse(missing)
+        mesh.skin_to_bone["A"] = np.diag([1., 1.0001, 1., 1.])
+        self.assertIsNone(mesh.pose_map({"A": shift()}))
+
+    def test_reused_pose_mapping_cannot_hide_missing_or_mutated_bones(self):
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", [0, 1]),
+                                                "B": common.bone("B", [2, 3])})
+        mesh.skin_to_bone = {"A": shift(), "B": shift()}
+        nodes = {"A": shift(), "B": shift(dz=1)}
+        first = mesh.pose_map(nodes)
+        nodes["B"][2, 3] = 2
+        self.assertEqual(mesh.pose_map(nodes)[2, 2, 3], 2)
+        self.assertEqual(first[2, 2, 3], 1)
+        nodes["B"][0, 0] = np.nan
+        self.assertIsNone(mesh.pose_map(nodes))
+        nodes["B"] = shift(dz=3)
+        self.assertEqual(mesh.pose_map(nodes)[2, 2, 3], 3)
+        mesh.skin_to_bone["B"][0, 0] = 0
+        self.assertIsNone(mesh.pose_map(nodes))
+        del mesh.skin_to_bone["B"]
+        self.assertIsNone(mesh.pose_map(nodes))
+        mesh.skin_to_bone["B"] = shift()
+        del nodes["B"]
+        self.assertIsNone(mesh.pose_map(nodes))
+        self.assertIs(mesh.posed(mesh.verts, nodes), mesh.verts)
+
+    def test_cached_vertices_follow_the_source_and_pose_and_never_leak_edits(self):
+        mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", range(4))})
+        mesh.skin_to_bone = {"A": shift()}
+        nodes = {"A": shift(dx=1)}
+        for _ in range(2):
+            result = mesh.posed(mesh.verts, nodes)
+            self.assertEqual(result[0].tolist(), [1, 0, 0])
+            result[0, 0] = 99
+        mesh.verts[0, 0] = 2
+        self.assertEqual(mesh.posed(mesh.verts, nodes)[0].tolist(), [3, 0, 0])
+        deformed = mesh.verts + 1
+        mesh.posed(deformed, nodes)[0] = 99
+        self.assertEqual(mesh.posed(deformed.copy(), nodes)[0].tolist(), [4, 1, 1])
+        deformed[0, 1] = 5
+        self.assertEqual(mesh.posed(deformed, nodes)[0].tolist(), [4, 5, 1])
+        nodes["A"][0, 3] = 5
+        self.assertEqual(mesh.posed(mesh.verts, nodes)[0].tolist(), [7, 0, 0])
+
     def test_invalid_skinning_is_all_or_nothing_and_rig_switch_is_fresh(self):
         mesh = common.grid("skin", 2, 2, bones={"A": common.bone("A", [0, 1]),
                                                 "B": common.bone("B", [2, 3])})
         mesh.skin_to_bone = {"A": shift(), "B": shift()}
         for invalid in [None, shift(scale=0), shift(scale=-1), np.full((4, 4), np.nan),
-                        np.eye(3), np.diag([1., 2., 1., 1.])]:
+                        np.eye(3), np.diag([1., 2., 1., 1.]), np.diag([1., 1., -1., 1.]),
+                        np.diag([1e-70, 1e-70, 1e-70, 1.]),
+                        np.diag([1., 1., 0., 1.]), np.diag([1., 1., 1., 1.01]),
+                        shift(dx=np.inf), np.eye(4) + np.eye(4, k=1) * 0.01]:
             nodes = {"A": shift(dx=10)}
             if invalid is not None:
                 nodes["B"] = invalid

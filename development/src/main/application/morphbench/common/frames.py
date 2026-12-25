@@ -7,12 +7,39 @@ import numpy as np
 from .numbers import finite_number
 
 
+class HavokBodyFrames(dict[str, np.ndarray]):
+    """Body and bone transforms can have identical names and numeric values."""
+
+    def copy(self):
+        return type(self)(self)
+
+
 def nif_matrix(buf, dtype=np.float64):
     """NIF transform in game units. Only the basis carries uniform scale."""
     matrix = np.eye(4, dtype=dtype)
     matrix[:3, :3] = np.asarray(buf.rotation, dtype=dtype) * float(buf.scale)
     matrix[:3, 3] = np.asarray(buf.translation, dtype=dtype)
     return matrix
+
+
+def valid_skin_frames(nodes):
+    """Check a palette of bone transforms without orthogonalizing its measured axes."""
+    if (nodes.ndim != 3 or nodes.shape[1:] != (4, 4) or nodes.dtype.kind not in "fiu"
+            or not np.isfinite(nodes).all() or not (nodes[:, 3] == (0, 0, 0, 1)).all()):
+        return False
+    basis = nodes[:, :3, :3].astype(np.float64, copy=False)
+    # VRIK skin poses showed a relative singular-value spread up to 1.52e-4.
+    # Bound both shear and unequal scale, independently of rotation and actor size.
+    try:
+        with np.errstate(over="ignore", invalid="ignore"):
+            determinant = np.linalg.det(basis)
+            scales = np.linalg.svd(basis, compute_uv=False)
+    except np.linalg.LinAlgError:
+        return False
+    # The blended map is stored as float32. Reject scale that would collapse there.
+    return (np.isfinite(determinant).all() and (determinant > 0).all()
+            and (scales[:, -1] >= np.finfo(np.float32).tiny).all()
+            and (scales[:, 0] <= 1.0002 * scales[:, -1]).all())
 
 
 def node_matrix(frame, *, scale_epsilon=1e-6):

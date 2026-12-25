@@ -33,7 +33,7 @@ import numpy as np
 from ...common.bounds import rounded_point
 from ...config import Config
 from ...common.environment import file_exists, same_file
-from ...common.frames import nif_matrix, node_matrix
+from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
 from ...common.model import load_nifly, open_nif, reading_nif
 from ...common.i18n import t
 from ...common.nifpatch import NifPatch
@@ -411,7 +411,7 @@ class ColliderSet:
         # obliged to cover - see covered_bones.
         self.parents = dict(parents or {})
         self.ragdoll: RagdollMap | None = None
-        self.body_matrices: dict[str, np.ndarray] = {}
+        self.body_matrices = HavokBodyFrames()
         self.ragdoll_state: dict = self._state("absent")
         self.selected: tuple[str, int] | None = None
         # Unsupported-only shapes have no capsule geometry, but remain visible to an editor
@@ -510,7 +510,7 @@ class ColliderSet:
         """Stand the bodies on the bones of this ragdoll - None stands them on their nodes.
         The frames are worked out here once, not on every question about a capsule."""
         self.ragdoll = ragdoll
-        self.body_matrices = {}
+        self.body_matrices = HavokBodyFrames()
         if ragdoll is None:
             self.ragdoll_state = state or self._state("absent")
             return self.ragdoll_state

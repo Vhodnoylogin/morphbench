@@ -9,6 +9,7 @@ here.
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping
 from copy import deepcopy
 from contextlib import contextmanager
 from hashlib import file_digest
@@ -22,7 +23,7 @@ from ..config import Config
 from .environment import file_exists
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
                               unknown_visibility)
-from .frames import nif_matrix, node_matrix
+from .frames import HavokBodyFrames, nif_matrix, node_matrix, valid_skin_frames
 from .i18n import t
 
 
@@ -358,6 +359,11 @@ def _mesh_rest_nodes(nif, pynifly, graph: NifSceneGraph) -> dict[int, MeshRestNo
     return nodes
 
 
+def _array_snapshot(array):
+    """A value key for mutable numeric buffers, independent of their memory layout."""
+    return array.shape, array.dtype, array.tobytes()
+
+
 class Shape:
     """One shape of the mesh: the skin, a fur shell, a seam patch, the claws, the eyes."""
 
@@ -372,7 +378,8 @@ class Shape:
         self.bones = bones
         self.skin_bones: dict[int, Bone] = {}
         self.skin_to_bone = {}
-        self._pose_cache = (None, None)
+        self._pose_cache = (None, None, None)
+        self._posed_vertices = (None, None)
         self.has_skin = bool(bones)
         self.textures = textures or []
         # How the shape is written in the file: the bounding sphere and the block number -
@@ -392,33 +399,44 @@ class Shape:
         return int(self.tris.shape[0])
 
     def pose_map(self, nodes):
-        """Linear blend skinning, after morphs, in the chosen skeleton's rest pose.
+        """Blend the supplied bone pose after morphs, using the original skin transforms.
 
         A ragdoll frame must never enter skinning. Refuse an incomplete palette as a
         unit so a mismatch cannot tear the mesh along the edge of a missing bone.
         """
-        if not self.skin_to_bone or not nodes:
+        if (not self.skin_to_bone or not isinstance(nodes, Mapping)
+                or isinstance(nodes, HavokBodyFrames) or isinstance(self.skin_to_bone, HavokBodyFrames)):
             return None
-        if self._pose_cache[0] is not nodes:
-            self._pose_cache = (nodes, self._blend_pose(nodes))
-        return self._pose_cache[1]
+        weighted = [name for name, bone in self.bones.items() if bone.weights]
+        try:
+            palette = np.asarray([nodes.get(name) for name in weighted])
+            binds = np.asarray([self.skin_to_bone.get(name) for name in weighted])
+        except (TypeError, ValueError, OverflowError):
+            return None
+        # Replay clients may update the same mapping or even the same arrays in place.
+        source, previous, pose = self._pose_cache
+        snapshot = weighted, _array_snapshot(palette), _array_snapshot(binds)
+        if source is nodes and snapshot == previous:
+            return pose
+        if binds.shape != palette.shape or binds.dtype.kind not in "fiu" or not valid_skin_frames(palette):
+            return None
+        pose = self._blend_pose(weighted, palette, binds)
+        if pose is not None:
+            self._pose_cache = (nodes, snapshot, pose)
+            self._posed_vertices = (None, None)
+        return pose
 
-    def _blend_pose(self, nodes):
+    def _blend_pose(self, weighted, palette, binds):
         matrix = np.zeros((self.vertex_count, 3, 4), dtype=np.float64)
         total = np.zeros(self.vertex_count, dtype=np.float64)
-        for name, bone in self.bones.items():
-            if not bone.weights:
-                continue
-            if name not in nodes or name not in self.skin_to_bone:
-                return None
+        for name, node, bind in zip(weighted, palette, binds, strict=True):
+            bone = self.bones[name]
             indices = np.fromiter(bone.weights, dtype=np.int64)
             weights = np.fromiter(bone.weights.values(), dtype=np.float64)
             if ((indices < 0).any() or (indices >= self.vertex_count).any()
                     or (weights < 0).any() or not np.isfinite(weights).all()):
                 return None
-            node, bind = nodes[name], self.skin_to_bone[name]
-            if (node_matrix(np.asarray(node).tolist()) is None
-                    or node_matrix(np.asarray(bind).tolist()) is None):
+            if node_matrix(bind.tolist()) is None:
                 return None
             frame = node[:3] @ bind
             if not np.isfinite(frame).all():
@@ -430,13 +448,21 @@ class Shape:
         matrix /= total[:, None, None]
         if not (np.abs(matrix) <= np.finfo(np.float32).max).all():
             return None
-        return matrix.astype(np.float32)
+        # Keep each coefficient contiguous across vertices for the repeated skinning pass.
+        return np.ascontiguousarray(matrix.transpose(1, 2, 0), dtype=np.float32).transpose(2, 0, 1)
 
     def posed(self, vertices, nodes):
         pose = self.pose_map(nodes)
         if pose is None:
             return vertices
-        return np.einsum("ijk,ik->ij", pose[:, :, :3], vertices) + pose[:, :, 3]
+        # Different slider evaluations may return new arrays with identical coordinates.
+        snapshot = _array_snapshot(np.asarray(vertices))
+        previous, result = self._posed_vertices
+        if snapshot == previous:
+            return result.copy(order="K")
+        result = np.einsum("ijk,ik->ij", pose[:, :, :3], vertices) + pose[:, :, 3]
+        self._posed_vertices = (snapshot, result.copy(order="K"))
+        return result
 
     def bounds(self, indices=None) -> tuple[np.ndarray, np.ndarray]:
         """The extent of a cloud of vertices: the least and the greatest along each axis.

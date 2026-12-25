@@ -82,6 +82,44 @@ def cbpc(reads):
                 firstDeliveryNs=min(times, default=None), lastDeliveryNs=max(times, default=None))
 
 
+def cbpc_coverage(vertices, geometry, node_world, *, world_scale=None):
+    """Check one equal-radius primitive and its skin support in the same captured pose."""
+    import numpy as np
+
+    points, shape, frame = (np.asarray(x, dtype=np.float64) for x in (vertices, geometry, node_world))
+    require(points.ndim == 2 and points.shape[1] == 3 and len(points) and shape.shape == (7,)
+            and shape[6] > 0 and frame.shape == (3, 4)
+            and all(np.isfinite(x).all() for x in (points, shape, frame)), "Invalid CBPC geometry")
+    basis, origin = frame[:, :3], frame[:, 3]
+    determinant = np.linalg.det(basis)
+    require(isfinite(determinant) and determinant > 0, "Invalid CBPC receiver frame")
+    ends = shape[:6].reshape(2, 3)
+
+    def gap(samples, endpoints, radius):
+        a, b = endpoints
+        offset, axis = samples - a, b - a
+        length2 = axis @ axis
+        if length2:
+            t = np.clip((offset @ axis) / length2, 0, 1)
+            offset -= t[:, None] * axis
+        result = float(np.linalg.norm(offset, axis=1).max() - radius)
+        require(isfinite(result), "Nonfinite CBPC separation")
+        return result
+
+    local = (points - origin) @ np.linalg.inv(basis).T
+    result = dict(localMaxGap=gap(local, ends, shape[6]), scaleSource="unavailable",
+                  worldRadius=None, worldMaxGap=None)
+    if world_scale is not None:
+        # The basis already includes scale. VRIK can change its column lengths independently.
+        require(isinstance(world_scale, (int, float, np.floating)) and not isinstance(world_scale, bool)
+                and isfinite(world_scale) and world_scale > 0,
+                "Invalid CBPC node scale")
+        radius = float(shape[6] * world_scale)
+        result.update(scaleSource="node.world.scale", worldRadius=radius,
+                      worldMaxGap=gap(points, ends @ basis.T + origin, radius))
+    return result
+
+
 def body_key(body):
     return body["actor"], body["runtimeHandle"], body["perspective"], body["node"]
 

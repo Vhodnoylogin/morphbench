@@ -8,6 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 import common
+from game.engines import axis_angle, pose_window
 from morphbench.colliders import ColliderSet
 from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
@@ -15,6 +16,38 @@ from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
 from test_workspace_integration import run_browser
 from test_physics_workspace import XML
+
+
+class HavokWindowTests(unittest.TestCase):
+    def test_only_report_state_for_one_frame_and_an_unbroken_window(self):
+        window = dict(source="ActorState::GetKnockState", clock="steady_clock", startNs=10, endNs=20,
+                      frameBefore=42, frameAfter=42, knockStateBefore=0, knockStateAfter=0,
+                      knockStateStable=True, frameStable=True, traversalComplete=True, consistent=True, knockState=0)
+        row = dict(producerFrame=42, bodies=[{}], truncated=False, poseWindow=window, providerVersion="1.1.0",
+                   sample={"producerMonotonicNs": 21})
+        self.assertEqual(pose_window(row), 0)
+        self.assertIsNone(pose_window(dict(row, producerFrame=43)))
+        self.assertIsNone(pose_window({"providerVersion": "1.0.0"}))
+        with self.assertRaises(ValueError):
+            pose_window(dict(row, sample={"producerMonotonicNs": 19}))
+        for change in (dict(frameAfter=43, frameStable=False), dict(knockStateAfter=6, knockStateStable=False),
+                       dict(startNs=20), dict(frameBefore=None, frameAfter=None, frameStable=False)):
+            with self.subTest(change=change):
+                split = dict(window, **change, consistent=False, knockState=None)
+                self.assertIsNone(pose_window(dict(row, poseWindow=split)))
+                with self.assertRaises(ValueError):
+                    pose_window(dict(row, poseWindow=dict(split, consistent=True, knockState=0)))
+
+    def test_actor_pose_comparison_ignores_a_global_shift(self):
+        centre = {"nodeWorld": {"translation": [10, 10, 10]}, "bodyWorld": {"translation": [0, 0, 0]}}
+        head = {"nodeWorld": {"translation": [10, 10, 12]}, "bodyWorld": {"translation": [0, 0, 1]}}
+        bones = {"NPC COM [COM ]": centre, "NPC Head [Head]": head}
+        self.assertAlmostEqual(axis_angle(bones), 0)
+        head["bodyWorld"]["translation"] = [0, 1, 0]
+        self.assertAlmostEqual(axis_angle(bones), 90)
+        head["bodyWorld"]["translation"] = [0, 0, 0]
+        with self.assertRaises(ValueError):
+            axis_angle(bones)
 
 
 class AuthoredFrameTests(unittest.TestCase):

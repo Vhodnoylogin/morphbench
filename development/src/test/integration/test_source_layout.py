@@ -81,6 +81,12 @@ class TestSourceLayout(unittest.TestCase):
         self.assertFalse(distribution.app_path("app/" + PLUGIN))
         for edition in ("se", "vr"):
             scene = plan(edition)
+            timed = plan(edition, pose_window=True)
+            for step in timed["steps"]:
+                if step["args"].get("extension") == "autotest.havok":
+                    self.assertEqual(step["args"]["version"], "1.1.0")
+                    step["args"]["version"] = "1.0.0"
+            self.assertEqual(timed, scene)
             steps = scene["steps"]
             self.assertEqual(scene.get("startMode"), "new-game" if edition == "vr" else None)
             self.assertFalse(any(s["tool"] == "console" for s in steps))

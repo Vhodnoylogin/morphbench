@@ -6,7 +6,7 @@ import json
 from math import dist, isclose, isfinite, sumprod
 from pathlib import Path
 
-from engines import check_engines, require
+from engines import axis_angle, check_engines, pose_window, require
 from scenario import ACTORS, HANDS, PLUGIN, THIGH, NODES, REALM
 
 
@@ -58,6 +58,7 @@ def check(managed):
     handles, scale, thighs, windows, readings = {}, {}, {}, [], []
     player = None
     membership = {local: Counter() for local in ACTORS}
+    pose_reads, body_ids, processes = [], {}, set()
     sequence = time = poses = max_local = max_world = max_export = 0
     epoch = None
     for i, step in enumerate(steps):
@@ -85,6 +86,12 @@ def check(managed):
             continue
         observed = data["result"]
         sample, actor = observed["sample"], observed["actor"]
+        process = observed["process"]
+        processes.add((process["pid"], process["createdFileTime100ns"]))
+        require(process["identityAvailable"] and len(processes) == 1
+                and observed["providerVersion"] == step["args"]["version"]
+                and observed["lifecycleEpoch"] == sample["lifecycleEpoch"], "Havok provider changed")
+        state_at_read = pose_window(observed)
         if epoch is None:
             epoch = sample["lifecycleEpoch"]
         require(epoch > 0 and sample["lifecycleEpoch"] == epoch and sample["sequence"] > sequence
@@ -103,6 +110,13 @@ def check(managed):
                 and handles[fid] == actor["runtimeHandle"], "Actor identity changed")
         bones = {row["node"]: row for row in observed["bodies"]}
         require(len(bones) == len(observed["bodies"]) == 18, "Unexpected body count")
+        if all(body["membership"] == "cell_world" for body in bones.values()):
+            ids = {name: body["bodyUid"] for name, body in bones.items()}
+            require(len(set(ids.values())) == 18 and body_ids.setdefault(fid, ids) == ids,
+                    "Havok body selection changed")
+            pose_reads.append(dict(step=i, localId=local, frame=observed["producerFrame"],
+                                   axisAngleDeg=axis_angle(bones), knockState=state_at_read,
+                                   poseWindow=observed.get("poseWindow")))
         radius = bones[THIGH]["shape"]["radiusGameUnits"]
         require(isclose(thighs.setdefault(local, radius), radius, abs_tol=.0001), "Thigh changed")
         for name in HANDS:
@@ -139,7 +153,7 @@ def check(managed):
         require({int(w["actor"], 16) for w in windows} == set(handles), "Missing VR capture")
     return dict(run=run.name, poses=poses, handSamples=membership, maxEndpointError=max_local,
                 maxWorldError=max_world, maxExportWorldError=max_export,
-                thighRadii=thighs, observations=windows, **engines)
+                thighRadii=thighs, observations=windows, attachedPoses=pose_reads, **engines)
 
 
 def compare_controls(positive, negative):

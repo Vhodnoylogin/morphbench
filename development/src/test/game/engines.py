@@ -1,6 +1,6 @@
-"""Independent checks on the native CBPC and FSMP readouts of the hand scene."""
+"""Independent checks on the native Havok, CBPC and FSMP readouts of the hand scene."""
 from collections import defaultdict
-from math import dist, isclose, isfinite
+from math import acos, degrees, dist, hypot, isclose, isfinite, sumprod
 
 RF11, RF12, RF22 = "NPC R Finger11 [RF11]", "NPC R Finger12 [RF12]", "NPC R Finger22 [RF22]"
 
@@ -8,6 +8,43 @@ RF11, RF12, RF22 = "NPC R Finger11 [RF11]", "NPC R Finger12 [RF12]", "NPC R Fing
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
+
+
+def pose_window(observed):
+    """Attribute knock state only within one complete, stable traversal and outer frame."""
+    data = observed.get("poseWindow")
+    if data is None:
+        require(observed["providerVersion"] == "1.0.0", "Missing pose window")
+        return None
+    before, after = data["knockStateBefore"], data["knockStateAfter"]
+    start, end = data["frameBefore"], data["frameAfter"]
+    require(data["source"] == "ActorState::GetKnockState" and data["clock"] == "steady_clock"
+            and all(type(x) is int and x >= 0 for x in (before, after, data["startNs"], data["endNs"]))
+            and all(x is None or type(x) is int and x > 0 for x in (start, end)), "Invalid pose boundary")
+    stable = start is not None and start == end
+    complete = bool(observed["bodies"]) and not observed["truncated"]
+    consistent = stable and complete and before == after and 0 < data["startNs"] < data["endNs"]
+    require(data["frameStable"] is stable and data["knockStateStable"] is (before == after)
+            and data["traversalComplete"] is complete and data["consistent"] is consistent
+            and (type(data["knockState"]) is int and data["knockState"] == before
+                 if consistent else data["knockState"] is None), "Inconsistent pose report")
+    if not consistent or observed["producerFrame"] != start:
+        return None
+    require(data["endNs"] <= observed["sample"]["producerMonotonicNs"], "Pose reported before traversal")
+    return before
+
+
+def axis_angle(bones):
+    """Compare COM-to-head directions independently of hand shapes and global translation."""
+    def axis(field):
+        head, centre = (bones[node][field]["translation"] for node in ("NPC Head [Head]", "NPC COM [COM ]"))
+        vector = [a - b for a, b in zip(head, centre, strict=True)]
+        length = hypot(*vector)
+        require(len(vector) == 3 and isfinite(length) and length > 0, "Invalid body axis")
+        return [v / length for v in vector]
+
+    cosine = sumprod(axis("nodeWorld"), axis("bodyWorld"))
+    return degrees(acos(max(-1, min(1, cosine))))
 
 
 def cbpc(reads):

@@ -210,8 +210,16 @@ all records, independently of the Configuration filter.
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response
 and provider integration are not evaluated. Neither mode runs a solver or predicts actual
-motion amplitude, contact or stability. There is no posed-skin preview or manual animation
-scrubbing in this iteration.
+motion amplitude, contact or stability. In Physics, meshes with complete weights and
+bindings are shown in the skeleton's rest pose after morphs. Morphs retains the original
+mesh axes. The editor does not replay live animation or ragdoll motion. After a fall
+the live Havok body and the scene node can occupy different poses.
+
+CBPC status `resolved` confirms a coordinate calculation. If a visible sphere has
+no effect in game, check the provider's node registration. For a male actor with
+`MalePhysics=0`, check how your CBPC version filters `[AffectedNodes]` names
+containing `Thigh`, `Calf` or `Breast`. The NIF filename alone cannot establish
+actor sex or effective settings.
 
 ### Check the editor without running the game
 

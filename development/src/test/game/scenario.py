@@ -15,7 +15,7 @@ REALM = "0x0A01A5C6"
 OFFSETS = ((-110.0, 130.0, 0.0), (110.0, 130.0, 0.0))
 
 
-def plan(edition, *, engines=True, player_only=False):
+def plan(edition, *, engines=True, player_only=False, pose_window=False):
     vr = edition == "vr"
     cell = "RealmLorkhan" if vr else "QASmoke"
     # Pinned full plugins only. Stop at lookup if the load order changed.
@@ -44,8 +44,8 @@ def plan(edition, *, engines=True, player_only=False):
         if number != 20:
             expected.update({"result.actor.plugin": PLUGIN, "result.actor.localId": number & 0xffffff})
         step = add(f"Native {label} {number:#x}", "test-extension",
-                   dict(extension="autotest.havok", version="1.0.0", operation="sample",
-                        request={"targetFormId": number}), **expected)
+                   dict(extension="autotest.havok", version="1.1.0" if pose_window else "1.0.0",
+                        operation="sample", request={"targetFormId": number}), **expected)
         step["timeout"] = 20
 
     def probe(engine, ref, label):
@@ -151,10 +151,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("edition", choices=("se", "vr"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--pose-window", action="store_true", help="Read actor state with Havok 1.1.0")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--havok-only", action="store_true")
     variant.add_argument("--player-only", action="store_true")
     args = parser.parse_args()
     with args.output.open("x", encoding="utf-8") as output:
-        json.dump(plan(args.edition, engines=not args.havok_only, player_only=args.player_only), output, indent=2)
+        json.dump(plan(args.edition, engines=not args.havok_only, player_only=args.player_only,
+                       pose_window=args.pose_window), output, indent=2)
         output.write("\n")

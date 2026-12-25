@@ -237,6 +237,14 @@ document.querySelectorAll=()=>[];document.body=new ControlElement("body");
                            + "\n(async()=>{\n" + code
                            + "\n})().catch(error=>{console.error(error);process.exitCode=1;});", **values)
 
+    def test_invalid_slider_page_size_uses_default_without_changing_user_settings(self):
+        bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
+        for size in (None, True, -1, 0, 1.5, "all", [], 2**54):
+            with self.subTest(size=size):
+                bench.cfg.set("sliderPageSize", size)
+                self.assertEqual(WebPage(bench).payload()["settings"]["sliderPageSize"], 64)
+                self.assertEqual(bench.cfg["sliderPageSize"], size)
+
     def test_slider_search_paging_keyboard_and_hidden_values(self):
         bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs(), sliderPageSize=2)
         self.payload = WebPage(bench).payload()

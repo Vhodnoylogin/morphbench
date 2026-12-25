@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from morphbench.config import DEFAULTS
 from morphbench.i18n import language, section, t
 
 from .assets import PageAssets
@@ -146,6 +147,9 @@ class WebPage:
     def _settings(self) -> dict:
         """The only source of numbers for the page: not one of them is fixed in the script."""
         cfg = self.cfg
+        page_size = cfg["sliderPageSize"]
+        if type(page_size) is not int or not 0 < page_size < 2**53:  # positive JS safe integer
+            page_size = DEFAULTS["sliderPageSize"]
         return {
             **{key: cfg[key] for key in (
                 "addonStateMaxBytes", "addonStateMaxDepth", "addonExportMaxBytes",
@@ -166,7 +170,7 @@ class WebPage:
             "baseShape": str(cfg["baseShape"]),
             "sliderRange": [float(x) for x in cfg["sliderRange"]],
             "sliderStep": float(cfg["sliderStep"]),
-            "sliderPageSize": max(1, int(cfg["sliderPageSize"])),
+            "sliderPageSize": page_size,
             "orbitSensitivity": float(cfg["orbitSensitivity"]),
             "wheelZoomRate": float(cfg["wheelZoomRate"]),
             # The capsule layer: colour 0..255 and opacity 0..1 - the same keys as the

@@ -331,8 +331,8 @@ class WorkspaceMixin:
         self._physics_weight = value
         return value
 
-    def physics_export(self):
-        return self._physics_owner().export_text()
+    def physics_export(self, *, if_loaded=False):
+        return self._physics_owner().export_text(if_loaded=if_loaded)
 
     def fsmp_mesh_source(self):
         """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
@@ -419,8 +419,8 @@ class WorkspaceMixin:
     def ppb_state(self):
         return dict(self._ppb_owner().state(), binding=copy.deepcopy(getattr(self, "_ppb_binding", None)))
 
-    def ppb_export(self):
-        return self._ppb_owner().export_text()
+    def ppb_export(self, *, if_loaded=False):
+        return self._ppb_owner().export_text(if_loaded=if_loaded)
 
     @workspace_edit
     def ppb_link(self, capsule_id, bone, index):

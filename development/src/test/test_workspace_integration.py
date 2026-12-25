@@ -333,6 +333,44 @@ console.log(JSON.stringify(input.calls.map(call => {
         for (call, status), accepted in zip(cases, outcomes, strict=True):
             self.assertIs(accepted, status == 200, call)
 
+    def test_workspace_field_selection_is_lazy_ordered_and_preserves_the_default(self):
+        from test_ppb_document import block
+        keys = ["workspace", "colliders", "physics", "ppb", "fileVisibility", "ppbText", "envelopes", "text"]
+        self.assertEqual(list(self.current()), keys)
+        self.assertEqual(self.request("/api/workspace?fields=ppbText,text,edits,sliders")[2],
+                         {"ppbText": None, "text": None, "edits": {}, "sliders": {}})
+        doc = self.import_document()
+        self.bench.physics_replace(doc)
+        self.bench.ppb_replace(parse_document("ppb", block()))
+        key = next(row["id"] for row in doc["fields"] if row.get("label") == "mass")
+        body = {"actions": [action("physics_set", key, 17)]}
+        with (mock.patch.object(MorphBench, "physics_envelopes", side_effect=AssertionError("envelopes")),
+              mock.patch.object(MorphBench, "physics_state", side_effect=AssertionError("physics")),
+              mock.patch.object(MorphBench, "ppb_state", side_effect=AssertionError("ppb"))):
+            code, _, subset = self.request("/api/workspace?fields=edits,sliders", body)
+            self.assertEqual((code, subset), (200, {"edits": {key: 17}, "sliders": {}}))
+            self.assertEqual(self.request("/api/workspace?fields=text,ppbText")[2],
+                             {"text": self.bench.physics_export(), "ppbText": self.bench.ppb_export()})
+        full = self.current()
+        self.assertEqual(list(full), keys)
+        self.assertEqual(full["physics"]["edits"], subset["edits"])
+        code, _, selected = self.request("/api/workspace?fields=" + "%2C".join(reversed(keys)))
+        self.assertEqual(code, 200)
+        self.assertEqual(list(selected), keys[::-1])
+        self.assertEqual(selected, full)
+
+    def test_invalid_field_selection_cannot_apply_any_actions(self):
+        before = self.current()
+        body = {"actions": [action("collider_set", "B", 0, {"radius": 7})]}
+        for invalid in ("", "edits,", "workspace,workspace", "edits&fields=ppb", "text,unknown", "__class__"):
+            with self.subTest(fields=invalid):
+                path = "/api/workspace?fields=" + invalid
+                self.assertEqual(self.request(path)[0], 400)
+                self.assertEqual(self.request(path, body)[0], 400)
+        self.assertEqual(self.request("/api/workspace?fields=workspace", raw=b"null")[0], 400)
+        self.assertEqual(self.request("/api/workspace?fields=edits", body, {"Origin": "https://foreign.invalid"})[0], 403)
+        self.assertEqual(self.current(), before)
+
     def test_workspace_response_reuses_each_document_snapshot(self):
         from test_ppb_document import block
         for loaded in (False, True):

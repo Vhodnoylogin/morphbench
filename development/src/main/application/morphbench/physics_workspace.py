@@ -461,8 +461,10 @@ class PhysicsWorkspace:
         result["edits"] = self.edits()
         return result
 
-    def export_text(self):
+    def export_text(self, *, if_loaded=False):
         if self._document is None:
+            if if_loaded:
+                return None
             raise ValueError(t("physicsw.empty"))
         source = self._document["text"]
         edits = [(field["start"], field["end"], _number_text(self._edits[field["id"]]))

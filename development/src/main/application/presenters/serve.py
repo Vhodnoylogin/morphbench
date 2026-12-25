@@ -80,12 +80,23 @@ def _message(exc: BaseException) -> str:
     return str(exc) or exc.__class__.__name__
 
 
+_NO_BODY = object()
+
+
 class Query:
     """A parsed query string: the root, the key of the entry, the flags. Every value is the
     last of the repeated ones, an empty one counts as absent."""
 
     def __init__(self, raw: str):
-        self.values = {k: v[-1] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+        params = parse_qs(raw, keep_blank_values=True)
+        self.values = {k: v[-1] for k, v in params.items()}
+        self._fields = params.get("fields", [None])
+
+    @property
+    def workspace_fields(self):
+        if len(self._fields) != 1:
+            raise ValueError(t("workspace.invalid", field="fields"))
+        return self._fields[0]
 
     def get(self, key: str, default=None):
         value = self.values.get(key)
@@ -340,22 +351,33 @@ class WebServer:
         with self.lock:
             return self.bench.addon_asset(identifier, name, generation=generation)
 
-    def api_workspace(self, body=None):
+    def api_workspace(self, body=_NO_BODY, *, fields=None):
+        """Validate the projection before any changes. Read only the requested sections."""
         with self.lock:
-            if body is not None:
+            bench = self.bench
+            readers = {
+                "workspace": bench.workspace_state,
+                "colliders": bench.collider_editor_payload,
+                "physics": bench.physics_state,
+                "ppb": bench.ppb_state,
+                "fileVisibility": bench.file_visibility,
+                "ppbText": lambda: bench.ppb_export(if_loaded=True),
+                "envelopes": bench.physics_envelopes,
+                "text": lambda: bench.physics_export(if_loaded=True),
+            }
+            if fields is None:
+                requested = readers.keys()
+            else:
+                readers.update(sliders=bench.sliders, edits=bench.physics_edits)
+                requested = fields.split(",") if isinstance(fields, str) else []
+                unique = set(requested)
+                if not requested or len(unique) != len(requested) or not unique <= readers.keys():
+                    raise ValueError(t("workspace.invalid", field="fields"))
+            if body is not _NO_BODY:
                 if not isinstance(body, dict) or set(body) != {"actions"}:
                     raise ValueError(t("workspace.invalid", field="actions"))
-                self.bench.workspace_replay(body["actions"])
-            physics = self.bench.physics_state()
-            ppb = self.bench.ppb_state()
-            return {"workspace": self.bench.workspace_state(),
-                    "colliders": self.bench.collider_editor_payload(),
-                    "physics": physics,
-                    "ppb": ppb,
-                    "fileVisibility": self.bench.file_visibility(),
-                    "ppbText": self.bench.ppb_export() if ppb["document"] else None,
-                    "envelopes": self.bench.physics_envelopes(),
-                    "text": self.bench.physics_export() if physics["document"] else None}
+                bench.workspace_replay(body["actions"])
+            return {key: readers[key]() for key in requested}
 
     def api_skeleton(self, recipe):
         with self.lock:
@@ -580,7 +602,7 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/api/root":
                 self._send_json(owner.api_root(query))
             elif path == "/api/workspace":
-                self._send_json(owner.api_workspace())
+                self._send_json(owner.api_workspace(fields=query.workspace_fields))
             elif path == "/api/addons":
                 self._send_json(owner.api_addons(rescan=query.flag("rescan")))
             elif path == "/api/shutdown":
@@ -634,12 +656,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         try:
-            path = urlsplit(self.path).path
+            url = urlsplit(self.path)
+            path = url.path
             owner = self.owner
             uploads = {"/api/addons/install": owner.api_addon_install,
                        "/api/addons/update": owner.api_addon_update}
             edits = {"/api/physics/import": owner.api_physics_import,
-                     "/api/workspace": owner.api_workspace,
+                     "/api/workspace": lambda body: owner.api_workspace(body, fields=Query(url.query).workspace_fields),
                      "/api/workspace/skeleton": owner.api_skeleton,
                      "/api/addons/enabled": owner.api_addons,
                      "/api/addons/load": owner.api_addon_load}

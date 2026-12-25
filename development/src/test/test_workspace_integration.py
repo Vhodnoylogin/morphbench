@@ -626,6 +626,93 @@ class TestWorkspaceBrowserParity(unittest.TestCase):
             self.assertEqual({key: value for key, value in actual.items() if key not in ("p1", "p2", "radius", "length", "total")},
                              {key: value for key, value in expected.items() if key not in ("p1", "p2", "radius", "length", "total")})
 
+    def test_physics_update_is_atomic_detached_and_uses_existing_recipe_actions(self):
+        b = self.bench
+        doc = parse_document("fsmp", XML)
+        b.physics_replace(doc)
+        a, z = [row["id"] for row in doc["fields"] if row.get("editable", True)][:2]
+        b.physics_set(a, 11)
+        payload = WebPage(b).payload()
+        values = {a: 12, z: 13}
+        invalid = [None, [], {a: 14, "unknown": 1}, {a: 14, z: True}, {a: 14, z: 1e50}]
+        state = b.physics_update(values)
+        self.assertEqual(state["edits"], values)
+        expected = b.physics_state()
+        state["fields"].clear()
+        state["document"]["groups"].clear()
+        b.physics_edits().clear()
+        for bad in invalid:
+            with self.assertRaises(ValueError):
+                b.physics_update(bad)
+            self.assertEqual(b.physics_state(), expected)
+        self.assertEqual(b.physics_update({})["edits"], values)
+        self.cfg._values["workspaceActionLimit"] = 8  # rig, document and one override
+        b.physics_replace(doc)
+        b.physics_set(a, 11)
+        with self.assertRaises(ValueError):
+            b.physics_update(values)
+        self.assertEqual(b.physics_edits(), {a: 11})
+        self.cfg._values["workspaceActionLimit"] = 9
+        data = self.run_js(payload, """
+const b=new BenchMirror(DATA), state=b.physics_update(input.values);
+const snapshot=()=>JSON.stringify([b.physics_state(),b.workspace_recipe()]);
+const expected=snapshot();
+state.edits[input.a]=0;state.fields.length=0;state.document.groups.length=0;
+delete b.physics_edits()[input.a];
+const rejected=input.invalid.map(v=>{
+  try{b.physics_update(v);return false;}catch(e){return expected===snapshot();}
+});
+const recipe=b.workspace_recipe(), edits=b.physics_update({}).edits;
+const c=new BenchMirror(DATA);c.settings.workspaceActionLimit=8;
+let limited=false;try{c.physics_update(input.values);}catch(e){limited=true;}
+console.log(JSON.stringify({rejected,recipe,edits,limited,original:c.physics_edits()}));
+""", values=values, invalid=invalid, a=a)
+        self.assertEqual(data["rejected"], [True] * len(invalid))
+        self.assertEqual(data["edits"], values)
+        self.assertTrue(data["limited"])
+        self.assertEqual(data["original"], {a: 11})
+        b.workspace_replay(data["recipe"]["actions"])
+        self.assertEqual(b.physics_state(), expected)
+
+    def test_mixed_document_replay_skips_snapshots_and_restores_both_owners(self):
+        from morphbench.physics_workspace import PhysicsWorkspace
+        from test_ppb_document import block
+        b = self.bench
+        physics, ppb = parse_document("fsmp", XML), parse_document("ppb", block())
+        b.physics_replace(physics)
+        b.ppb_replace(ppb)
+        group = ppb["capsules"][0]
+        b.ppb_link(group["id"], "A", 0)
+        key = next(f["id"] for f in physics["fields"] if f.get("label") == "mass")
+        actions = [action("physics_set", key, 4), action("ppb_set", group["fields"]["R"], 7),
+                   action("physics_set", key, 5), action("collider_set", "A", 0, {"radius": 9})]
+        bad = actions + [action("ppb_set", group["fields"]["R"], 0)]
+        payload = WebPage(b).payload()
+        def snapshot():
+            return b.physics_export(), b.ppb_export(), b.ppb_state(), b.collider_editor_payload()
+        before = snapshot()
+        with self.assertRaises(ValueError):
+            b.workspace_replay(bad)
+        self.assertEqual(snapshot(), before)
+        with mock.patch.object(PhysicsWorkspace, "state", side_effect=AssertionError("intermediate snapshot")):
+            b.workspace_replay(actions)
+        self.assertEqual(b.physics_edits(), {key: 5})
+        self.assertEqual(b.collider_edit_state()["capsules"][0]["radius"], 9)
+        result = self.run_js(payload, """
+const b=new BenchMirror(DATA);
+const snapshot=()=>JSON.stringify([b.physics_state(),b.ppb_state(),b.collider_edit_state(),b.workspace_recipe()]);
+const before=snapshot();
+let atomic=false;try{b.workspace_replay(input.bad);}catch(e){atomic=before===snapshot();}
+const original=PhysicsWorkspaceMirror.prototype.state;
+PhysicsWorkspaceMirror.prototype.state=()=>{throw Error("intermediate snapshot");};
+try{b.workspace_replay(input.actions);}finally{PhysicsWorkspaceMirror.prototype.state=original;}
+console.log(JSON.stringify({atomic,xml:b.physics_export(),ppb:b.ppb_export(),geometry:b.collider_edit_state()}));
+""", bad=bad, actions=actions)
+        self.assertTrue(result["atomic"])
+        self.assertEqual(result["xml"], b.physics_export())
+        self.assertEqual(result["ppb"], b.ppb_export())
+        self.assert_state_equal(result["geometry"], b.collider_edit_state())
+
     def test_direct_actions_numeric_state_selection_and_metadata_match_python(self):
         payload = WebPage(self.bench).payload()
         actions = [action("workspace_mode", "colliders"), action("collider_select", "B", 0),

@@ -22,7 +22,7 @@ class PhysicsWorkspaceMirror {
     this._document=null;this._edits=Object.create(null);this._source=[];this._texts=texts;this._contactRadii=new Set();
     this._maxChars=limits.max_chars===undefined?2000000:limits.max_chars;this._maxFields=limits.max_fields===undefined?20000:limits.max_fields;
     if(!Number.isInteger(this._maxChars)||!Number.isInteger(this._maxFields)||this._maxChars<=0||this._maxFields<=0)this._fail("physicsw.size");
-    if(document!==null)this.replace(document);
+    if(document!==null)Object.assign(this,this._validate(document));
   }
   _clone(value) {return JSON.parse(JSON.stringify(value));}
   _message(key,values={}) {
@@ -34,6 +34,10 @@ class PhysicsWorkspaceMirror {
     return value;
   }
   replace(document) {
+    Object.assign(this,this._validate(document));
+    return this.state();
+  }
+  _validate(document) {
     const plain=(value)=>value===null||typeof value==="string"||typeof value==="boolean"||
       (typeof value==="number"&&Number.isFinite(value))||(Array.isArray(value)&&value.every(plain))||
       (value&&Object.getPrototypeOf(value)===Object.prototype&&Object.values(value).every(plain));
@@ -106,12 +110,31 @@ class PhysicsWorkspaceMirror {
     for(const id of contactRadii)if(contactCoordinates.has(id)||(fieldsById.get(id).minimum!==undefined&&fieldsById.get(id).minimum!==0))this._fail("physicsw.document");
     if((candidate.warnings||[]).some((row)=>!row||Array.isArray(row)||typeof row!=="object"))this._fail("physicsw.document");
     candidate.groups=candidate.groups||[];candidate.records=candidate.records||[];candidate.warnings=candidate.warnings||[];
-    this._document=candidate;this._source=source;this._edits=Object.create(null);this._contactRadii=contactRadii;return this.state();
+    return {_fields:fieldsById, _document:candidate, _source:source,
+            _edits:Object.create(null), _contactRadii:contactRadii};
   }
+  _stage() {
+    // The source and its lookup table are read-only. Only the numeric overrides change.
+    const staged=Object.assign(Object.create(Object.getPrototypeOf(this)),this);
+    staged._edits=Object.assign(Object.create(null),this._edits);
+    return staged;
+  }
+  recipeSize() {return this._document ? 1+Object.keys(this._edits).length : 0;}
+  appendRecipe(actions, prefix) {
+    if (!this._document) return;
+    actions.push({method:prefix+"_replace", args:[this._clone(this._document)]});
+    for (const args of Object.entries(this._edits)) actions.push({method:prefix+"_set",args});
+  }
+  edits() {return {...this._edits};}
+  _value(id) {return this._edits[id] ?? this._fields.get(id).value;}
   set(fieldId,value) {
+    this._edit(fieldId,value);
+    return this.state();
+  }
+  _edit(fieldId,value) {
     this._finite(value);
     if(!this._document)this._fail("physicsw.empty");
-    const field=this._document.fields.find((row)=>row.id===fieldId);
+    const field=this._fields.get(fieldId);
     if(!field)this._fail("physicsw.field",{field:fieldId});
     if(field.editable===false)this._fail("physicsw.readonly",{field:fieldId});
     if((this._contactRadii.has(fieldId)&&value<0)||(field.minimum!==undefined&&value<field.minimum))this._fail("physicsw.contactRadius");
@@ -120,7 +143,6 @@ class PhysicsWorkspaceMirror {
       if(this._document.kind!=="ppb"&&Math.abs(value)>PHYSICS_PROVIDER_FLOAT_MAX)this._fail("physicsw.providerFloat");
       this._edits[fieldId]=value;
     }
-    return this.state();
   }
   state() {
     if(!this._document)return {kind:null,text:"",fields:[],groups:[],records:[],warnings:[],dirty:false,document:null,edits:{}};
@@ -129,7 +151,7 @@ class PhysicsWorkspaceMirror {
       field.changed=Object.prototype.hasOwnProperty.call(this._edits,field.id);
       if(field.changed)field.value=this._edits[field.id];
     }
-    result.dirty=Object.keys(this._edits).length>0;result.document=this._clone(this._document);result.edits={...this._edits};return result;
+    result.dirty=Object.keys(this._edits).length>0;result.document=this._clone(this._document);result.edits=this.edits();return result;
   }
   export_text() {
     if(!this._document)this._fail("physicsw.empty");
@@ -199,8 +221,9 @@ class PhysicsWorkspaceMirror {
     const weight=this._finite(options.weight===undefined?0:options.weight),contactSegments=options.contact_segments===undefined?24:options.contact_segments;
     if(weight<0||weight>100)this._fail("physicsw.contactWeight");
     if(radius<=0||!Number.isInteger(segments)||segments<1||segments>256||!Number.isInteger(contactSegments)||contactSegments<3||contactSegments>256)this._fail("physicsw.geometry");
-    const state=this.state(),values=Object.fromEntries(state.fields.map((field)=>[field.id,field.value]));
-    const source=state.document?.sourceMesh,mesh=options.meshSource;
+    const state=this._document||{fields:[],records:[],warnings:[]};
+    const values=Object.fromEntries(state.fields.map(({id})=>[id,this._value(id)]));
+    const source=state.sourceMesh,mesh=options.meshSource;
     let meshBinding;
     if(mesh && state.kind==="fsmp" && source?.id===mesh.identity.id && source.name===mesh.identity.name &&
        state.sourceMeshSha256===mesh.sha256 && state.sourceName)meshBinding=mesh.bindings[state.sourceName.toLowerCase()];

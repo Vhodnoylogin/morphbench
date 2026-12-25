@@ -212,9 +212,9 @@ class WorkspaceMixin:
         count += bool(getattr(self, "_ppb_binding", None))
         return count
 
-    def _workspace_check_recipe(self):
+    def _workspace_check_recipe(self, delta=0):
         """Match the browser's final recipe budget, rather than just its input batch."""
-        if self._workspace_recipe_size() > int(self.cfg["workspaceActionLimit"]):
+        if self._workspace_recipe_size() + delta > int(self.cfg["workspaceActionLimit"]):
             raise ValueError(t("workspace.invalid", field="actions"))
 
     def workspace_modes(self):
@@ -281,6 +281,20 @@ class WorkspaceMixin:
     def physics_set(self, field_id, value):
         return self._physics_owner().set(field_id, value)
 
+    def physics_update(self, values):
+        """Apply a mapping of field IDs to numbers atomically, returning one detached state."""
+        if not isinstance(values, dict):
+            raise ValueError(t("workspace.invalid", field="values"))
+        current = self._physics_owner()
+        candidate = current._stage(values.items())
+        self._workspace_check_recipe(candidate.recipe_size() - current.recipe_size())
+        self._physics_workspace = candidate
+        return candidate.state()
+
+    def physics_edits(self):
+        """Return just the current numeric overrides, keyed by field ID."""
+        return self._physics_owner().edits()
+
     def physics_state(self):
         bindings = None if self.model is None else self.model.fsmp_bindings
         return dict(self._physics_owner().state(), previewWeight=getattr(self, "_physics_weight", 0.0),
@@ -289,13 +303,8 @@ class WorkspaceMixin:
 
     def physics_collision_meshes(self):
         """Find static file matches for explicit FSMP declarations in the current model."""
-        state = self._physics_owner().state()
-        if state["kind"] != "fsmp":
-            return []
         result = []
-        for group in state["groups"]:
-            if "fsmpMesh" not in group:
-                continue
+        for group in self._physics_owner().mesh_groups():
             name = group["name"]
             row = {"group": group["id"], "type": group["tag"], "shape": name, "sourceSettings": group["fsmpMesh"]}
             if not name:
@@ -385,8 +394,14 @@ class WorkspaceMixin:
 
     @workspace_edit
     def ppb_set(self, field_id, value):
-        candidate = self._ppb_owner()._stage([(field_id, ppb_value(value))])
-        return self._ppb_commit_source(candidate, {field_id})
+        self._ppb_edit(field_id, value)
+        return self.ppb_state()
+
+    def _ppb_edit(self, field_id, value):
+        owner = self._ppb_owner()
+        candidate = owner if getattr(self, "_workspace_editing", False) else owner._stage()
+        candidate._edit(field_id, ppb_value(value))
+        self._ppb_commit_source(candidate, {field_id})
 
     def _ppb_commit_source(self, candidate, changed_ids):
         """Publish source edits and their bound geometry together, after validation."""
@@ -396,11 +411,10 @@ class WorkspaceMixin:
             if changed_ids.intersection(ids):
                 _, changes = candidate.geometry(binding["capsule"])
                 self._require_rig()
-                rig = copy.deepcopy(self.rig)
+                rig = self.rig if getattr(self, "_workspace_editing", False) else copy.deepcopy(self.rig)
                 rig.set_capsule(binding["bone"], binding["index"], changes)
                 self.rig = rig
         self._ppb_workspace = candidate
-        return self.ppb_state()
 
     def ppb_state(self):
         return dict(self._ppb_owner().state(), binding=copy.deepcopy(getattr(self, "_ppb_binding", None)))
@@ -481,7 +495,8 @@ class WorkspaceMixin:
             raise ValueError(t("ppbw.transfer"))
         values = [ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
         owner = self._ppb_owner()._stage(zip(ids, values))
-        return self._ppb_commit_source(owner, set(ids))
+        self._ppb_commit_source(owner, set(ids))
+        return self.ppb_state()
 
     def workspace_replay(self, actions):
         """Bounded allowlist; numerical calls only, never arbitrary attribute access."""
@@ -491,7 +506,14 @@ class WorkspaceMixin:
         with _workspace_batch(self) as candidate:
             try:
                 for name, args in calls:
-                    getattr(candidate, name)(*args)
+                    # Both numeric owners are already isolated. A recipe never reads
+                    # the intermediate snapshots returned by single-field calls.
+                    if name == "physics_set":
+                        candidate._physics_owner()._edit(*args)
+                    elif name == "ppb_set":
+                        candidate._ppb_edit(*args)
+                    else:
+                        getattr(candidate, name)(*args)
             except CapsuleIndexError as exc:
                 raise ValueError(str(exc)) from None
         return self.workspace_state()

@@ -431,6 +431,16 @@ class PhysicsWorkspace:
                 raise ValueError(t("physicsw.providerFloat"))
             self._edits[field_id] = value
 
+    def mesh_groups(self):
+        """Return just the detached mesh declarations in document order."""
+        if self._document and self._document["kind"] == "fsmp":
+            for group in self._document["groups"]:
+                if "fsmpMesh" in group:
+                    yield copy.deepcopy(group)
+
+    def edits(self):
+        return self._edits.copy()
+
     def recipe_size(self):
         """Setup plus numeric edits, without copying the source document."""
         return 0 if self._document is None else 1 + len(self._edits)
@@ -448,7 +458,7 @@ class PhysicsWorkspace:
             field["changed"] = field["id"] in self._edits
         result["dirty"] = bool(self._edits)
         result["document"] = copy.deepcopy(self._document)
-        result["edits"] = dict(self._edits)
+        result["edits"] = self.edits()
         return result
 
     def export_text(self):

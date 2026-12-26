@@ -1,0 +1,16 @@
+{
+  "id": "morphbench.vfs",
+  "name": "MorphBenchVFS",
+  "provider": "morphbench_vfs",
+  "author": "MorphBenchVFS",
+  "version": "1.0.0",
+  "editions": [
+    "se",
+    "vr"
+  ],
+  "scope": "world",
+  "resultTypes": {
+    "playerCell": "integer",
+    "gamePid": "integer"
+  }
+}

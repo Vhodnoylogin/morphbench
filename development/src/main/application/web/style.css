@@ -189,6 +189,11 @@ pre { background: #111b21; border: 1px solid #2e404a; border-radius: 5px; paddin
 .physics-field > span { overflow-wrap: anywhere; }
 .fsmp-binding-note { white-space: pre-line; overflow-wrap: anywhere; }
 .fsmp-binding-note:empty { display: none; }
+.fsmp-reference { margin: 12px 0; padding: 10px 12px; background: #202e35; border-radius: 6px; }
+.fsmp-reference label { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-size: 12px; }
+.fsmp-reference label::after { content: ""; flex: none; width: 9px; height: 9px; border: 2px solid; border-radius: 50%; }
+.fsmp-reference input { accent-color: currentColor; color: inherit; margin: 0; }
+.fsmp-reference .muted { line-height: 1.55; font-variant-numeric: tabular-nums; }
 .physics-field > input { width: 100%; min-width: 0; text-align: right; }
 .physics-field:last-child { border-bottom: 0; }
 .editor-section details { margin: 12px 0; color: var(--muted); font-size: 11px; }

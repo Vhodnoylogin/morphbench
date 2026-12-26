@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from engines import RF12, require
+from engines import RF11, RF12, require
 from scenario import HANDS
 
 HERE = Path(__file__).resolve().parent
@@ -18,7 +18,9 @@ FIXTURES = HERE / "fixtures/hand-physics"
 sys.path.insert(0, str(HERE.parents[1] / "main/application"))
 from morphbench import Config, MorphBench
 from morphbench.common.model import load_nifly, open_nif
+from morphbench.physics.havok.ragdoll import _Packfile
 from morphbench.physics.document import parse_document
+from morphbench.physics.workspace import PhysicsWorkspace
 
 
 def digest(path):
@@ -38,6 +40,63 @@ def world(node, points):
         points = transform(node.transform, points)
         node = node.parent
     return points
+
+
+def finger_reference(hkx, cfg):
+    """RF12 relative to RF11 in this fixture's animation skeleton, before actor scale."""
+    load_nifly(cfg)
+    from pyn import havok_packfile as havok
+    pack = _Packfile(hkx, hkx.read_bytes(), havok)
+    rag, = [pack.ragdoll_skeleton(obj) for obj in pack.objects("hkaRagdollInstance")]
+    require(rag in pack.objects("hkaSkeleton"), "Missing ragdoll skeleton")
+    anim, = [obj for obj in pack.objects("hkaSkeleton") if obj != rag]
+    names = pack.bones(anim)
+    require(names.count(RF11) == names.count(RF12) == 1, "Ambiguous or missing finger bones")
+    # hk_2010: adjacent hkArrays of parents, bones and local hkQsTransforms.
+    bones = anim + pack.at.skeleton_bones
+    width = pack.at.ptr + 8
+    parents, n = pack._array(bones - width)
+    poses, m = pack._array(bones + width)
+    require(parents is not None and poses is not None and n == len(names) == m,
+            "Missing or incomplete animation reference pose")
+    i = names.index(RF12)
+    require(pack._i16(parents + 2*i) == names.index(RF11), "Unexpected RF12 animation parent")
+    at = poses + 48*i
+    require(abs(np.linalg.norm(pack._floats(at + 16, 4)) - 1) < 1e-5
+            and np.allclose(pack._floats(at + 32, 3), 1, atol=1e-5, rtol=0),
+            "Expected a unit finger rotation and scale")
+    local = pack._transform(at)
+    require(np.isfinite(local).all(), "Invalid RF12 reference transform")
+    # The fixture uses rigid frames. Remove float32 scale noise from the rotation.
+    local[:3, :3] /= np.linalg.norm(local[:3, :3], axis=0)
+    return local
+
+
+def finger_setup(bench, hkx, joint):
+    """Compare the two predictions for MBHand.xml, leaving the displayed NIF pose intact."""
+    rig = bench.rig
+    parent = rig.parents[RF12]
+    require(parent == RF11 or (rig.parents.get(parent) == RF11
+                               and np.allclose(rig.matrices[parent], rig.matrices[RF11], atol=1e-5, rtol=0)),
+            "Unexpected transform between the two NIF finger nodes")
+    reference = finger_reference(hkx, bench.cfg)
+    doc = PhysicsWorkspace(parse_document("fsmp", bench.physics_export("fsmp"), source_name="MBHand.xml"))
+    predicted, = doc.envelopes({RF11: np.eye(4).tolist(), RF12: reference.tolist()})["records"]
+
+    def local_a(row):
+        frames = row["rest_node_joint_frames"]
+        require(frames["a"]["body"] == RF11 and frames["b"]["body"] == RF12
+                and np.allclose(frames["b"]["matrix"], np.eye(4), atol=1e-6),
+                "Expected the MBHand identity frameInB")
+        return np.asarray(frames["a"]["matrix"])
+
+    nif, hk = local_a(joint), local_a(predicted)
+    require(np.allclose(hk, reference, atol=1e-6, rtol=0), "Incorrect reference joint projection")
+    rot = nif[:3, :3] / np.linalg.norm(nif[:3, :3], axis=0)
+    turn = rot.T @ hk[:3, :3]
+    sine = np.linalg.norm(turn - turn.T) / np.sqrt(8)
+    return dict(nifA=nif.tolist(), hkxA=hk.tolist(), shiftGU=float(np.linalg.norm(hk[:3, 3] - nif[:3, 3])),
+                turnDeg=float(np.degrees(np.arctan2(sine, (np.trace(turn) - 1) / 2))))
 
 
 def skin(shape, nodes):
@@ -107,7 +166,21 @@ def check(family, inputs, tmp):
         require(bench.physics_export(kind).encode() == file.read_bytes(), file.name)
 
     pivot = world(nodes[RF12], np.zeros(3))
-    joint, = bench.physics_envelopes("fsmp")["records"]
+    preview = bench.physics_envelopes("fsmp")
+    joint, = preview["records"]
+    setup = finger_setup(bench, hkx, joint)
+    info = preview["fsmp_reference"]
+    require(info["state"] == "ready" and info["sha256"] == digest(hkx), "Unverified HKX input")
+    # Cross-check the public API against the separately decoded RF12 local, not the
+    # displayed rest pivot. The fixture has an identity helper and identity frameInB.
+    actual = joint["setup_node_joint_frames"]
+    compare("setupA", actual["a"]["matrix"], setup["hkxA"])
+    compare("setupB", actual["b"]["matrix"], np.eye(4))
+    marker = joint["setup_on_nif"]
+    require(marker["side"] == "a", "Expected the derived marker in RF11")
+    compare("setupMarker", marker["origin"], world(nodes[RF11], np.asarray(setup["hkxA"])[:3, 3]))
+    compare("setupShift", marker["shift_gu"], setup["shiftGU"])
+    require(abs(marker["turn_deg"] - setup["turnDeg"]) < .00005, "Wrong setup rotation")
     compare("fsmp", joint["world_origin"], pivot)
     for side in ("a", "b"):
         ref = joint["rest_node_joint_frames"][side]
@@ -134,7 +207,7 @@ def check(family, inputs, tmp):
             "The file preview cannot confirm in-game activation or event timing")
     require(digest(rig) == plan["skeletonSha256"] and digest(hkx) == plan["hkxSha256"]
             and list(map(digest, meshes)) == hashes, "Input changed")
-    return dict(family=family, bound=hashes == plan["boundSha256"], maxErrorGU=errors)
+    return dict(family=family, bound=hashes == plan["boundSha256"], maxErrorGU=errors, fsmpSetup=setup)
 
 
 if __name__ == "__main__":

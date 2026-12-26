@@ -137,11 +137,11 @@ class PhysicsWorkspace:
                     or not isinstance(item.get("id"), str) or item["id"] in record_ids):
                 raise ValueError(t("physicsw.document"))
             record_ids.add(item["id"])
+            # Derived frames belong to the current inputs, never a replayed document.
+            for key in ("setup_node_joint_frames", "setup_on_nif", "rest_node_joint_frames",
+                        "world_origin", "world_axes", "mesh_guide", "attachment_setup"):
+                item.pop(key, None)
             if item["type"] == "limits":
-                # Derived frames belong to the current inputs, never a replayed document.
-                for key in ("setup_node_joint_frames", "setup_on_nif", "rest_node_joint_frames",
-                            "world_origin", "world_axes", "mesh_guide"):
-                    item.pop(key, None)
                 if (type(item.get("range_supported")) is not bool
                         or type(item.get("frame_supported")) is not bool
                         or not isinstance(item.get("frame"), dict)

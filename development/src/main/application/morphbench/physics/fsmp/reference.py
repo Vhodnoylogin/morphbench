@@ -31,9 +31,8 @@ def reference_source(rig):
     counts = Counter(name.casefold() for name in rig.matrices)
     if len(pose) != info["bones"]:
         return result
-    tree = TopologicalSorter()
-    for name in rig.matrices:
-        tree.add(name, *([rig.parents[name]] if name in rig.parents else []))
+    tree = TopologicalSorter({name: (rig.parents[name],) if name in rig.parents else ()
+                              for name in rig.matrices})
     try:
         order = tuple(tree.static_order())
     except CycleError:
@@ -64,12 +63,38 @@ def reference_source(rig):
         world[name] = matrix, root, mapped or inherited
         if mapped:
             info["matched"] += 1
-        if mapped or inherited:
-            result["frames"][name] = {"root": root, "local": "hkx" if mapped else "nif",
-                                      "matrix": matrix.tolist()}
     if info["matched"]:
         info["state"] = "ready"
+        # An unmapped parent can anchor a mapped child. Keep that parent's NIF
+        # matrix, but do not credit an unrelated NIF-only pair to this HKX.
+        result["frames"] = {name: {"root": root, "local": "hkx" if name.casefold() in pose else "nif",
+                                   "affected": affected, "matrix": matrix.tolist()}
+                            for name, (matrix, root, affected) in world.items()}
     return result
+
+
+def mesh_attachment(node, model, counts, rig, reference):
+    """FSMP addArmor clones a new child under the matched skeleton node.
+
+    Only recognize an explicit mesh root -> shared parent -> new child.
+    A match by vertex weights or world proximity cannot establish this link.
+    """
+    if not reference or not reference["frames"] or len(node.parents) != 1 or node.local is None:
+        return None
+    parent = model.rest_nodes.get(node.parents[0])
+    if (not parent or not parent.name or parent.parents != (model.scene_root,)
+            or counts[parent.name.casefold()] != 1):
+        return None
+    root = model.rest_nodes.get(model.scene_root)
+    source = reference["frames"].get(parent.name)
+    if not root or root.parents or not source or node_matrix(node.local.tolist()) is None:
+        return None
+    with np.errstate(over="ignore", invalid="ignore"):
+        rest = node_matrix((rig.matrices[parent.name] @ node.local).tolist())
+        pose = node_matrix((np.asarray(source["matrix"]) @ node.local).tolist())
+    if rest is None or pose is None:
+        return None
+    return {"parent": parent.name, "rest": rest, "setup": {**source, "local": "mesh", "matrix": pose}}
 
 
 def joint_frame(node, origin, rotation):
@@ -114,17 +139,20 @@ def _rotation(matrix):
     return axes / np.linalg.norm(axes, axis=0)
 
 
-def project_setup(row, frames, reference, origin, rotation):
+def project_setup(row, frames, reference, origin, rotation, *, out=None):
     """Return node-local calcFrame results before COM conversion and runtime scale."""
     if not reference or reference["info"]["state"] != "ready":
         return
-    rest = row["rest_node_joint_frames"]
+    if out is None:
+        out = row
+    rest = out["rest_node_joint_frames"]
     a, b = (rest[side]["body"] for side in ("a", "b"))
     source = row["frame"].get("source")
     if a == b or source not in ("frameInA", "frameInB") or any(r["matrix"] is None for r in rest.values()):
         return
     setup = reference["frames"]
-    if a not in setup or b not in setup or setup[a]["root"] != setup[b]["root"]:
+    if (a not in setup or b not in setup or setup[a]["root"] != setup[b]["root"]
+            or not (setup[a]["affected"] or setup[b]["affected"])):
         return
     side = "b" if source == "frameInA" else "a"
     anchor = a if side == "b" else b
@@ -149,6 +177,34 @@ def project_setup(row, frames, reference, origin, rotation):
     shift = np.linalg.norm(new[:3, 3] - old[:3, 3])
     if not np.isfinite([*display, shift, angle]).all():
         return
-    row["setup_node_joint_frames"] = joint
-    row["setup_on_nif"] = {"side": side, "origin": display[:3].tolist(),
+    out["setup_node_joint_frames"] = joint
+    out["setup_on_nif"] = {"side": side, "origin": display[:3].tolist(),
                            "shift_gu": float(shift), "turn_deg": float(np.degrees(angle))}
+
+
+def project_attachment(row, frames, reference, mesh, binding, origin, rotation):
+    """Keep the conditional armor-merge estimate separate from both authored guides."""
+    if not binding or not reference or reference["info"]["state"] != "ready":
+        return
+    rest, setup, parents = {}, {}, {}
+    for body in (row["body_a"], row["body_b"]):
+        if body in frames and body in reference["frames"]:
+            rest[body], setup[body] = frames[body], reference["frames"][body]
+        else:
+            extra = mesh["frames"].get(body, {})
+            mount = extra.get("attachment")
+            if not mount:
+                return
+            rest[body], setup[body] = mount["rest"], mount["setup"]
+            parents[body] = {"parent": mount["parent"], "block": extra["block"]}
+    if not parents:
+        return
+    anchor = node_matrix(rest.get(row["frame"]["body"]))
+    if anchor is None:
+        return
+    axes, centre = joint_frame(anchor, origin, rotation)
+    trial = {"rest_node_joint_frames": local_frames(row, rest, axes, centre)}
+    project_setup(row, rest, {"info": reference["info"], "frames": setup}, origin, rotation, out=trial)
+    if "setup_on_nif" in trial:
+        row["attachment_setup"] = dict(trial, parents=parents, nif_origin=centre,
+                                       nifSha256=mesh["sha256"], binding=binding)

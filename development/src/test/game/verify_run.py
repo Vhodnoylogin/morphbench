@@ -3,19 +3,15 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
-from math import dist, isclose, isfinite, sumprod
+from math import dist, isclose, isfinite
 from pathlib import Path
 
-from engines import axis_angle, check_engines, pose_window, require
+from engines import FingerSettings, axis_angle, check_engines, pose_window, project, require
 from scenario import ACTORS, HANDS, PLUGIN, THIGH, NODES, REALM
 
 
 def read(path):
     return json.loads(path.read_bytes())
-
-
-def project(frame, point):
-    return [t + sumprod(row, point) for t, row in zip(frame["translation"], frame["rotation"], strict=True)]
 
 
 def contacts(data):
@@ -38,7 +34,7 @@ def contacts(data):
     return dict(actor=actor, callbacks=len(samples), handParticipations={n: nodes[n] for n in HANDS})
 
 
-def check(managed):
+def check(managed, *, motion_only=False, fsmp_xml=None):
     receipt = read(managed)
     require(receipt["result"] == "passed" and receipt["restored"] is True
             and receipt["launchNoticeClosed"] is True, "Unfinished test or recovery")
@@ -48,8 +44,18 @@ def check(managed):
             and result["admissionId"] == receipt["admissionId"] and result["collectionComplete"]
             and not result["restoreErrors"],
             "Mismatched run receipt")
-    expected = read(Path(__file__).parent / "fixtures/hand-physics/hands.json")["3BA"]["capsules"]
+    fixture = read(Path(__file__).parent / "fixtures/hand-physics/hands.json")["3BA"]
     steps = read(run / "scenario.json")["steps"]
+    motion = None
+    providers = {s["args"].get("extension") for s in steps} & {
+        "autotest.havok", "autotest.geometry", "autotest.geometry-pass"}
+    require(len(providers) == 1, "Expected one provider for all Havok snapshots")
+    provider, = providers
+    if provider != "autotest.havok" and any(
+            s["args"]["request"]["targetFormId"] != 20 for s in steps if s["args"].get("extension") == provider):
+        from verify_motion import HandMotion
+        motion = HandMotion(fixture, read(managed.parent / "config.json"), result)
+    require(not motion_only or motion is not None, "Motion comparison requires autotest.geometry")
     start = read(run / "step-000.json")
     cell = int(start["cell"]["formId"], 16)
     require(cell in (int(REALM, 16), 0x32AE7), "Unexpected cell")
@@ -63,7 +69,7 @@ def check(managed):
     epoch = None
     for i, step in enumerate(steps):
         data = read(run / f"step-{i:03d}.json")
-        if step["name"].startswith("Inspect callbacks "):
+        if not motion_only and step["name"].startswith("Inspect callbacks "):
             windows.append(contacts(data))
         if step["args"].get("nodes"):
             poses += 1
@@ -82,13 +88,14 @@ def check(managed):
                 require(names == set(NODES), "Missing hand or skeleton node")
         if step["args"].get("extension") in ("autotest.fsmp", "autotest.cbpc"):
             readings.append((step["args"], data["result"]))
-        if step["args"].get("extension") != "autotest.havok":
+        if step["args"].get("extension") != provider:
             continue
         observed = data["result"]
         sample, actor = observed["sample"], observed["actor"]
         process = observed["process"]
         processes.add((process["pid"], process["createdFileTime100ns"]))
         require(process["identityAvailable"] and len(processes) == 1
+                and observed["provider"] == provider.replace(".", "_").replace("-", "_")
                 and observed["providerVersion"] == step["args"]["version"]
                 and observed["lifecycleEpoch"] == sample["lifecycleEpoch"], "Havok provider changed")
         state_at_read = pose_window(observed)
@@ -103,6 +110,7 @@ def check(managed):
         require(actor["form"] == fid and actor["cell"] == cell and observed["truncated"] is False
                 and observed["bodyStatus"] == "available", "Incomplete actor sample")
         if fid == 20:
+            require(actor["runtimeHandle"] and player in (None, actor["runtimeHandle"]), "Changed player")
             player = actor["runtimeHandle"]
             continue
         local = actor["localId"]
@@ -110,6 +118,7 @@ def check(managed):
                 and handles[fid] == actor["runtimeHandle"], "Actor identity changed")
         bones = {row["node"]: row for row in observed["bodies"]}
         require(len(bones) == len(observed["bodies"]) == 18, "Unexpected body count")
+        expected = motion.capsules[local] if motion else fixture["capsules"]
         if all(body["membership"] == "cell_world" for body in bones.values()):
             ids = {name: body["bodyUid"] for name, body in bones.items()}
             require(len(set(ids.values())) == 18 and body_ids.setdefault(fid, ids) == ids,
@@ -142,15 +151,29 @@ def check(managed):
                     require(isfinite(world_error) and isfinite(export_error), "Invalid world endpoint")
                     max_world = max(max_world, world_error)
                     max_export = max(max_export, export_error)
-    engines = check_engines(readings, {20: player, **handles}, cell) if readings else {}
+        if motion:
+            motion.observe(i, step["args"]["request"]["selection"], observed, bones, scale[fid])
+    settings = FingerSettings()
+    if fsmp_xml is not None:
+        require(readings and not motion_only, "No engine readings for the supplied XML")
+        source = fsmp_xml.read_bytes()
+        pin, = [p for p in result["preparedInputsAtDispatch"]["stagedPlugins"]
+                if Path(p["destination"]).as_posix().endswith("/hdtSkinnedMeshConfigs/MorphBench/MBHand.xml")]
+        require(sha256(source).hexdigest() == pin["sha256"], "Different XML at launch")
+        settings = FingerSettings.from_xml(source)
+    engines = check_engines(readings, {20: player, **handles}, cell, settings) if readings and not motion_only else {}
+    if motion:
+        engines["motion"] = motion.report()
     if not handles and engines:
         return dict(run=run.name, **engines)
     require(max_local < .0001 and max(max_world, max_export) < .005, "Endpoint discrepancy")
     require(isclose(thighs[0x901], 3*thighs[0x900], abs_tol=.0001), "Missing marker")
     require(poses >= 10 and all(set(group) == {"cell_world", "detached"} for group in membership.values()),
             "No independent before/after observation")
-    if cell == int(REALM, 16):
+    if cell == int(REALM, 16) and not motion_only:
         require({int(w["actor"], 16) for w in windows} == set(handles), "Missing VR capture")
+    if motion_only:
+        engines["scope"] = "geometry_only_no_contact_claims"
     return dict(run=run.name, poses=poses, handSamples=membership, maxEndpointError=max_local,
                 maxWorldError=max_world, maxExportWorldError=max_export,
                 thighRadii=thighs, observations=windows, attachedPoses=pose_reads, **engines)
@@ -187,7 +210,10 @@ def compare_controls(positive, negative):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipts", type=Path, nargs="+")
-    parser.add_argument("--controls", action="store_true", help="Compare positive and negative player runs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--controls", action="store_true", help="Compare positive and negative player runs")
+    mode.add_argument("--motion-only", action="store_true", help="Compare poses without certifying contact windows")
+    mode.add_argument("--fsmp-xml", type=Path, help="Check an edited MBHand.xml against its dispatch hash and RF12 data")
     options = parser.parse_args()
     if options.controls:
         if len(options.receipts) != 2:
@@ -195,4 +221,4 @@ if __name__ == "__main__":
         print(json.dumps(compare_controls(*options.receipts), indent=2))
     else:
         for receipt in options.receipts:
-            print(json.dumps(check(receipt), indent=2))
+            print(json.dumps(check(receipt, motion_only=options.motion_only, fsmp_xml=options.fsmp_xml), indent=2))

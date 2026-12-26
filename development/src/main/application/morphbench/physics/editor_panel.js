@@ -32,12 +32,18 @@ function fsmpSetupNote(result,group) {
   const joints=result.records.filter(row=>row.type==="limits"&&(!group||row.group===group));
   const resolved=joints.filter(row=>row.setup_on_nif);
   if(joints.length)lines.push(say(T.edHkxCount,{ready:resolved.length,total:joints.length}));
+  const mounted=joints.filter(row=>row.attachment_setup);
+  if(mounted.length) {
+    const max=Math.max(...mounted.map(row=>row.attachment_setup.setup_on_nif.shift_gu));
+    lines.push(say(T.edHkxAttached,{count:mounted.length,shift:max.toFixed(5)}));
+  }
   if(resolved.length) {
     const largest=resolved.reduce((a,b)=>a.setup_on_nif.shift_gu>=b.setup_on_nif.shift_gu?a:b);
     const {side,shift_gu,turn_deg}=largest.setup_on_nif;
     lines.push(say(T.edHkxDelta,{body:largest["body_"+side],side:side.toUpperCase(),
       shift:shift_gu.toFixed(5),turn:turn_deg.toFixed(4)}));
   }
+  if(resolved.length||mounted.length)lines.push(T.edHkxScope);
   return lines.join("\n");
 }
 
@@ -287,7 +293,7 @@ class EditorPanel {
     this.showSetup.checked=true;
     this.setupNote=el("div",{class:"muted fsmp-binding-note","aria-live":"polite"});
     this.setupLabel=el("label",{style:"color:"+setupColour},[this.showSetup,el("span",{text:T.edHkxKey})]);
-    this.setupBox=el("div",null,[this.setupLabel,this.setupNote]);
+    this.setupBox=el("div",{class:"fsmp-reference"},[this.setupLabel,this.setupNote]);
     this.root.insertBefore(el("div",{"data-mode":"physics"},[this.setupBox]),this.root.querySelector(".session-section"));
     const section=this.section("physics","configuration",T.edPhysics);
     this.drafts=new Map();
@@ -436,7 +442,7 @@ class EditorPanel {
     const records=result.records||[];
     if(this.setupBox&&kind==="fsmp") {
       const group=this.bench.workspace_state().tab==="configuration"?this.groups.value:"";
-      this.setupLabel.hidden=!records.some(row=>row.setup_on_nif);
+      this.setupLabel.hidden=!records.some(row=>row.setup_on_nif&&(!group||row.group===group));
       this.setupNote.textContent=fsmpSetupNote(result,group);
       this.setupNote.title=result.fsmp_reference?.sha256||"";
     }

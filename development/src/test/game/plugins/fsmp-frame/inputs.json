@@ -1,0 +1,15 @@
+{
+  "base": {
+    "src/main/ContactApi.h": "07c0a267d32a04af79a4e2d17dafcba5afa30bd25c1a023ebef596e853906aa0",
+    "src/main/Plugin.cpp": "004cbb8ba0a4c7c9b6452a2130235df1ec7da24b62d16e8a55e94d31dbb31a82",
+    "src/main/Snapshot.h": "0f71ef7568ac82ead5f0925b9ad38cb7d6868f6babbf77a79303b2a5775e3f0e",
+    "src/main/Solver.h": "f78fefefe910d0f4df44c92987664dcfdb2f395b778fc49fb8300e7eb3a9f2f2",
+    "src/test/test.cpp": "8b2321de41b3712656ff1859e6cdfc221136fd62c4f1af72fd29f68a467a9f3b",
+    "plugin.json": "b80f5d9918f7ea51168335acd3012da1d97624300e398ae7861375d05f7a28ca"
+  },
+  "patched": {
+    "src/main/Snapshot.h": "e59dc1483b53e38bf9a04c500ab4309f3abcf8a3094811bc005756746d7afbd9",
+    "src/main/Solver.h": "410c1f642c24c21de0f0a6f4bed95a88f0820c6ba622c53472b1b8d0cad36fac",
+    "src/test/test.cpp": "6f2bd221f46480706e5497835e4755e1c8b5dd5994b114fdab892f26318bebb1"
+  }
+}

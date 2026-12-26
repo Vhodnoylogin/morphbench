@@ -33,7 +33,7 @@ from ...common import text as _text
 from ...common.frames import node_matrix, projected_segments, transform_point
 from ...common.numbers import float32, numeric_tokens
 from ..chains import selected
-from .reference import joint_frame, local_frames, project_setup
+from .reference import joint_frame, local_frames, project_attachment, project_setup
 
 _TAB = "\t"
 
@@ -505,6 +505,7 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
         row["rest_node_joint_frames"] = local_frames(record, frames, axes, centre)
         project_setup(row, frames, preview.reference, origin, rotation)
         lines = preview.result["lines"]
+    project_attachment(row, frames, preview.reference, mesh_source, mesh_binding, origin, rotation)
 
     def world(point):
         return transform_point(axes, centre, point)

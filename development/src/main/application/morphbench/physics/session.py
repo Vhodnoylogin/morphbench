@@ -6,7 +6,7 @@ from hashlib import sha256
 import numpy as np
 
 from .chains import find_chains
-from .fsmp.reference import reference_source
+from .fsmp.reference import mesh_attachment, reference_source
 from ..common.environment import _canonical
 from ..common.frames import node_matrix
 from ..common.numbers import finite_number as _finite
@@ -204,7 +204,7 @@ class PhysicsSession:
     def physics_export(self, kind=None, *, if_loaded=False):
         return self._physics_owner(kind).export_text(if_loaded=if_loaded)
 
-    def fsmp_mesh_source(self):
+    def fsmp_mesh_source(self, reference=None):
         """Unique mesh-only rest nodes. Shapes and ragdoll offsets cannot supply driver frames."""
         from collections import Counter
 
@@ -231,6 +231,9 @@ class PhysicsSession:
             matrix = node_matrix(node.world.tolist())
             if matrix is not None:
                 result[node.name] = {"source": "mesh", "block": block, "matrix": matrix}
+                mount = mesh_attachment(node, model, names, self.rig, reference)
+                if mount:
+                    result[node.name]["attachment"] = mount
         return {"frames": result, "bindings": bindings, "sha256": model.source_sha256,
                 "identity": self._physics_nif_identity()}
 
@@ -240,9 +243,10 @@ class PhysicsSession:
 
     def physics_envelopes(self, kind=None):
         kind = self.physics_kind() if kind is None else kind
+        reference = self.fsmp_reference_source() if kind == "fsmp" else None
         return self._physics_owner(kind).envelopes(
-            self.slots_anchors(), mesh_source=self.fsmp_mesh_source(),
-            reference=self.fsmp_reference_source() if kind == "fsmp" else None,
+            self.slots_anchors(), mesh_source=self.fsmp_mesh_source(reference) if kind == "fsmp" else None,
+            reference=reference,
             weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):

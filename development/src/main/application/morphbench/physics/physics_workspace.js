@@ -94,8 +94,8 @@ class PhysicsWorkspaceMirror {
         (record.frame.body!==undefined&&typeof record.frame.body!=="string")||
         ["body_a","body_b"].some((key)=>record[key]!==undefined&&typeof record[key]!=="string")||
         ["linear","angular"].some((key)=>!record[key]||Array.isArray(record[key])||typeof record[key]!=="object")))this._fail("physicsw.document");
+      for(const key of ["setup_node_joint_frames","setup_on_nif","rest_node_joint_frames","world_origin","world_axes","mesh_guide","attachment_setup"])delete record[key];
       if(record.type==="limits") {
-        for(const key of ["setup_node_joint_frames","setup_on_nif","rest_node_joint_frames","world_origin","world_axes","mesh_guide"])delete record[key];
         const requested=record.requested_linear_reference===undefined?(record.linear_reference===undefined?null:record.linear_reference):record.requested_linear_reference;
         if(requested!==null&&!["A","B"].includes(requested))this._fail("physicsw.document");
         for(const [name,tag] of FSMP_SPRING_VECTORS) {
@@ -221,11 +221,12 @@ class PhysicsWorkspaceMirror {
       return [side,{body,matrix:localJoint(frames[body])}];
     }));
   }
-  _setup(row,frames,reference,origin,rotation) {
+  _setup(row,frames,reference,origin,rotation,out=row) {
     if(reference?.info.state!=="ready")return;
-    const rest=row.rest_node_joint_frames,{a,b}=rest,source=row.frame.source,setup=reference.frames;
+    const rest=out.rest_node_joint_frames,{a,b}=rest,source=row.frame.source,setup=reference.frames;
     if(a.body===b.body||!["frameInA","frameInB"].includes(source)||!a.matrix||!b.matrix||
-       !Object.hasOwn(setup,a.body)||!Object.hasOwn(setup,b.body)||setup[a.body].root!==setup[b.body].root)return;
+       !Object.hasOwn(setup,a.body)||!Object.hasOwn(setup,b.body)||setup[a.body].root!==setup[b.body].root||
+       !(setup[a.body].affected||setup[b.body].affected))return;
     const side=source==="frameInA"?"b":"a",anchor=side==="b"?a.body:b.body;
     const node=this._matrix(setup[anchor]);
     if(!node||row.frame.body!==anchor)return;
@@ -248,8 +249,30 @@ class PhysicsWorkspaceMirror {
     const shift_gu=Math.hypot(...xyz.map((r)=>after[r][3]-before[r][3]));
     const display=physicsProjection(this._matrix(frames[joint[side].body]))(xyz.map((r)=>after[r][3]));
     if(![turn_deg,shift_gu,...display].every(Number.isFinite))return;
-    row.setup_node_joint_frames=joint;
-    row.setup_on_nif={side,origin:display,shift_gu,turn_deg};
+    out.setup_node_joint_frames=joint;
+    out.setup_on_nif={side,origin:display,shift_gu,turn_deg};
+  }
+  _attachment(row,frames,reference,mesh,binding,origin,rotation) {
+    if(typeof binding!=="string"||reference?.info.state!=="ready")return;
+    const rest=Object.create(null),setup=Object.create(null),parents=Object.create(null);
+    for(const body of [row.body_a,row.body_b]) {
+      if(Object.hasOwn(frames,body)&&Object.hasOwn(reference.frames,body)) {
+        rest[body]=frames[body]; setup[body]=reference.frames[body];
+      } else {
+        const extra=Object.hasOwn(mesh.frames,body)?mesh.frames[body]:null,mount=extra?.attachment;
+        if(!mount)return;
+        rest[body]=mount.rest; setup[body]=mount.setup;
+        parents[body]={parent:mount.parent,block:extra.block};
+      }
+    }
+    const anchor=this._matrix(rest[row.frame.body]);
+    if(!anchor||!Object.keys(parents).length)return;
+    const joint=this._jointFrame(anchor,origin,rotation);
+    const trial={rest_node_joint_frames:this._localFrames(row,rest,joint)};
+    this._setup(row,rest,{info:reference.info,frames:setup},origin,rotation,trial);
+    if(trial.setup_on_nif) {
+      row.attachment_setup={...trial,parents,nif_origin:joint.centre,nifSha256:mesh.sha256,binding};
+    }
   }
   _contactWire(endpoints,segments,world,record) {
     const lines=[],kind="contact_"+record.shape;
@@ -378,6 +401,7 @@ class PhysicsWorkspaceMirror {
         row.rest_node_joint_frames=this._localFrames(record,frames,{axes,centre});
         this._setup(row,frames,reference,origin,rotation);
       }
+      this._attachment(row,frames,reference,mesh,meshBinding,origin,rotation);
       const emit=(kind,axis,a,b)=>{
         if(a.every(Number.isFinite)&&b.every(Number.isFinite))lines.push({kind,record:record.id,axis,a,b});
       };

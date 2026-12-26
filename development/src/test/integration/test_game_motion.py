@@ -1,0 +1,199 @@
+"""Offline counterexamples for frame pairing, skin samples and engine interpretation."""
+import copy
+import struct
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+import common
+from test_ragdoll import HkxCase, Packfile, quat_z, turn_z
+
+GAME = common.HERE / "game"
+with patch.object(sys, "path", [str(GAME), *sys.path]):
+    from engines import FingerSettings, RF11, RF12, inspect_constraint, post_centres
+    from verify_hands import finger_reference, finger_setup
+    from verify_motion import HandMotion, check_stream, hand_gaps, pass_palette, topology
+
+
+def frame(x=0):
+    return dict(translation=[x, 0, 0], rotation=np.eye(3).tolist(), scale=1)
+
+
+class FingerReferenceTests(HkxCase):
+    def fixture(self, *, child=RF12, parent=1, count=3, angle=30, scale=1, x=2):
+        pack = Packfile()
+        # A ragdoll with the same names comes first. RF12 is not at the game's usual index.
+        pack.ragdoll(pack.skeleton("Ragdoll", [RF11, RF12]))
+        sk = pack.skeleton("Animation", ["Root", RF11, child])
+        parents = pack._array(sk + 0x18, 3, 2)
+        struct.pack_into("<3h", pack.data, parents, -1, 0, parent)
+        poses = pack._array(sk + 0x38, count, 48)
+        if count == 3:
+            struct.pack_into("<12f", pack.data, poses + 96, x, 1, 3, 0, *quat_z(angle), scale, 1, 1, 0)
+        return self.write(pack.bytes())
+
+    def test_same_nif_and_xml_distinguish_two_hkx_poses(self):
+        rig = SimpleNamespace(parents={RF12: "helper", "helper": RF11},
+                              matrices={RF11: np.eye(4), "helper": np.eye(4)})
+        xml = (GAME / "fixtures/hand-physics/MBHand.xml").read_text(encoding="utf-8")
+        bench = SimpleNamespace(cfg=self.cfg, rig=rig, physics_export=lambda kind: xml)
+        joint = dict(rest_node_joint_frames=dict(a=dict(body=RF11, matrix=turn_z(0, 2, 1, 3).tolist()),
+                                                 b=dict(body=RF12, matrix=np.eye(4).tolist())))
+        first = finger_setup(bench, self.fixture(angle=0), joint)
+        second = finger_setup(bench, self.fixture(x=2.25), joint)
+        self.assertEqual(first["nifA"], second["nifA"])
+        self.assertAlmostEqual(first["shiftGU"], 0)
+        self.assertAlmostEqual(second["shiftGU"], .25)
+        self.assertAlmostEqual(second["turnDeg"], 30, places=5)
+        np.testing.assert_allclose(second["hkxA"], turn_z(30, 2.25, 1, 3), atol=1e-6)
+        rig.matrices["helper"][0, 3] = 1
+        with self.assertRaises(ValueError):
+            finger_setup(bench, self.fixture(), joint)
+
+    def test_reject_unqualified_reference_instead_of_falling_back_to_nif(self):
+        for case in [dict(child=RF11), dict(parent=-1), dict(count=2), dict(scale=0), dict(x=float("nan"))]:
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                finger_reference(self.fixture(**case), self.cfg)
+
+
+class MotionTests(unittest.TestCase):
+    def test_hand_shift_is_distinct_from_spin_and_child_scale(self):
+        body = dict(nodeWorld=dict(frame(), scale=.5), bodyWorld=frame(5),
+                    shape=dict(localA=[0, 0, 0], localB=[2, 0, 0], radiusGameUnits=1,
+                               a=[5, 0, 0], b=[5, 2, 0]))
+        out = hand_gaps(np.array([[2., 0., 0.]]), body, np.eye(4), 2.)
+        self.assertEqual(out, dict(bound=-1., translationOnly=2., rotationOnly=1., measured=2., originDelta=5.))
+
+    def test_triangle_order_is_irrelevant_but_winding_matters(self):
+        expected = topology([(0, 1, 2), (2, 1, 3)])
+        self.assertEqual(expected, topology([(1, 3, 2), (2, 0, 1)]))
+        self.assertNotEqual(expected, topology([(0, 2, 1), (2, 1, 3)]))
+
+    def test_sample_requires_consistent_packed_weights_and_indices(self):
+        row = dict(cpuPosition=[1, 2, 3], index=0, weights=[1., 0., 0., 0.],
+                   halfBits=[15360, 0, 0, 0], boneIndices=[0, 0, 0, 0])
+        g = dict(matches=[dict(skinned=True, dynamic=False, vertexCount=3, triangleCount=1)],
+                 topologyStatus="available", stream=dict(indexSpace="runtime_global"),
+                 topology=dict(triangleCount=1, directFNV64="a", mappedFNV64="a"),
+                 partitions=[dict(vertices=3, triangles=1, boneMap=[0], selectedLocalRows=[0])],
+                 vertexStatus="available", vertexSamples=1, vertices=[row])
+        args = [0], np.array([[1, 2, 3]]*3), np.ones((3, 1)), "a"
+        check_stream(g, *args)
+        for change in (dict(weights=[0]*4), dict(halfBits=[15360+65536, 0, 0, 0]),
+                       dict(cpuPosition=[1, 2, 4]), dict(boneIndices=[1, 0, 0, 0])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_stream(dict(g, vertices=[dict(row, **change)]), *args)
+
+    def test_partial_snapshot_uses_only_pure_palm_vertices(self):
+        names = ["hand", "finger"]
+        mesh = SimpleNamespace(verts=np.array([[2., 0., 0.], [3., 0., 0.]]),
+                               skin_to_bone={n: np.eye(4) for n in names})
+        fixture = SimpleNamespace(shape=mesh, names=names, palms={"hand": [0]})
+        m = np.eye(4)
+        m[0, 3] = 5.
+        hand = dict(index=0, name="hand", world=frame(5), nodeWorldMatches=True, skinToBone=frame(),
+                    skinToWorldRows=m[:3].ravel().tolist())
+        absent = dict(index=1, name=None, world=None, skinToWorldRows=None, skinToBone=frame())
+        g = dict(boneCount=2, transformCount=1, skinStatus="partial", bones=[hand, absent], missingBoneNodes=[1],
+                 missingBoneWorldTransforms=[], vertices=[dict(index=0, predictedWorld=[7, 0, 0]),
+                                                         dict(index=1, predictedWorld=None)])
+        palette, vertices, count, error = HandMotion.replay(fixture, g)
+        self.assertEqual((list(palette), count, error), (["hand"], 1, 0))
+        self.assertTrue(np.isnan(vertices[1]).all())
+        for change in (dict(transformCount=2), dict(skinStatus="available"), dict(missingBoneNodes=[]),
+                       dict(bones=[hand, dict(absent, world=frame())]),
+                       dict(bones=[dict(hand, skinToWorldRows=np.eye(4)[:3].ravel()), absent])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                HandMotion.replay(fixture, dict(g, **change))
+
+    def test_pass_requires_same_lighting_ticket_mesh_frame_buffer_and_phase(self):
+        mesh = dict(name="hand", path="0.4", triangleCount=2, vertexCount=4)
+        pose = dict(matches=[mesh], window=dict(frameBefore=30, frameAfter=30, endNs=5),
+                    sameFrameHavok=True, stream=dict(stride=32), bones=[{}])
+        read = dict(matches=[mesh], window=dict(startNs=12))
+        arm = dict(armedId=8, armedFrame=30)
+        event = dict(id=8, armedFrame=30, armedNs=6, startNs=7, endNs=11, clock="steady_clock",
+                     status="pass_observed", stage="end_of_lighting_pass", frameBefore=30, frameAfter=30,
+                     source="BSLightingShader.SetupGeometry..RestoreGeometry", pipelineActivity=True,
+                     sameFrameHavok=True, paletteMatchesCache=True, sameFrameAsArm=True,
+                     ia=dict(stride=32, vertexMatch=True, indexMatch=True, topology=4, indexOffset=0, vertexOffset=0),
+                     view="mono", stereoEnabled=False,
+                     stats=dict(status="available", vsInvocations=4, iaVertices=6, iaPrimitives=2),
+                     palette=dict(source="VSGetConstantBuffers1", slot=10, length16=3, offset16=0, bufferBytes=48,
+                                  status="available", rawFloat12=[np.eye(4)[:3].ravel().tolist()], cacheFrame=30))
+        self.assertEqual(pass_palette(event, arm, pose, read).shape, (1, 3, 4))
+        for key in ("pipelineActivity", "sameFrameHavok", "paletteMatchesCache"):
+            self.assertIsNone(pass_palette(dict(event, **{key: False}), arm, pose, read))
+        for change in (dict(id=7), dict(frameBefore=29), dict(frameAfter=31), dict(endNs=13),
+                       dict(stage="end_of_utility_pass"), dict(palette=dict(event["palette"], slot=9)),
+                       dict(palette=dict(event["palette"], offset16=1)), dict(ia=dict(event["ia"], indexMatch=False)),
+                       dict(stats=dict(event["stats"], iaPrimitives=1)), dict(view="stereo", stereoEnabled=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                pass_palette(dict(event, **change), arm, pose, read)
+        with self.assertRaises(ValueError):
+            pass_palette(event, arm, pose, dict(read, matches=[dict(mesh, path="0.5")]))
+
+    def test_fsmp_scales_lengths_and_mass_but_keeps_angles(self):
+        source = (GAME / "fixtures/hand-physics/MBHand.xml").read_bytes()
+        self.assertEqual(FingerSettings.from_xml(source), FingerSettings())
+        edited = source.replace(b'linearUpperLimit x="0.28"', b'linearUpperLimit x="0.19"')
+        ref = FingerSettings.from_xml(edited)
+        actor = dict(form=20, runtimeHandle=44)
+        a, b = [dict(actor=20, runtimeHandle=44, perspective="third-person", bodyIndex=i, node=n)
+                for i, n in enumerate((RF11, RF12))]
+        body = dict(b, shape=dict(kind="sphere", radius=1.96, localScaling=[2]*3),
+                    mass=.44, pre=frame(), post=frame(3), inverseLocalInertia=[.3125]*3,
+                    linearDamping=.45, angularDamping=.45)
+        joint = dict(a=a, b=b, enabled=True, lower=[-.56]*3+[-.12]*3, upper=[.38, .56, .56]+[.12]*3,
+                     springEnabled=[True]*6, stiffness=[8]*3+[16]*3, damping=[.45]*6)
+        reading = dict(bodyCount=2, bodies=[a, body], constraints=[joint])
+        self.assertEqual(inspect_constraint(reading, actor, ref), (1.96, .44, 3., None))
+        with self.assertRaises(ValueError):
+            inspect_constraint(reading, actor)
+        for offset, value in [(0, .56), (1, .38), (3, .24)]:
+            invalid = copy.deepcopy(reading)
+            invalid["constraints"][0]["upper"][offset] = value
+            with self.assertRaises(ValueError):
+                inspect_constraint(invalid, actor, ref)
+        for change in (dict(springEnabled=[True]*5+[False]), dict(stiffness=[8]*6), dict(damping=[.9]*6)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                inspect_constraint(dict(reading, constraints=[dict(joint, **change)]), actor, ref)
+        for change in (dict(inverseLocalInertia=[1.25]*3), dict(angularDamping=.9), dict(linearDamping=.9)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                inspect_constraint(dict(reading, bodies=[a, dict(body, **change)]), actor, ref)
+
+    def test_post_step_uses_measured_offsets_and_ignores_undated_cache(self):
+        a = dict(frame(10), rotation=[[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+        bodies = {3: dict(post=a), 7: dict(post=frame(12))}
+        joint = dict(a=dict(bodyIndex=3), b=dict(bodyIndex=7), type=12,
+                     frameSource="hdtSMP64.PostStep.btGeneric6DofSpring2Constraint",
+                     frameOffsetA=frame(4), frameOffsetB=frame(1), linearLimited=[True]*3,
+                     lower=[-2, -1, -2], upper=[1, 1, 1],
+                     solverCache=dict(relativePivotPosition=[0, 0, 0], calculationStep=None))
+        self.assertEqual(post_centres(joint, bodies),
+                         dict(centreDistanceGU=5, outerRadiusGU=3, radialExcessGU=2,
+                              displacementInAGU=[-4, -3, 0], axisExcessGU=[2, 2, 0]))
+        for change in (dict(frameSource="pre"), dict(linearLimited=[True, False, True]),
+                       dict(frameOffsetA=frame(float("nan"))), dict(type=6)):
+            with self.assertRaises(ValueError):
+                post_centres(dict(joint, **change), bodies)
+
+    def test_inside_bounding_sphere_can_still_exceed_a_limit(self):
+        bodies = {1: dict(post=frame()), 2: dict(post=frame(2))}
+        turn = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+        joint = dict(a=dict(bodyIndex=1), b=dict(bodyIndex=2), type=12,
+                     frameSource="hdtSMP64.PostStep.btGeneric6DofSpring2Constraint",
+                     frameOffsetA=dict(frame(), rotation=turn), frameOffsetB=frame(),
+                     lower=[-5, -1, 0], upper=[5, 4, 0], linearLimited=[True]*3)
+        result = post_centres(joint, bodies)
+        self.assertLess(result["radialExcessGU"], 0)
+        self.assertEqual(result["displacementInAGU"], [0, -2, 0])
+        self.assertEqual(result["axisExcessGU"], [0, 1, 0])
+        for bad in (np.diag([-1, 1, 1]), np.zeros((3, 3)), np.eye(3)*2, [[float("nan")]*3]*3):
+            with self.subTest(rotation=bad), self.assertRaises(ValueError):
+                post_centres(dict(joint, frameOffsetA=dict(frame(), rotation=bad)), bodies)
+        with self.assertRaises(ValueError):
+            post_centres(dict(joint, upper=[float("inf"), 4, 0]), bodies)

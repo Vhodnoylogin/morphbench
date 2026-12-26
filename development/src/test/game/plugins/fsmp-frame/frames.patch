@@ -1,0 +1,131 @@
+--- a/src/main/Snapshot.h
++++ b/src/main/Snapshot.h
+@@ -97,4 +97,13 @@
+ }
+
++inline Json offset(const LocalFrame& frame)
++{
++    for (int i=0;i<3;++i) {
++        if(!std::isfinite(frame.translation[i])) return nullptr;
++        for(float x:frame.rotation[i]) if(!std::isfinite(x)) return nullptr;
++    }
++    return {{"translation",frame.translation},{"rotation",frame.rotation}};
++}
++
+ inline Json stamp(const Capture& c)
+ {
+@@ -141,7 +150,16 @@
+         if(!relevant(b.a) && !relevant(b.b)) continue;
+         Json link={{"a",participant(b.a)},{"b",participant(b.b)},{"type",b.type},{"enabled",b.enabled}};
+-        if(b.type==D6_SPRING_2_CONSTRAINT_TYPE)
++        if(b.type==D6_SPRING_2_CONSTRAINT_TYPE) {
+             link.update({{"lower",b.lower},{"upper",b.upper},{"springEnabled",b.spring},
+                          {"damping",b.damping},{"stiffness",b.stiffness},{"stopERP",b.stopErp}});
++            link["frameSource"]="hdtSMP64.PostStep.btGeneric6DofSpring2Constraint";
++            link["frameOffsetA"]=offset(b.frameA);
++            link["frameOffsetB"]=offset(b.frameB);
++            link["linearLimited"]=b.limited;
++            link["solverCache"]={{"source","Bullet cached fields read during PostStep"},
++                {"calculationStep",nullptr},{"relativePivotPosition",b.pivot},
++                {"currentLinearDiff",b.linearDiff},{"currentLimit",b.limit},
++                {"currentLimitError",b.limitError},{"currentLimitErrorHi",b.limitErrorHi}};
++        }
+         links.push_back(std::move(link));
+     }
+--- a/src/main/Solver.h
++++ b/src/main/Solver.h
+@@ -35,4 +35,12 @@
+     Vec invInertia,scale,halfExtents;
+ };
++struct LocalFrame {
++    Vec translation;
++    std::array<Vec,3> rotation;
++};
++inline LocalFrame localFrame(const btTransform& t)
++{
++    return {vec(t.getOrigin()),{vec(t.getBasis()[0]),vec(t.getBasis()[1]),vec(t.getBasis()[2])}};
++}
+ struct Link {
+     Key id,a,b;
+@@ -41,4 +49,8 @@
+     Axes lower,upper,stiffness,damping,stopErp;
+     std::array<bool,6> spring;
++    LocalFrame frameA,frameB;
++    Vec pivot,linearDiff,limitError,limitErrorHi;
++    std::array<int,3> limit;
++    std::array<bool,3> limited;
+ };
+ struct Capture {
+@@ -68,6 +80,17 @@
+     if(row.type!=D6_SPRING_2_CONSTRAINT_TYPE) return;
+     auto& joint=static_cast<btGeneric6DofSpring2Constraint&>(edge);
++    // This reads the active offset transforms, including any FSMP scale adjustment.
++    // No calculateTransforms call or other mutation on the simulator's constraint.
++    const auto& cached=joint;
++    row.frameA=localFrame(cached.getFrameOffsetA());
++    row.frameB=localFrame(cached.getFrameOffsetB());
+     const auto* linear=joint.getTranslationalLimitMotor();
++    row.linearDiff=vec(linear->m_currentLinearDiff);
++    row.limitError=vec(linear->m_currentLimitError);
++    row.limitErrorHi=vec(linear->m_currentLimitErrorHi);
+     for (int i=0;i<3;++i) {
++        row.pivot[i]=cached.getRelativePivotPosition(i);
++        row.limit[i]=linear->m_currentLimit[i];
++        row.limited[i]=linear->m_upperLimit[i]>=linear->m_lowerLimit[i];
+         row.lower[i]=linear->m_lowerLimit[i];
+         row.upper[i]=linear->m_upperLimit[i];
+--- a/src/test/test.cpp
++++ b/src/test/test.cpp
+@@ -1,6 +1,52 @@
+ #include "../main/Plugin.cpp"
+ #include <iostream>
++
++static bool frames()
++{
++    btRigidBody a(1,nullptr,nullptr), b(1,nullptr,nullptr);
++    auto A=btTransform::getIdentity(),B=A;
++    A.setOrigin({1,2,3});
++    A.setBasis(btMatrix3x3(0,-1,0, 1,0,0, 0,0,1));
++    B.setOrigin({4,6,8});
++    b.setWorldTransform(btTransform::getIdentity());
++    a.setWorldTransform(btTransform::getIdentity());
++    btGeneric6DofSpring2Constraint joint(a,b,A,B);
++    joint.setLinearLowerLimit({-1,0,2});
++    joint.setLinearUpperLimit({1,0,1});
++    joint.calculateTransforms();
++    // Model the stale-cache case. A fresh calculation would move this pivot.
++    auto moved=btTransform::getIdentity();
++    moved.setOrigin({20,0,0});
++    b.setWorldTransform(moved);
++    auto input=std::make_unique<Step>();
++    auto& row=input->links[0];
++    readLink(joint,row);
++    if(row.a!=key(&a) || row.b!=key(&b) || !row.enabled ||
++       row.frameA.translation!=Vec{1,2,3} || row.frameA.rotation[0]!=Vec{0,-1,0} ||
++       row.frameB.translation!=Vec{4,6,8} || row.pivot!=Vec{4,-3,5} ||
++       row.limited!=std::array<bool,3>{true,true,false} || joint.getRelativePivotPosition(1)!=-3) return false;
++    input->linkCount=1;
++    Labels owners{{row.a,{20,1,"a",false}},{row.b,{20,1,"b",false}}};
++    Json out;
++    render(out,*input,owners,20,false);
++    const auto& link=out["constraints"][0];
++    if(link["frameOffsetA"]["rotation"][0][1]!=-1 || link["frameOffsetB"]["translation"][2]!=8 ||
++       link["solverCache"]["relativePivotPosition"][1]!=-3 ||
++       !link["solverCache"]["calculationStep"].is_null() || link["linearLimited"][2]!=false) return false;
++    joint.getFrameOffsetB().setOrigin({8,12,16});
++    joint.setEnabled(false);
++    readLink(joint,row);
++    if(row.enabled || row.frameB.translation!=Vec{8,12,16} || row.pivot!=Vec{4,-3,5})return false;
++    row.frameA.translation[2]=std::numeric_limits<float>::infinity();
++    render(out,*input,owners,20,false);
++    if(!out["constraints"][0]["frameOffsetA"].is_null()) return false;
++    row.type=POINT2POINT_CONSTRAINT_TYPE;
++    render(out,*input,owners,20,false);
++    return !out["constraints"][0].contains("frameOffsetA") && !out["constraints"][0].contains("solverCache");
++}
+ int main()
+ {
++    if(!frames()) return 12;
++    std::cout<<"Spring2 frame boundaries, stale cache and unsupported type controls passed\n";
+     auto input=std::make_unique<Step>();
+     auto& s=*input;

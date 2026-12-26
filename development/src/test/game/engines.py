@@ -1,6 +1,8 @@
 """Independent checks on the native Havok, CBPC and FSMP readouts of the hand scene."""
 from collections import defaultdict
 from math import acos, degrees, dist, hypot, isclose, isfinite, sumprod
+from typing import NamedTuple
+from xml.etree import ElementTree
 
 RF11, RF12, RF22 = "NPC R Finger11 [RF11]", "NPC R Finger12 [RF12]", "NPC R Finger22 [RF22]"
 
@@ -139,7 +141,80 @@ def body_key(body):
     return body["actor"], body["runtimeHandle"], body["perspective"], body["node"]
 
 
-def inspect_constraint(frame, actor):
+def project(frame, point):
+    """Rigid transform. Both observers already include actor scale in local lengths."""
+    require(len(point) == len(frame["translation"]) == len(frame["rotation"]) == 3, "Wrong dimension")
+    return [t + sumprod(row, point) for t, row in zip(frame["translation"], frame["rotation"], strict=True)]
+
+
+def post_centres(joint, bodies):
+    """Bullet Spring2 measures B relative to the joint frame on A, after scaling."""
+    import numpy as np
+
+    if not any(k in joint for k in ("frameSource", "frameOffsetA", "frameOffsetB")):
+        return None
+    require(joint["type"] == 12 and joint.get("frameSource") == "hdtSMP64.PostStep.btGeneric6DofSpring2Constraint"
+            and joint.get("linearLimited") == [True]*3 and "frameOffsetA" in joint and "frameOffsetB" in joint,
+            "Expected two measured PostStep offsets and three limited axes")
+    def anchor(side):
+        body = bodies[joint[side]["bodyIndex"]]["post"]
+        local = joint["frameOffset" + side.upper()]
+        basis = np.eye(3)
+        for frame in (body, local):
+            require(isinstance(frame, dict), "Missing joint transform")
+            r = np.asarray(frame.get("rotation"), dtype=float)
+            require(r.shape == (3, 3) and np.isfinite(r).all() and np.linalg.det(r) > 0
+                    and np.max(abs(r.T @ r - np.eye(3))) < 1e-5, "Invalid joint rotation")
+            basis = basis @ r
+        return np.asarray(project(body, local["translation"])), basis
+
+    (a, axes), (b, _) = anchor("a"), anchor("b")
+    lower, upper = (np.asarray(joint[k][:3], dtype=float) for k in ("lower", "upper"))
+    require(lower.shape == upper.shape == (3,) and np.isfinite([lower, upper]).all()
+            and (lower <= upper).all(), "Invalid linear bounds")
+    local = np.linalg.solve(axes, b - a)
+    distance = float(np.linalg.norm(b - a))
+    radius = hypot(*np.maximum(abs(lower), abs(upper)))
+    require(isfinite(distance) and isfinite(radius) and np.isfinite(local).all(), "Nonfinite joint geometry")
+    return dict(centreDistanceGU=distance, outerRadiusGU=radius, radialExcessGU=distance - radius,
+                displacementInAGU=local.tolist(), axisExcessGU=np.abs(local - local.clip(lower, upper)).tolist())
+
+
+class FingerSettings(NamedTuple):
+    """Expected RF11–RF12 control, before the game scales distances and mass."""
+    radius: float = .98
+    mass: float = .055
+    lower: tuple = (-.28, -.28, -.28, -.12, -.12, -.12)
+    upper: tuple = (.28, .28, .28, .12, .12, .12)
+    stiffness: tuple = (1., 1., 1., .5, .5, .5)
+    damping: tuple = (.45,) * 6
+    inertia: tuple = (.1,) * 3
+    body_damping: tuple = (.45, .45)
+
+    @classmethod
+    def from_xml(cls, source):
+        # Use an independent reader for this particular hand fixture.
+        root = ElementTree.fromstring(source)
+        body, = root.findall(f"./bone[@name='{RF12}']")
+        joint, = root.findall(f"./generic-constraint[@bodyA='{RF11}'][@bodyB='{RF12}']")
+
+        def vector(node, name):
+            value, = node.findall(name)
+            return tuple(float(value.attrib[axis]) for axis in "xyz")
+
+        def axes(name):
+            return vector(joint, "linear" + name) + vector(joint, "angular" + name)
+
+        ref = cls(float(body.findtext("shape/radius")), float(body.findtext("mass")),
+                  axes("LowerLimit"), axes("UpperLimit"), axes("Stiffness"), axes("Damping"),
+                  vector(body, "inertia"), (float(body.findtext("linearDamping")), float(body.findtext("angularDamping"))))
+        require(min(ref.radius, ref.mass, *ref.inertia) > 0 and isfinite(ref.radius) and isfinite(ref.mass)
+                and all(isfinite(v) for values in ref[2:] for v in values),
+                "Invalid RF12 witness")
+        return ref
+
+
+def inspect_constraint(frame, actor, settings=FingerSettings()):
     subject = actor["form"], actor["runtimeHandle"], "third-person"
     bodies = {b["bodyIndex"]: b for b in frame["bodies"]}
     require(len(bodies) == frame["bodyCount"], "Unexpected FSMP body count")
@@ -152,16 +227,26 @@ def inspect_constraint(frame, actor):
     body = bodies[joint["b"]["bodyIndex"]]
     shape = body["shape"]
     scale = shape["localScaling"][0]
-    require(scale > 0 and shape["kind"] == "sphere" and isclose(shape["radius"], .98*scale, abs_tol=1e-5)
-            and isclose(body["mass"], .055*scale**3, abs_tol=1e-5), "Different RF12 mass or radius")
-    for field, sign in (("lower", -1), ("upper", 1)):
-        expected = [.28*scale]*3 + [.12]*3
-        require(all(isclose(a, sign*b, abs_tol=1e-5) for a, b in zip(joint[field], expected, strict=True)),
-                "Different joint limits")
-    return shape["radius"], body["mass"], dist(body["pre"]["translation"], body["post"]["translation"])
+    require(isfinite(scale) and scale > 0 and shape["kind"] == "sphere"
+            and len(shape["localScaling"]) == 3 and all(isclose(x, scale, abs_tol=1e-5) for x in shape["localScaling"])
+            and isclose(shape["radius"], settings.radius*scale, abs_tol=1e-5)
+            and isclose(body["mass"], settings.mass*scale**3, abs_tol=1e-5), "Different RF12 mass or radius")
+    require(joint["springEnabled"] == [True]*6, "Inactive RF11–RF12 springs")
+    for field, linear, angular in (("lower", scale, 1), ("upper", scale, 1),
+                                   ("stiffness", scale**3, scale**5), ("damping", 1, 1)):
+        expected = [v * (linear if i < 3 else angular) for i, v in enumerate(getattr(settings, field))]
+        require(all(isclose(a, b, abs_tol=1e-5) for a, b in zip(joint[field], expected, strict=True)),
+                f"Different joint {field}")
+    require(all(isclose(a * b * scale**5, 1, abs_tol=1e-5) for a, b in
+                zip(body["inverseLocalInertia"], settings.inertia, strict=True)), "Different local inertia")
+    require(all(isclose(body[k], value, abs_tol=1e-5) for k, value in
+                zip(("linearDamping", "angularDamping"), settings.body_damping, strict=True)), "Different RF12 damping")
+    travel = dist(body["pre"]["translation"], body["post"]["translation"])
+    require(isfinite(travel), "Nonfinite finger displacement")
+    return shape["radius"], body["mass"], travel, post_centres(joint, bodies)
 
 
-def fsmp(reads):
+def fsmp(reads, settings=FingerSettings()):
     results, contacts = [], []
     actor = reads[0]["actor"]
     last = 0
@@ -181,7 +266,7 @@ def fsmp(reads):
         if diagnostic:
             require(row["contactStatus"] in ("observed", "no_matching_points")
                     and isinstance(row["contacts"], list) and row["substeps"] > 0, "Inactive FSMP contact probe")
-        results.append(inspect_constraint(row, actor))
+        results.append(inspect_constraint(row, actor, settings))
         for pair in row["contacts"] or ():
             a, b = pair["a"], pair["b"]
             if {a["node"], b["node"]} != {RF12, RF22}:
@@ -194,12 +279,17 @@ def fsmp(reads):
             require(isfinite(pair["signedDistance"]), "Invalid signed distance")
             contacts.append(pair["signedDistance"])
     require(len(results) >= 2, "Need multiple independent FSMP samples")
-    return dict(samples=len(results), radius=results[0][0], mass=results[0][1],
-                maxMotion=max(r[2] for r in results), diagnostic=diagnostic,
-                points=len(contacts) if diagnostic else None, minDistance=min(contacts, default=None))
+    result = dict(samples=len(results), radius=results[0][0], mass=results[0][1],
+                  maxMotion=max(r[2] for r in results), diagnostic=diagnostic,
+                  points=len(contacts) if diagnostic else None, minDistance=min(contacts, default=None))
+    centres = [r[3] for r in results if r[3] is not None]
+    if centres:
+        require(len(centres) == len(results), "Missing joint frame in the series")
+        result["postStepCentres"] = centres
+    return result
 
 
-def check_engines(snapshots, handles, cell):
+def check_engines(snapshots, handles, cell, settings=FingerSettings()):
     streams = defaultdict(list)
     last = defaultdict(lambda: (0, 0))
     epochs = {}
@@ -208,6 +298,8 @@ def check_engines(snapshots, handles, cell):
         engine = args["extension"].split(".")[-1]
         actor, sample = data["actor"], data["sample"]
         fid = args["request"]["targetFormId"]
+        require(data["provider"] == args["extension"].replace(".", "_")
+                and data["providerVersion"] == args["version"], "Engine provider mismatch")
         require(fid == actor["form"] and handles[fid] == actor["runtimeHandle"] and actor["cell"] == cell,
                 "Engine actor mismatch")
         if process is None:
@@ -220,4 +312,5 @@ def check_engines(snapshots, handles, cell):
         last[engine] = seq, time
         streams[engine, fid].append(data)
     require(set(streams) == {("cbpc", 20)} | {("fsmp", fid) for fid in handles}, "Engine stream missing")
-    return dict(cbpc=cbpc(streams["cbpc", 20]), fsmp={hex(fid): fsmp(streams["fsmp", fid]) for fid in handles})
+    return dict(cbpc=cbpc(streams["cbpc", 20]),
+                fsmp={hex(fid): fsmp(streams["fsmp", fid], settings) for fid in handles})

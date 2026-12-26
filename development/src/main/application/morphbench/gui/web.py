@@ -280,6 +280,7 @@ class WebPage:
                                "shapes": 0, "vertices": 0, "bones": len(bench.slots_anchors()),
                                "morphs": 0, "skeleton": str(bench.rig.path),
                                "ragdoll": ragdoll, "colliders": bench.rig.capsule_count()}
+        reference = bench.fsmp_reference_source()
         data.update({
             "settings": self._settings(),
             "presets": bench.presets(),
@@ -297,8 +298,8 @@ class WebPage:
             "colliderEditor": bench.collider_editor_payload(),
             "physics": bench.physics_state(),
             "otherPhysics": bench.physics_background(),
-            "fsmpMeshSource": bench.fsmp_mesh_source(),
-            "fsmpReference": bench.fsmp_reference_source(),
+            "fsmpMeshSource": bench.fsmp_mesh_source(reference),
+            "fsmpReference": reference,
             "ppb": bench.ppb_state(),
             "fileVisibility": bench.file_visibility(),
             "physicsTexts": {"physicsw." + key: value for key, value in section("physicsw.").items()},

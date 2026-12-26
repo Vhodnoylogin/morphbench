@@ -11,6 +11,7 @@
       "4851c78dbbf47a00de5beb093b4596103dc1c3fef34a2ccc2a83706642639370"
     ],
     "outputSkeletonSha256": "f4b4fe091dadc19fdec981d86fef6af0530e34bb7e5fe24f05eb8fab691ca5ce",
+    "markerSkeletonSha256": "c58453651dd026d52e3493005494fae70e9d4bc1bb2a99b01ff0e4e44e5c515d",
     "capsules": {
       "NPC R Hand [RHnd]": {
         "p1": [

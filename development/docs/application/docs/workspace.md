@@ -160,8 +160,8 @@ angular arcs are visual glyphs in radians, with a visual radius. Preview compare
 in Float32. A lower limit above its upper
 limit means an unconstrained axis; equal limits mean a locked axis. Missing limits, unresolved
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
-affected preview. Patterns that require expansion withhold the ranges. An explicit
-center-of-mass transform on the body selected by the authored frame keeps its range
+affected preview. Patterns that require expansion withhold the ranges. A nonidentity or
+unresolved center-of-mass transform on the body selected by the authored frame keeps its range
 table and withholds the spatial guide. A transform on the partner body leaves the
 nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
 only in the selected mesh, its unique rest transform including the authored file root can
@@ -195,6 +195,39 @@ supplied node's coordinates; unavailable/unsupported nodes return `null`. For id
 `frameInA` with B one local Y unit from A, the derived B pivot is `(0,-1,0)`, not B's origin.
 A moving pivot must be transformed with its node before measuring displacement. These are
 derived rest **node** frames, not observed Havok bodies or stored solver constraints.
+
+#### FSMP animation reference pose
+
+Open the skeleton NIF and its HKX, then import the XML in **Physics → FSMP**.
+The default is a same-stem HKX next to the skeleton. Select a different file
+in the open dialog, with `--hkx` or with `bench.open_ragdoll(path)`.
+Extract an archived HKX to a separate folder first. When running under MO2,
+observe the accessible Data paths. Check which animation skeleton the game
+actually loads for this actor.
+
+FSMP 4.1.1 temporarily applies the animation reference pose by bone name during
+setup. MorphBench computes this pose separately, preserving NIF locals on
+unmatched nodes. The green point and axes stay in the original NIF pose. The
+optional amber ring projects the partner's calculated pivot back onto the
+same NIF. Displayed skin, skeleton, other physics layers and exported XML stay
+unchanged. One HIMBO pair differed by 0.523 game units. This varies by file pair.
+
+In `physics_envelopes("fsmp")`, `fsmp_reference` reports status, filename,
+SHA-256 and matching bone counts. For supported `frameInA` and `frameInB` joints:
+* `rest_node_joint_frames` keeps the original NIF frames. `setup_node_joint_frames`
+  gives rigid node-local A/B frames in XML order before center-of-mass conversion
+  and actor scaling.
+* `setup_on_nif.origin` locates the ring. `side`, `shift_gu` and `turn_deg` describe
+  the partner, local translation distance and angle relative to NIF-only setup.
+* A mesh-only node retains its `mesh_guide`. A separate `attachment_setup` is
+  possible for an unambiguous mesh root → shared parent → new child. It assumes
+  FSMP attaches the child under the matching skeleton node. `parents` identifies
+  the parent and block, and `nif_origin` locates the attached anchor. The nested
+  frame fields and `setup_on_nif` compare poses after this attachment.
+
+Unavailable poses, hierarchies or bindings omit the affected predictions.
+Check the actual attachment in game. Use both measured joint frames for
+comparison. These estimates do not establish solver motion or contact.
 
 CBPC collision source preserves full names such as `NPC L Hand [LHnd]`, sphere/capsule
 numbers, `&` endpoint joins and `|` weight-0/weight-100 pairs. Open the TXT in Configuration,

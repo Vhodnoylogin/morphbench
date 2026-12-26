@@ -627,6 +627,20 @@ class TestConfiguredGeometry(unittest.TestCase):
 
 
 class TestBrowserMirror(unittest.TestCase):
+    def mirror(self, code, request):
+        """Keep the real JS implementation and fixture data off the Windows command line."""
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node is unavailable for browser parity")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "physics.cjs"
+            path.write_text(common.script("physics_workspace.js").read_text(encoding="utf-8") + "\n" + code,
+                            encoding="utf-8")
+            completed = subprocess.run([node, str(path)], input=request, text=True, encoding="utf-8",
+                                       capture_output=True, timeout=20)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
     def test_float32_overflow_source_withholds_fsmp_geometry_until_repaired(self):
         source = XML.replace('linearUpperLimit x="2"', 'linearUpperLimit x="1e40"')
         source = source.replace('origin x="1"', 'origin x="-1e40"')
@@ -652,11 +666,7 @@ class TestBrowserMirror(unittest.TestCase):
         self.assertEqual(all_repaired[2], ["angular_glyph", "linear_axis"])
         self.assertEqual(owner.export_text(), XML)
 
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for browser parity")
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
-        code = script + """
+        code = """
 const {document,frames,fields}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const owner=new PhysicsWorkspaceMirror(document);
 const snap=()=>{
@@ -668,10 +678,8 @@ owner.set(fields[0],1);const originRepaired=snap();
 owner.set(fields[1],2);
 process.stdout.write(JSON.stringify([initial,originRepaired,snap(),owner.export_text()]));
 """
-        completed = subprocess.run([node, "-e", code], input=json.dumps({"document": document, "frames": frames, "fields": fields}),
-                                   text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), [initial, origin_repaired, all_repaired, XML])
+        result = self.mirror(code, json.dumps({"document": document, "frames": frames, "fields": fields}))
+        self.assertEqual(result, [initial, origin_repaired, all_repaired, XML])
 
     def test_provider_float_edits_and_legacy_source_restoration_match_python(self):
         limit = float.fromhex("0x1.fffffep+127")
@@ -698,11 +706,7 @@ process.stdout.write(JSON.stringify([initial,originRepaired,snap(),owner.export_
             self.assertEqual(owner.export_text(), document["text"])
             expected.append(snapshots)
 
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for browser parity")
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
-        code = script + """
+        code = """
 const data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 process.stdout.write(JSON.stringify(data.documents.map(document=>{
   const owner=new PhysicsWorkspaceMirror(document);
@@ -717,18 +721,12 @@ process.stdout.write(JSON.stringify(data.documents.map(document=>{
   });
 })));
 """
-        completed = subprocess.run([node, "-e", code], input=json.dumps({"documents": documents, "edits": edits}),
-                                   text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), expected)
+        result = self.mirror(code, json.dumps({"documents": documents, "edits": edits}))
+        self.assertEqual(result, expected)
 
     def test_invalid_node_identities_reject_replace_atomically_like_python(self):
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for browser parity")
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
-        code = script + """
-const source=JSON.parse(process.argv[1]),owner=new PhysicsWorkspaceMirror(source);
+        code = """
+const source=JSON.parse(require('node:fs').readFileSync(0,'utf8')),owner=new PhysicsWorkspaceMirror(source);
 owner.set('f0',2);const before=JSON.stringify(owner.state());let rejected=0;
 for(const key of ['frame','body_a','body_b'])for(const value of [[],{},null,true,123]) {
   const broken=JSON.parse(JSON.stringify(source));
@@ -738,15 +736,10 @@ for(const key of ['frame','body_a','body_b'])for(const value of [[],{},null,true
 }
 process.stdout.write(JSON.stringify({rejected}));
 """
-        completed = subprocess.run([node, "-e", code, json.dumps(parse_document("fsmp", XML))],
-                                   text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), {"rejected": 15})
+        result = self.mirror(code, json.dumps(parse_document("fsmp", XML)))
+        self.assertEqual(result, {"rejected": 15})
 
     def test_legacy_reference_and_derived_p1_rest_pivots_match_python(self):
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for browser parity")
         source = XML.replace('bodyA="Tip"', 'bodyA="Anchor"').replace('bodyB="Anchor"', 'bodyB="Tip"')
         source = source.replace("frameInB", "frameInA")
         source = source.replace('<origin x="1" y="2" z="3"/>', '<origin x="0" y="0" z="0"/>')
@@ -785,23 +778,17 @@ process.stdout.write(JSON.stringify({rejected}));
         with self.assertRaises(ValueError):
             owner.replace(invalid)
         texts = json.loads((common.ROOT / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
-        code = script + "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'))," \
+        code = "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'))," \
                "owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
                "for(const [id,value] of data.edits)owner.set(id,value);let refused=false;" \
                "try{owner.replace(data.invalid);}catch(error){refused=true;}" \
                "process.stdout.write(JSON.stringify({state:owner.state(),envelopes:owner.envelopes(data.frames),refused}));"
         payload = {"document": document, "frames": frames, "texts": texts, "edits": edits, "invalid": invalid}
-        completed = subprocess.run([node, "-e", code], input=json.dumps(payload),
-                                   text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), {"state": owner.state(), "envelopes": owner.envelopes(frames),
+        result = self.mirror(code, json.dumps(payload))
+        self.assertEqual(result, {"state": owner.state(), "envelopes": owner.envelopes(frames),
                                                       "refused": True})
 
     def test_reordered_spans_keep_unicode_source_and_match_python(self):
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for the optional browser parity check")
         source = "\ufeff# \U0001f600\r\n12|003.00|-4e+1\r\nunknown=5.00\r\n"
         start = source.index("12|")
         fields = [{"id": "a", "start": start, "end": start + 1, "value": 1},
@@ -818,20 +805,14 @@ process.stdout.write(JSON.stringify({rejected}));
                 snapshots.append(owner.export_text())
             cases.append({"document": document, "edits": edits})
             expected.append(snapshots)
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
-        code = script + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).map(item=>{" \
+        code = "\nprocess.stdout.write(JSON.stringify(JSON.parse(require('node:fs').readFileSync(0,'utf8')).map(item=>{" \
                "const owner=new PhysicsWorkspaceMirror(item.document),out=[owner.export_text()];" \
                "for(const [id,value] of item.edits){owner.set(id,value);out.push(owner.export_text());}return out;})));"
-        completed = subprocess.run([node, "-e", code, json.dumps(cases)], text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), expected)
+        result = self.mirror(code, json.dumps(cases))
+        self.assertEqual(result, expected)
 
     def test_owner_export_and_geometry_match_python(self):
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("Node is unavailable for the optional browser parity check")
         root = common.ROOT
-        script = common.script("physics_workspace.js").read_text(encoding="utf-8")
         texts = json.loads((root / "locale/en/physics_workspace.json").read_text(encoding="utf-8"))
         document = parse_document("fsmp", XML)
         owner = PhysicsWorkspace(document)
@@ -839,15 +820,13 @@ process.stdout.write(JSON.stringify({rejected}));
         for ident, value in edits:
             owner.set(ident, value)
         payload = json.dumps({"document": document, "edits": edits, "frames": {"Anchor": FRAME}, "texts": texts})
-        code = script + "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));const owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
+        code = "\nconst data=JSON.parse(require('node:fs').readFileSync(0,'utf8'));const owner=new PhysicsWorkspaceMirror(data.document,data.texts);" \
                "for(const [id,value] of data.edits)owner.set(id,value);" \
                "const before=JSON.stringify(owner.state());let rejected=0;" \
                "for(const value of [NaN,Infinity,'2',true,null]){try{owner.set('f0',value);}catch(error){rejected++;}}" \
                "if(rejected!==5||JSON.stringify(owner.state())!==before)throw new Error('atomicity');" \
                "process.stdout.write(JSON.stringify({state:owner.state(),text:owner.export_text(),envelopes:owner.envelopes(data.frames,{angular_segments:4})}));"
-        completed = subprocess.run([node, "-e", code], input=payload, text=True, encoding="utf-8", capture_output=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        result = json.loads(completed.stdout)
+        result = self.mirror(code, payload)
         self.assertEqual(result["state"], owner.state())
         self.assertEqual(result["text"], owner.export_text())
         expected = owner.envelopes({"Anchor": FRAME}, angular_segments=4)

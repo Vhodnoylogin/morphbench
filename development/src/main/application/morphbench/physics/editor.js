@@ -297,7 +297,7 @@ Object.assign(BenchMirror.prototype,{
   physics_envelopes(kind) {
     const owner=editorOwner(this);
     return owner.document(kind).envelopes(this.slots_anchors(),{
-      weight:owner.physicsWeight,meshSource:this._payload.fsmpMeshSource
+      weight:owner.physicsWeight,meshSource:this._payload.fsmpMeshSource,reference:this._payload.fsmpReference
     });
   },
   ppb_replace(document) {

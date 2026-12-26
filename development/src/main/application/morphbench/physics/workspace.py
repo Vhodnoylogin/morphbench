@@ -138,6 +138,10 @@ class PhysicsWorkspace:
                 raise ValueError(t("physicsw.document"))
             record_ids.add(item["id"])
             if item["type"] == "limits":
+                # Derived frames belong to the current inputs, never a replayed document.
+                for key in ("setup_node_joint_frames", "setup_on_nif", "rest_node_joint_frames",
+                            "world_origin", "world_axes", "mesh_guide"):
+                    item.pop(key, None)
                 if (type(item.get("range_supported")) is not bool
                         or type(item.get("frame_supported")) is not bool
                         or not isinstance(item.get("frame"), dict)
@@ -282,7 +286,7 @@ class PhysicsWorkspace:
         parts.append(source[cursor:])
         return "".join(parts)
 
-    def envelopes(self, frames=None, *, mesh_source=None, angular_radius=1.0, angular_segments=24,
+    def envelopes(self, frames=None, *, mesh_source=None, reference=None, angular_radius=1.0, angular_segments=24,
                   weight=0.0, contact_segments=24):
         """Configured nominal ranges at the supplied rest node frames, never simulated motion.
 
@@ -299,6 +303,9 @@ class PhysicsWorkspace:
         # spans and the field index stay immutable for the lifetime of a document.
         state = self._document or {"kind": None, "records": [], "warnings": []}
         preview = _Preview(self, frames or {}, weight, state["warnings"])
+        preview.reference = reference if state["kind"] == "fsmp" else None
+        if preview.reference is not None:
+            preview.result["fsmp_reference"] = dict(reference["info"])
         # The last CBPC declaration for a node can override earlier sections.
         contexts = {r["node"]: r.get("contact_context") for r in state["records"] if r["type"] == "contact"}
         mesh_binding = None

@@ -44,7 +44,9 @@ class HavokSession:
         it was asked for.
         """
         self._require_rig()
-        return self.rig.set_ragdoll(RagdollMap.from_hkx(path, self.cfg))
+        state = self.rig.set_ragdoll(RagdollMap.from_hkx(path, self.cfg))
+        self.rig.hkx_override = str(path)
+        return state
 
     def ragdoll(self) -> dict | None:
         """Where the bodies were stood: on the ragdoll of which skeleton.hkx, or on their

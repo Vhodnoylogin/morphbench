@@ -406,11 +406,15 @@ class ColliderSet:
             self.source_sha256 = None
         self.bodies = bodies
         self.matrices = matrices
+        # Keep the actual NIF locals of helper nodes. Recovering them by subtracting
+        # distant float32 world positions can create a false joint displacement.
+        self.node_locals: dict[str, np.ndarray] = {}
         self.bumper = bumper
         # The tree of bones: who is whose parent. Needed to tell whose skin each body is
         # obliged to cover - see covered_bones.
         self.parents = dict(parents or {})
         self.ragdoll: RagdollMap | None = None
+        self.hkx_override: str | None = None
         self.body_matrices = HavokBodyFrames()
         self.ragdoll_state: dict = self._state("absent")
         self.selected: tuple[str, int] | None = None
@@ -436,6 +440,7 @@ class ColliderSet:
         names = cls._enum_names()
         bodies: dict[str, CollisionBody] = {}
         matrices: dict[str, np.ndarray] = {}
+        locals_by_name = {}
         bumper: CollisionBody | None = None
         parents: dict[str, str] = {}
         unsupported = []
@@ -447,6 +452,7 @@ class ColliderSet:
                     parents[name] = up.name
                 try:
                     matrices[name] = nif_matrix(node.global_transform, np.float32)
+                    locals_by_name[name] = nif_matrix(node.transform)
                 except Exception:                   # a node without a transform is not a bone
                     pass
                 body = getattr(getattr(node, "collision_object", None), "body", None)
@@ -475,6 +481,7 @@ class ColliderSet:
                 else:
                     bodies[name] = entry
         rig = cls(path, bodies, matrices, bumper, parents)
+        rig.node_locals = locals_by_name
         if rig.source_sha256 != loaded_digest:
             raise ValueError(t("workspace.stale"))
         rig.unsupported = unsupported
@@ -510,6 +517,7 @@ class ColliderSet:
         """Stand the bodies on the bones of this ragdoll - None stands them on their nodes.
         The frames are worked out here once, not on every question about a capsule."""
         self.ragdoll = ragdoll
+        self.hkx_override = None
         self.body_matrices = HavokBodyFrames()
         if ragdoll is None:
             self.ragdoll_state = state or self._state("absent")

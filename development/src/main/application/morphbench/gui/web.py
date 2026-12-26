@@ -197,7 +197,8 @@ class WebPage:
             return None
         return {"root": self.root, "withMorphs": self.with_morphs,
                 "catalog": self.catalog, "environment": self.environment,
-                "error": self.error, "skeletonOverride": self.bench.explicit_skeleton()}
+                "error": self.error, "skeletonOverride": self.bench.explicit_skeleton(),
+                "hkxOverride": self.bench.rig.hkx_override if self.bench.explicit_skeleton() else None}
 
     # ---- the body: geometry, morphs, targets ------------------------------------------
     def _body(self) -> dict:
@@ -297,6 +298,7 @@ class WebPage:
             "physics": bench.physics_state(),
             "otherPhysics": bench.physics_background(),
             "fsmpMeshSource": bench.fsmp_mesh_source(),
+            "fsmpReference": bench.fsmp_reference_source(),
             "ppb": bench.ppb_state(),
             "fileVisibility": bench.file_visibility(),
             "physicsTexts": {"physicsw." + key: value for key, value in section("physicsw.").items()},

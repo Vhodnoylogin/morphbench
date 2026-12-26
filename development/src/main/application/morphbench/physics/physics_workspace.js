@@ -95,6 +95,7 @@ class PhysicsWorkspaceMirror {
         ["body_a","body_b"].some((key)=>record[key]!==undefined&&typeof record[key]!=="string")||
         ["linear","angular"].some((key)=>!record[key]||Array.isArray(record[key])||typeof record[key]!=="object")))this._fail("physicsw.document");
       if(record.type==="limits") {
+        for(const key of ["setup_node_joint_frames","setup_on_nif","rest_node_joint_frames","world_origin","world_axes","mesh_guide"])delete record[key];
         const requested=record.requested_linear_reference===undefined?(record.linear_reference===undefined?null:record.linear_reference):record.requested_linear_reference;
         if(requested!==null&&!["A","B"].includes(requested))this._fail("physicsw.document");
         for(const [name,tag] of FSMP_SPRING_VECTORS) {
@@ -198,6 +199,58 @@ class PhysicsWorkspaceMirror {
       [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
       [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]];
   }
+  _jointFrame(node,origin,rotation) {
+    const axes=[0,1,2].map((row)=>[0,1,2].map((col)=>[0,1,2].reduce((sum,k)=>sum+node[row][k]*rotation[k][col],0)));
+    return {axes,centre:physicsProjection(node)(origin)};
+  }
+  _localFrames(record,frames,{axes,centre}) {
+    const localJoint=(frame)=>{
+      const node=this._matrix(frame);if(!node)return null;
+      const columns=[0,1,2].map((col)=>[0,1,2].map((rowno)=>node[rowno][col]));
+      const cofactors=[0,1,2].map((rowno)=>{const a=columns[(rowno+1)%3],b=columns[(rowno+2)%3];
+        return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];});
+      const determinant=columns[0].reduce((sum,value,k)=>sum+value*cofactors[0][k],0);
+      if(!Number.isFinite(determinant)||determinant<=0)return null;
+      const inverse=cofactors.map((row)=>row.map((value)=>value/determinant));
+      const matrix=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*axes[k][col],0))
+        .concat([0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*(centre[k]-node[k][3]),0)));
+      matrix.push([0,0,0,1]);return matrix.flat().every(Number.isFinite)?matrix:null;
+    };
+    return Object.fromEntries(["a","b"].map((side)=>{
+      const body=record["body_"+side]||"";
+      return [side,{body,matrix:localJoint(frames[body])}];
+    }));
+  }
+  _setup(row,frames,reference,origin,rotation) {
+    if(reference?.info.state!=="ready")return;
+    const rest=row.rest_node_joint_frames,{a,b}=rest,source=row.frame.source,setup=reference.frames;
+    if(a.body===b.body||!["frameInA","frameInB"].includes(source)||!a.matrix||!b.matrix||
+       !Object.hasOwn(setup,a.body)||!Object.hasOwn(setup,b.body)||setup[a.body].root!==setup[b.body].root)return;
+    const side=source==="frameInA"?"b":"a",anchor=side==="b"?a.body:b.body;
+    const node=this._matrix(setup[anchor]);
+    if(!node||row.frame.body!==anchor)return;
+    const joint=this._localFrames(row,setup,this._jointFrame(node,origin,rotation));
+    const xyz=[0,1,2];
+    const unit=(matrix)=>xyz.map((col)=>{
+      const size=Math.hypot(...xyz.map((r)=>matrix[r][col]));
+      return xyz.map((r)=>matrix[r][col]/size);
+    });
+    for(const item of Object.values(joint)) {
+      if(!this._matrix(item.matrix))return;
+      const axes=unit(item.matrix);
+      for(const col of xyz)for(const r of xyz)item.matrix[r][col]=axes[col][r];
+      item.local_source=setup[item.body].local;
+    }
+    const before=rest[side].matrix,after=joint[side].matrix,L=unit(before);
+    const d=L.map((axis)=>xyz.map((col)=>xyz.reduce((sum,k)=>sum+axis[k]*after[k][col],0)));
+    const sine=Math.hypot(d[0][1]-d[1][0],d[0][2]-d[2][0],d[1][2]-d[2][1])/2;
+    const turn_deg=Math.atan2(sine,(d[0][0]+d[1][1]+d[2][2]-1)/2)*180/Math.PI;
+    const shift_gu=Math.hypot(...xyz.map((r)=>after[r][3]-before[r][3]));
+    const display=physicsProjection(this._matrix(frames[joint[side].body]))(xyz.map((r)=>after[r][3]));
+    if(![turn_deg,shift_gu,...display].every(Number.isFinite))return;
+    row.setup_node_joint_frames=joint;
+    row.setup_on_nif={side,origin:display,shift_gu,turn_deg};
+  }
   _contactWire(endpoints,segments,world,record) {
     const lines=[],kind="contact_"+record.shape;
     const curve=(points,axis)=>projectedCurve(points,world,(a,b)=>lines.push({kind,record:record.id,axis,a,b}));
@@ -247,6 +300,8 @@ class PhysicsWorkspaceMirror {
     const contactWeight = Math.fround(weight), contactMix = Math.fround(contactWeight * Math.fround(0.01));
     const contactContexts=new Map(state.records.filter((row)=>row.type==="contact").map((row)=>[row.node,row.contact_context]));
     const result={mode:"configured_limits",weight,records:[],lines:[],warnings:this._clone(state.warnings)};
+    const reference=state.kind==="fsmp"?options.reference:null;
+    if(reference)result.fsmp_reference={...reference.info};
     const vector=(items,size)=>{
       if(!Array.isArray(items)||items.length!==size)return null;
       const out=[];
@@ -298,28 +353,19 @@ class PhysicsWorkspaceMirror {
         if(!lower||!upper){warning("missing_limits","physicsw.missingLimits",record,{kind});continue;}
         row[kind]=["x","y","z"].map((axis,index)=>({axis,lower:lower[index],upper:upper[index],status:lower[index]>upper[index]?"unconstrained":lower[index]===upper[index]?"locked":"limited"}));
       }
+      if(Object.hasOwn(record,"anchor_com")) {
+        const com=vector(record.anchor_com,7);
+        if(!com||com.slice(0,6).some(value=>value!==0)||!com[6]){warning("body_offset","physicsw.bodyOffset",record);continue;}
+      }
       const frame=record.frame||{};
       const driver=typeof meshBinding==="string" && !Object.hasOwn(frames,frame.body) && Object.hasOwn(mesh.frames,frame.body)
         ? mesh.frames[frame.body] : null;
       const node=this._matrix(driver||frames[frame.body]),origin=vector(frame.origin,3)?.map(Math.fround),basis=vector(frame.basis,4)?.map(Math.fround),rotation=basis?this._rotate(basis):null;
       if(!record.frame_supported||!node||!origin||!rotation){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
-      const axes=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((total,k)=>total+node[rowno][k]*rotation[k][col],0)));
-      const centre=physicsProjection(node)(origin);
+      const {axes,centre}=this._jointFrame(node,origin,rotation);
       if(axes.flat().concat(centre).some((value)=>!Number.isFinite(value))){warning("missing_frame","physicsw.missingFrame",record,{name:frame.body||""});continue;}
       const world=physicsProjection(axes,centre);
       const axisVectors=[0,1,2].map((col)=>[0,1,2].map((rowno)=>axes[rowno][col]));
-      const localJoint=(frame)=>{
-        const node=this._matrix(frame);if(!node)return null;
-        const columns=[0,1,2].map((col)=>[0,1,2].map((rowno)=>node[rowno][col]));
-        const cofactors=[0,1,2].map((rowno)=>{const a=columns[(rowno+1)%3],b=columns[(rowno+2)%3];
-          return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];});
-        const determinant=columns[0].reduce((sum,value,k)=>sum+value*cofactors[0][k],0);
-        if(!Number.isFinite(determinant)||determinant<=0)return null;
-        const inverse=cofactors.map((row)=>row.map((value)=>value/determinant));
-        const matrix=[0,1,2].map((rowno)=>[0,1,2].map((col)=>[0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*axes[k][col],0))
-          .concat([0,1,2].reduce((sum,k)=>sum+inverse[rowno][k]*(centre[k]-node[k][3]),0)));
-        matrix.push([0,0,0,1]);return matrix.flat().every(Number.isFinite)?matrix:null;
-      };
       let lines=result.lines;
       if(driver) {
         row.mesh_guide={block:driver.block,nifSha256:mesh.sha256,binding:meshBinding,origin:centre,axes:axisVectors};
@@ -329,7 +375,8 @@ class PhysicsWorkspaceMirror {
       } else {
         row.world_origin=centre;
         row.world_axes=axisVectors;
-        row.rest_node_joint_frames=Object.fromEntries(["a","b"].map((side)=>[side,{body:record["body_"+side]||"",matrix:localJoint(frames[record["body_"+side]])}]));
+        row.rest_node_joint_frames=this._localFrames(record,frames,{axes,centre});
+        this._setup(row,frames,reference,origin,rotation);
       }
       const emit=(kind,axis,a,b)=>{
         if(a.every(Number.isFinite)&&b.every(Number.isFinite))lines.push({kind,record:record.id,axis,a,b});

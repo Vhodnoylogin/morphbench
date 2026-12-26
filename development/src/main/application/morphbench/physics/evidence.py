@@ -128,6 +128,14 @@ def report(model, morph_set, rig, sliders, visible, state, exported, envelopes, 
     ]
     runtime_checks = {"animationWriteback": "unverified"}
     offline_checks = {}
+    reference = envelopes.get("fsmp_reference")
+    inputs = {"nif": _loaded_file(model), "tri": _loaded_file(morph_set), "skeleton": _loaded_file(rig)}
+    if reference:
+        offline_checks["fsmpReference"] = reference
+        if reference["sha256"]:
+            inputs["hkx"] = _loaded_file(rig.ragdoll)
+        if any("setup_node_joint_frames" in row for row in envelopes["records"]):
+            runtime_checks.update(animationGraph="unverified", fsmpFrameOffsets="unverified")
     if state["kind"] == "cbpc":
         resolved = any(row["type"] == "contact" and row["status"] == "resolved"
                        for row in envelopes["records"])
@@ -138,8 +146,7 @@ def report(model, morph_set, rig, sliders, visible, state, exported, envelopes, 
         "format": "morphbench-physics-evidence", "version": 1,
         "scope": "offline_authoring", "offlineChecks": offline_checks,
         "runtimeObservation": runtime, "runtimeChecks": runtime_checks,
-        "inputs": {"nif": _loaded_file(model), "tri": _loaded_file(morph_set),
-                   "skeleton": _loaded_file(rig)},
+        "inputs": inputs,
         "preview": {"morphValues": list(sliders.items()), "physicsWeight": state["previewWeight"],
                     "shapes": shapes},
         "skeleton": {"scope": "authored_rest", "translationUnits": "nif_units",

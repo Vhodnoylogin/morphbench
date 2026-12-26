@@ -33,6 +33,7 @@ from ...common import text as _text
 from ...common.frames import node_matrix, projected_segments, transform_point
 from ...common.numbers import float32, numeric_tokens
 from ..chains import selected
+from .reference import joint_frame, local_frames, project_setup
 
 _TAB = "\t"
 
@@ -250,6 +251,22 @@ _SYMBOLIC_ATTRIBUTES = {"name", "bodyA", "bodyB", "extends", "template", "file",
                         "a", "b", "bone", "frameRef"}
 
 
+def _centre_fields(node):
+    """Only a complete identity transform is safe for the nominal anchor guide.
+
+    Keep bindings so a later numeric edit can invalidate or restore that identity.
+    """
+    parts = {"origin": [0.0] * 3, "basis": [0.0, 0.0, 0.0, 1.0]}
+    seen = set()
+    for child in node["children"]:
+        tag = child["element"].tag
+        if tag not in parts or tag in seen or child["children"]:
+            return None
+        seen.add(tag)
+        parts[tag] = [child["attrs"].get(axis) for axis in "xyzw"[:len(parts[tag])]]
+    return parts["origin"] + parts["basis"]
+
+
 def _xml(text, result, group, field):
     # Refuse declarations before parsing: ElementTree otherwise expands internal entities.
     declarations = re.sub(r"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>", "", text)
@@ -330,8 +347,13 @@ def _xml(text, result, group, field):
     pattern_expansion = any(child.tag in ("pattern", "repeat") for child in root)
     if pattern_expansion:
         result["warnings"].append({"code": "pattern_expansion", "message": t("physicsw.patternExpansion")})
-    offset_bodies = {child.get("name") for child in root.findall("bone")
-                     if child.find("centerOfMassTransform") is not None}
+    offsets = {}
+    for node in nodes:
+        if (node["parent"] and node["parent"]["element"] is root and node["element"].tag == "bone"):
+            name = node["element"].get("name", "")
+            for child in node["children"]:
+                if child["element"].tag == "centerOfMassTransform":
+                    offsets[name] = _centre_fields(child) if name not in offsets else None
 
     for node in nodes:
         element = node["element"]
@@ -391,11 +413,8 @@ def _xml(text, result, group, field):
             record["frame_supported"] = False
         if any("ref" in name.lower() for name in element.attrib if name not in ("bodyA", "bodyB")):
             record["frame_supported"] = False
-        if record["frame"]["body"] in offset_bodies:
-            # The nominal guide uses the authored anchor; a partner offset does not move it.
-            record["frame_supported"] = False
-            result["warnings"].append({"code": "body_offset", "message": t("physicsw.bodyOffset"),
-                                       "group": node["group"]})
+        if record["frame"]["body"] in offsets:
+            record["anchor_com"] = offsets[record["frame"]["body"]]
         ref = by_tag.get("useLinearReferenceFrameA", [])
         # This is a source request, not the solver's effective coordinate convention.
         # FSMP's Spring2 adapter can swap bodies; Spring2 itself projects in its frame A.
@@ -427,31 +446,6 @@ def _rotate(quaternion):
             [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
 
 
-def _rest_node_joint_frame(frame, axes, centre):
-    """Inverse supplied rest-node frame times the authored common rest joint frame.
-
-    These are affine node coordinates, not observed provider/Havok body frames. Inversion
-    uses the same supported positive uniform-scale, orthogonal frames as the rest glyph.
-    """
-    node = node_matrix(frame)
-    if node is None:
-        return None
-    columns = [[node[row][col] for row in range(3)] for col in range(3)]
-    cofactors = []
-    for row in range(3):
-        a, b = columns[(row + 1) % 3], columns[(row + 2) % 3]
-        cofactors.append([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
-    determinant = sum(value * cofactor for value, cofactor in zip(columns[0], cofactors[0]))
-    if not math.isfinite(determinant) or determinant <= 0:
-        return None
-    inverse = [[value / determinant for value in row] for row in cofactors]
-    result = [[sum(inverse[row][k] * axes[k][col] for k in range(3))
-               for col in range(3)] +
-              [sum(inverse[row][k] * (centre[k] - node[k][3]) for k in range(3))]
-              for row in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
-    return result if all(math.isfinite(value) for row in result for value in row) else None
-
-
 AXES = ("x", "y", "z")
 SPRING_VECTORS = tuple((f"{kind}_{parameter}", kind + parameter.capitalize())
                         for kind in ("linear", "angular")
@@ -477,6 +471,11 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
         row[kind] = [{"axis": axis, "lower": lo, "upper": hi,
                       "status": "unconstrained" if lo > hi else "locked" if lo == hi else "limited"}
                      for axis, lo, hi in zip(AXES, lower, upper)]
+    if "anchor_com" in record:
+        com = preview.vector(record["anchor_com"], 7)
+        if com is None or any(com[:6]) or not com[6]:
+            preview.warning("body_offset", t("physicsw.bodyOffset"), record.get("id"))
+            return
     frame = record.get("frame") or {}
     name = frame.get("body")
     driver = mesh_source["frames"].get(name) if mesh_binding and name not in frames else None
@@ -487,9 +486,7 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
     if not record.get("frame_supported", False) or node is None or origin is None or rotation is None:
         preview.warning("missing_frame", t("physicsw.missingFrame", name=frame.get("body", "")), record.get("id"))
         return
-    axes = [[sum(node[rowno][k] * rotation[k][col] for k in range(3))
-             for col in range(3)] for rowno in range(3)]
-    centre = transform_point(node, [axis[3] for axis in node[:3]], origin)
+    axes, centre = joint_frame(node, origin, rotation)
     if not all(math.isfinite(value) for row in axes for value in row) or not all(math.isfinite(value) for value in centre):
         preview.warning("missing_frame", t("physicsw.missingFrame", name=frame.get("body", "")), record.get("id"))
         return
@@ -505,10 +502,8 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
     else:
         row["world_origin"] = centre
         row["world_axes"] = axis_vectors
-        row["rest_node_joint_frames"] = {
-            side: {"body": record.get("body_" + side, ""),
-                   "matrix": _rest_node_joint_frame(frames.get(record.get("body_" + side)), axes, centre)}
-            for side in ("a", "b")}
+        row["rest_node_joint_frames"] = local_frames(record, frames, axes, centre)
+        project_setup(row, frames, preview.reference, origin, rotation)
         lines = preview.result["lines"]
 
     def world(point):

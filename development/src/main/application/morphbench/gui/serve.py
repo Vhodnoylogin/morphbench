@@ -418,10 +418,15 @@ class WebServer:
                 if key is not None:
                     bench.open_entry(key, self._root_required(query), with_morphs)
                 skeleton = query.get("skeleton")
+                hkx = query.get("hkx")
+                if hkx and (not skeleton or Path(hkx).suffix.lower() != ".hkx" or not bench.env.allows(hkx)):
+                    raise PermissionError(t("workspace.invalid", field="HKX path"))
                 if skeleton:
                     if not bench.env.allows(skeleton):
                         raise PermissionError(t("workspace.invalid", field="skeleton path"))
                     bench.open_skeleton(skeleton)
+                    if hkx:
+                        bench.open_ragdoll(hkx)
                 if query.get("mode") is not None:
                     bench.workspace_mode(query.get("mode"))
                 enabled_mode = bench.workspace_state()["mode"] in bench.workspace_modes()

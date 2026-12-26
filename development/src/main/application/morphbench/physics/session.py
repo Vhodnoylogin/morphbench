@@ -6,6 +6,7 @@ from hashlib import sha256
 import numpy as np
 
 from .chains import find_chains
+from .fsmp.reference import reference_source
 from ..common.environment import _canonical
 from ..common.frames import node_matrix
 from ..common.numbers import finite_number as _finite
@@ -233,9 +234,15 @@ class PhysicsSession:
         return {"frames": result, "bindings": bindings, "sha256": model.source_sha256,
                 "identity": self._physics_nif_identity()}
 
+    def fsmp_reference_source(self):
+        """Animation reference applied on a separate copy of the NIF hierarchy."""
+        return reference_source(self.rig)
+
     def physics_envelopes(self, kind=None):
+        kind = self.physics_kind() if kind is None else kind
         return self._physics_owner(kind).envelopes(
             self.slots_anchors(), mesh_source=self.fsmp_mesh_source(),
+            reference=self.fsmp_reference_source() if kind == "fsmp" else None,
             weight=getattr(self, "_physics_weight", 0.0))
 
     def physics_evidence(self, *, runtime_evidence=None, runtime_stage=None, runtime_animation=None):

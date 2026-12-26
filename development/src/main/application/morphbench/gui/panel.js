@@ -453,14 +453,19 @@ class Panel {
     this.allBox = el("input", { type: "checkbox", on: { change: () => this.go({ root: this.rootInput.value }) } });
     this.allBox.checked = !srv.withMorphs;
     this.skeletonInput=el("input",{type:"text",class:"wide",value:bench.summary&&bench.summary.skeleton||"","aria-label":T.edSkeletonPath});
+    this.hkxInput=el("input",{type:"text",class:"wide",value:srv.hkxOverride||"",placeholder:T.edHkxAuto,"aria-label":T.edHkxPath});
+    this.skeletonInput.addEventListener("input",()=>{this.hkxInput.value="";});
     return el("section", null, [el("h2", { text: T.secModel }), current,
       el("label", { class: "mesh-search-label", for: "mesh-search", text: T.meshSearch }),
       this.modelSearch, this.modelCount, this.modelSelect,
       el("div", { class: "row", style: "margin-top:6px" }, [this.rootInput,
         el("button", { text: T.btnBrowse, on: { click: () => this.go({ root: this.rootInput.value }) } })]),
       el("div", { class: "row" }, [el("label", null, [this.allBox, T.lblWithoutMorphs])]),
-      el("details",null,[el("summary",{text:T.edSkeletonPath}),el("div",{class:"row"},[this.skeletonInput,
-        el("button",{text:T.edLoad,on:{click:()=>this.go({root:srv.root,skeleton:this.skeletonInput.value})}})])]),
+      el("details",null,[el("summary",{text:T.edSkeletonPath+" / HKX"}),
+        el("div",{class:"row"},[this.skeletonInput]),
+        el("label",{class:"muted"},[T.edHkxPath]),
+        el("div",{class:"row"},[this.hkxInput,
+          el("button",{text:T.edLoad,on:{click:()=>this.go({root:srv.root,skeleton:this.skeletonInput.value,hkx:this.hkxInput.value})}})])]),
       envLine, el("div", { class: "err", text: srv.error || "" })]);
   }
   refreshModelList() {
@@ -489,7 +494,10 @@ class Panel {
     params.tab = workspace.tab;
     if (this.modelSearch && this.modelSearch.value) params.meshSearch = this.modelSearch.value;
     if(this.app.addons&&this.app.addons.active&&params.addon===undefined)params.addon=this.app.addons.active;
-    if (params.skeleton === undefined) params.skeleton = this.bench.server?.skeletonOverride;
+    if (params.skeleton === undefined) {
+      params.skeleton = this.bench.server?.skeletonOverride;
+      if (params.skeleton && params.hkx === undefined) params.hkx = this.bench.server?.hkxOverride;
+    }
     if (this.allBox && params.all === undefined) params.all = this.allBox.checked ? "1" : "0";
     const q = [];
     for (const k in params) if (params[k] !== undefined && params[k] !== null && params[k] !== "") q.push(k + "=" + encodeURIComponent(params[k]));

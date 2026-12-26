@@ -18,7 +18,7 @@ exactly that much, and a picture drawn in that same frame cannot show it.
 The container - sections, fixup tables, which object is of which class - is read by PyNifly
 (`pyn.havok_packfile`, its reader of the Havok blobs of Fallout 4), so there is no second
 reading of the format here. Nothing in PyNifly decodes the three classes this module needs,
-so their fields are read here: the skeleton (the names of its bones), the mapper (the pairs
+so their fields are read here: the skeleton (names and animation reference pose), the mapper (the pairs
 and their transforms) and the ragdoll instance (which skeleton is the ragdoll). They are laid
 out as hk_2010.2.0-r1 lays them, the version every edition of Skyrim ships, and the offsets
 are worked out from the size of a pointer. The 64-bit files of Special Edition and VR are
@@ -28,6 +28,7 @@ the female one equals that of XP32's 64-bit skeleton_female.hkx to the last digi
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import struct
@@ -58,6 +59,8 @@ class _Layout:
         ref = 2 * ptr                                  # hkReferencedObject: vtable, two counters
         arr = ptr + 8                                  # hkArray: data, size, capacity and flags
         self.skeleton_bones = ref + ptr + arr          # past m_name and m_parentIndices
+        self.skeleton_parents = self.skeleton_bones - arr
+        self.skeleton_pose = self.skeleton_bones + arr
         self.bone_size = 2 * ptr                       # hkaBone: m_name and a bool, padded
         # hkaSkeletonMapperData holds an hkQsTransform and so starts on 16 bytes whatever the
         # width of a pointer: m_skeletonA, m_skeletonB, m_simpleMappings.
@@ -85,6 +88,7 @@ class _Packfile:
         if ptr not in (4, 8):
             raise ValueError(t("ragdoll.pointer", file=path, size=ptr))
         self.havok = havok
+        self.path = path
         self.pack = havok.parse_packfile(data)
         self.data = data
         self.base = self.pack.data_start
@@ -115,12 +119,18 @@ class _Packfile:
         at = self.pack.local.get(rel)
         return "" if at is None else self.pack.cstr(self.base + at)
 
-    def _transform(self, rel: int) -> np.ndarray:
+    def _transform(self, rel: int, *, animation=False) -> np.ndarray:
         """An hkQsTransform - translation, rotation, scale - as a 4x4 matrix."""
         tx, ty, tz, _ = self._floats(rel, 4)
         qx, qy, qz, qw = self._floats(rel + 16, 4)
         sx, sy, sz, _ = self._floats(rel + 32, 4)
-        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw) or 1.0
+        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if animation:
+            # FSMP converts hkQsTransform to NiTransform, which has a single scale (X).
+            if not all(map(math.isfinite, (tx, ty, tz, norm, sx, sy, sz))) or norm == 0 or min(sx, sy, sz) <= 0:
+                raise ValueError("Invalid animation transform")
+            sy = sz = sx
+        norm = norm or 1.0
         rot = np.asarray(self.havok.quat_to_matrix(qx / norm, qy / norm, qz / norm, qw / norm),
                          dtype=np.float64)
         m = np.eye(4)
@@ -132,16 +142,37 @@ class _Packfile:
     def objects(self, class_name: str) -> list[int]:
         return [o.rel for o in self.pack.objects_of(class_name)]
 
+    def _items(self, field: int, stride: int) -> tuple[int | None, int]:
+        at, count = self._array(field)
+        end = min(len(self.data), self.pack.hdrs["__data__"].local_fix)
+        if at is not None and (at < 0 or self.base + at + stride * count > end):
+            raise ValueError(t("ragdoll.unreadable", file=self.path, error="hkArray"))
+        return at, count
+
     def bones(self, skeleton: int) -> list[str]:
         """The names of the bones of an hkaSkeleton, in their order."""
-        at, count = self._array(skeleton + self.at.skeleton_bones)
+        at, count = self._items(skeleton + self.at.skeleton_bones, self.at.bone_size)
         if at is None:
             return []
         return [self._string(at + i * self.at.bone_size) for i in range(count)]
 
+    def animation_pose(self, skeleton: int, names: list[str]) -> dict[str, np.ndarray] | None:
+        """Local transforms from the animation side of the mapper. Optional for Havok."""
+        try:
+            parents, n = self._items(skeleton + self.at.skeleton_parents, 2)
+            poses, m = self._items(skeleton + self.at.skeleton_pose, 48)
+            if (parents is None or poses is None or not n or n != m or n != len(names)
+                    or not all(names) or len({name.casefold() for name in names}) != n
+                    or any(not -1 <= self._i16(parents + i * 2) < i for i in range(n))):
+                return None
+            return {name: self._transform(poses + i * 48, animation=True) for i, name in enumerate(names)}
+        except (struct.error, ValueError):
+            # A bad reference pose must not invalidate an otherwise usable ragdoll.
+            return None
+
     def mapper(self, rel: int) -> tuple[int | None, int | None, list[tuple[int, int, np.ndarray]]]:
         """Skeleton A, skeleton B and the simple pairs: bone of A, bone of B, aFromB."""
-        at, count = self._array(rel + self.at.mapper_simple)
+        at, count = self._items(rel + self.at.mapper_simple, self.at.simple_size)
         pairs = []
         for i in range(count if at is not None else 0):
             item = at + i * self.at.simple_size
@@ -167,6 +198,8 @@ class RagdollMap:
         self.offsets = {name: np.asarray(m, dtype=np.float64).reshape(4, 4)
                         for name, m in offsets.items()}
         self.ragdoll_bones = dict(ragdoll_bones or {})
+        self.source_sha256: str | None = None
+        self.animation_pose: dict[str, np.ndarray] | None = None
 
     @staticmethod
     def beside(skeleton) -> Path | None:
@@ -206,13 +239,18 @@ class RagdollMap:
         # The mapper the game drives the ragdoll with has the animation for A and the ragdoll
         # for B, and its aFromB is the ragdoll bone in the frame of the animation bone. A file
         # with only the opposite mapper says the same thing inverted.
-        for a, b, pairs in mappers:
-            if b == ragdoll and a not in (None, ragdoll):
-                return cls(path, *cls._pairs(path, pairs, pack.bones(a), pack.bones(b), False))
-        for a, b, pairs in mappers:
-            if a == ragdoll and b not in (None, ragdoll):
-                return cls(path, *cls._pairs(path, pairs, pack.bones(b), pack.bones(a), True))
-        raise ValueError(t("ragdoll.noMapper", file=path))
+        candidates = [(a, pairs, False) for a, b, pairs in mappers if b == ragdoll and a not in (None, ragdoll)]
+        candidates.extend((b, pairs, True) for a, b, pairs in mappers if a == ragdoll and b not in (None, ragdoll))
+        if not candidates:
+            raise ValueError(t("ragdoll.noMapper", file=path))
+        anim, pairs, inverted = candidates[0]
+        names = pack.bones(anim)
+        result = cls(path, *cls._pairs(path, pairs, names, pack.bones(ragdoll), inverted))
+        result.source_sha256 = hashlib.sha256(pack.data).hexdigest()
+        if (len(set(ragdolls)) == 1 and {item[0] for item in candidates} == {anim}
+                and {anim, ragdoll} <= set(pack.objects("hkaSkeleton"))):
+            result.animation_pose = pack.animation_pose(anim, names)
+        return result
 
     @staticmethod
     def _pairs(path, pairs, anim: list[str], rag: list[str], inverted: bool):

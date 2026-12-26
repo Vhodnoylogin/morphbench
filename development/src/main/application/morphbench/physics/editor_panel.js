@@ -22,6 +22,24 @@ function fsmpBindingNote(bindings, preview, currentMesh) {
 
 const layerNames={havok:"Havok",cbpc:"CBPC",fsmp:"FSMP"};
 const layerColours={cbpc:"#ff92cc",fsmp:"#6ee4b1"};
+const setupColour="#ffbf62";
+
+function fsmpSetupNote(result,group) {
+  const info=result?.fsmp_reference;
+  if(!info||info.state==="absent")return T.edHkxAbsent;
+  if(info.state!=="ready")return T.edHkxInvalid;
+  const lines=[say(T.edHkxSource,{file:info.file,matched:info.matched,bones:info.bones})];
+  const joints=result.records.filter(row=>row.type==="limits"&&(!group||row.group===group));
+  const resolved=joints.filter(row=>row.setup_on_nif);
+  if(joints.length)lines.push(say(T.edHkxCount,{ready:resolved.length,total:joints.length}));
+  if(resolved.length) {
+    const largest=resolved.reduce((a,b)=>a.setup_on_nif.shift_gu>=b.setup_on_nif.shift_gu?a:b);
+    const {side,shift_gu,turn_deg}=largest.setup_on_nif;
+    lines.push(say(T.edHkxDelta,{body:largest["body_"+side],side:side.toUpperCase(),
+      shift:shift_gu.toFixed(5),turn:turn_deg.toFixed(4)}));
+  }
+  return lines.join("\n");
+}
 
 class EditorPanel {
   constructor(app,root) {
@@ -265,6 +283,12 @@ class EditorPanel {
       this.root.querySelector(".session-section"));
     this.fsmpBindingNote=el("p",{"data-mode":"physics",class:"muted fsmp-binding-note","aria-live":"polite"});
     this.root.insertBefore(this.fsmpBindingNote,this.root.querySelector(".session-section"));
+    this.showSetup=el("input",{type:"checkbox",on:{change:()=>this.app.draw()}});
+    this.showSetup.checked=true;
+    this.setupNote=el("div",{class:"muted fsmp-binding-note","aria-live":"polite"});
+    this.setupLabel=el("label",{style:"color:"+setupColour},[this.showSetup,el("span",{text:T.edHkxKey})]);
+    this.setupBox=el("div",null,[this.setupLabel,this.setupNote]);
+    this.root.insertBefore(el("div",{"data-mode":"physics"},[this.setupBox]),this.root.querySelector(".session-section"));
     const section=this.section("physics","configuration",T.edPhysics);
     this.drafts=new Map();
     this.configUpload=el("input",{type:"file",accept:".xml,.txt","aria-label":T.edImport,on:{change:()=>this.importPhysics()}});
@@ -362,6 +386,7 @@ class EditorPanel {
     this.groups.disabled=this.filter.disabled=!config;
     const note=kind==="fsmp"&&this.bench.summary?.nif ? fsmpBindingNote(state.nifFsmpBindings,config,state.nifIdentity) : "";
     if(this.fsmpBindingNote.textContent!==note)this.fsmpBindingNote.textContent=note;
+    if(this.setupBox)this.setupBox.hidden=kind!=="fsmp"||!config;
     this.contactControls.hidden=kind!=="cbpc";
     if(this.contactWeight!==document.activeElement)this.contactWeight.value=String(state.previewWeight);
     if(!config) {
@@ -409,6 +434,12 @@ class EditorPanel {
     if(!this.rawDirty)this.source.value=this.bench.physics_export();
     const result=this.preview(kind);
     const records=result.records||[];
+    if(this.setupBox&&kind==="fsmp") {
+      const group=this.bench.workspace_state().tab==="configuration"?this.groups.value:"";
+      this.setupLabel.hidden=!records.some(row=>row.setup_on_nif);
+      this.setupNote.textContent=fsmpSetupNote(result,group);
+      this.setupNote.title=result.fsmp_reference?.sha256||"";
+    }
     const warnings=[...(state.warnings||[]),...(result.warnings||[])];
     const notes=new Set(warnings.map((warning)=>warning.message||warning.code||String(warning)));
     if(records.some((record)=>record.declared_linear_equilibrium!==undefined))notes.add(T.edLinearEquilibrium);
@@ -496,13 +527,17 @@ class EditorPanel {
     const result=this.preview(kind),state=this.bench.workspace_state();
     if(!result.records.length)return;
     const group=state.mode==="physics"&&state.tab==="configuration"&&kind===this.bench.physics_kind()?this.groups.value:"";
-    const wanted=new Set(),points=[];
+    const wanted=new Set(),points=[],setup=[];
     for(const record of result.records) {
       if(group&&record.group!==group)continue;
       wanted.add(record.id);
       if(record.world_endpoints)points.push(...record.world_endpoints);
       const origin=record.world_origin??record.mesh_guide?.origin;
       if(origin)points.push(origin);
+      if(kind==="fsmp"&&this.showSetup?.checked&&record.setup_on_nif&&record.world_origin) {
+        const [x,y]=project(record.setup_on_nif.origin),[u,v]=project(record.world_origin);
+        setup.push("M"+u+" "+v+"L"+x+" "+y+"m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0");
+      }
     }
     const colour=layerColours[kind];
     for(const [lines,guide] of [[result.lines,false],[result.mesh_lines,true]]) {
@@ -524,6 +559,7 @@ class EditorPanel {
       add("path",{"data-points":kind,d:path.join(""),stroke:colour,fill:"none",
         "stroke-linecap":"round","stroke-width":kind==="cbpc"?5:2});
     }
+    if(setup.length)add("path",{"data-setup":"hkx",d:setup.join(""),fill:"none",stroke:setupColour,"stroke-width":1.6});
   }
   drawOverlay() {
     this.overlay.textContent="";

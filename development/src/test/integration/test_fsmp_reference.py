@@ -20,7 +20,7 @@ from test_workspace_integration import run_browser
 
 
 def skeleton(ptr=8, *, backward=False, duplicate=False, truncated=False, bad_parent=False,
-             rotation=quat_z(30), scale=(.5, .5, .5), ambiguous=False, move=2):
+             rotation=quat_z(30), scale=(.5, .5, .5), ambiguous=False, translation=(2, 1, 3)):
     """Distinct local pose, mapper and NIF. Camera is a second root. Helper is NIF-only."""
     p = Packfile(ptr)
     rag = p.skeleton("Ragdoll", ["A", "B"])
@@ -33,7 +33,7 @@ def skeleton(ptr=8, *, backward=False, duplicate=False, truncated=False, bad_par
     struct.pack_into("<12f", p.data, poses, 41, 23, -17, 0, *quat_z(-90), 1.25, 1.25, 1.25, 0)
     struct.pack_into("<12f", p.data, poses + 48, 0, 0, 0, 0, *quat_z(0), 1, 1, 1, 0)
     if not truncated:
-        struct.pack_into("<12f", p.data, poses + 96, move, 1, 3, 0, *rotation, *scale, 0)
+        struct.pack_into("<12f", p.data, poses + 96, *translation, 0, *rotation, *scale, 0)
     pairs = [(0, 0, (100., 200., 300.), quat_z(20), (1., 1., 1.))]
     a, b = (rag, anim) if backward else (anim, rag)
     p.mapper(a, b, pairs)
@@ -147,7 +147,7 @@ class ReferenceTests(HkxCase):
         baseline = self.preview(xml())
         self.assertEqual(baseline["fsmp_reference"]["state"], "absent")
         for options in [dict(duplicate=True), dict(truncated=True), dict(bad_parent=True),
-                        dict(rotation=(0, 0, 0, 0)), dict(move=float("nan")),
+                        dict(rotation=(0, 0, 0, 0)), dict(translation=(float("nan"), 1, 3)),
                         dict(scale=(0, 1, 1)), dict(ambiguous=True)]:
             with self.subTest(options=options):
                 self.bench.open_ragdoll(self.write(skeleton(**options)))
@@ -157,6 +157,45 @@ class ReferenceTests(HkxCase):
                 self.assertEqual(preview["fsmp_reference"]["state"], "invalid_pose")
                 self.assertEqual(preview["records"], baseline["records"])
         self.assert_mirror()
+
+    def test_se_and_vr_measured_poststep_offsets(self):
+        """Replay local controls from real hands, without distributing any game files."""
+        fixture = common.HERE / "game/fixtures/hand-physics/fsmp-poststep.json"
+        observations = json.loads(fixture.read_bytes())
+        cases = set()
+        for sample in observations["series"]:
+            edition, pose, side = (sample[k] for k in ("edition", "pose", "frame"))
+            cases.add((edition, pose, side))
+            with self.subTest(edition=edition, pose=pose, frame=side):
+                info = observations["skeletons"][edition]
+                local = np.eye(4)
+                local[:3] = info["local"]
+                self.rig.matrices.update(A=np.eye(4), CME=np.eye(4), B=local)
+                q = observations["poses"][pose]
+                raw = skeleton(translation=q[:3], rotation=q[3:], scale=(1, 1, 1))
+                self.bench.open_ragdoll(self.write(raw))
+                text = xml() if side == "B" else xml(
+                    "A", origin='<origin x="0.05" y="0.08" z="1.6"/>',
+                    basis='<basis x="0" y="0.087155743" z="0" w="0.9961947"/>')
+                row, = self.preview(text)["records"]
+                self.assertEqual(sample["observations"], 16)
+                for key, scale, measured in zip("ab", sample["scales"], sample["offsets"], strict=True):
+                    predicted = np.array(row["setup_node_joint_frames"][key]["matrix"])
+                    predicted[:3, 3] *= scale
+                    delta = predicted[:3, 3] - np.array(measured)[:, 3]
+                    self.assertLess(np.linalg.norm(delta), info["maxGU"])
+                    rot = predicted[:3, :3].T @ np.array(measured)[:, :3]
+                    sine = np.linalg.norm(rot - rot.T) / np.sqrt(8)
+                    angle = np.degrees(np.arctan2(sine, (np.trace(rot) - 1) / 2))
+                    self.assertLess(angle, info["maxDeg"])
+                if edition == "vr" or pose == "middle":
+                    opposite = row["setup_on_nif"]["side"]
+                    baseline = np.array(row["rest_node_joint_frames"][opposite]["matrix"])
+                    i = "ab".index(opposite)
+                    error = baseline[:3, 3] * sample["scales"][i] - np.array(sample["offsets"][i])[:, 3]
+                    self.assertGreater(np.linalg.norm(error), .24)
+        self.assertEqual(cases, {(ed, pose, frame) for ed in ("se", "vr")
+                                 for pose, frame in ((ed, "A"), (ed, "B"), ("middle", "B"))})
 
     def test_invalid_or_disconnected_nif_hierarchy_and_stale_recipe(self):
         self.bench.open_ragdoll(self.write(skeleton()))
@@ -253,7 +292,7 @@ class ReferenceTests(HkxCase):
         path = self.write(skeleton())
         self.bench.open_ragdoll(path)
         a = self.preview(xml())
-        self.bench.open_ragdoll(self.write(skeleton(move=7)))
+        self.bench.open_ragdoll(self.write(skeleton(translation=(7, 1, 3))))
         b = self.bench.physics_envelopes()
         self.assertNotEqual(a["fsmp_reference"]["sha256"], b["fsmp_reference"]["sha256"])
         self.assertNotEqual(a["records"][0]["setup_on_nif"], b["records"][0]["setup_on_nif"])

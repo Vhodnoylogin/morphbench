@@ -253,6 +253,26 @@ class TestMorphSetLookup(unittest.TestCase):
         self.assertEqual(ms.for_morph("Z"), {})
         self.assertEqual(ms.empty(), [])
 
+    def test_single_name_lookup_is_bounded_and_tracks_edits(self):
+        ms = common.morph_set()
+        with tempfile.TemporaryDirectory() as folder:
+            bench = common.bench(folder, common.sample_model(), ms)
+            keys = ms.by_shape["body"] = dict.fromkeys(f"key{i}" for i in range(1000))
+            observed = []
+            collect = ms._name_set
+
+            def capture(requested):
+                found = collect(requested)
+                observed.append(len(found))
+                return found
+
+            ms._name_set = capture
+            self.assertTrue(bench.has_morph("key999"))
+            del keys["key999"]
+            self.assertFalse(bench.has_morph("key999"))
+            self.assertFalse(bench.has_morph(None))
+            self.assertEqual(observed, [1, 0])
+
     def test_names_follow_current_shape_maps(self):
         ms = common.morph_set()
         with tempfile.TemporaryDirectory() as folder:
@@ -304,6 +324,8 @@ class TestMorphSetLookup(unittest.TestCase):
             for source in (filtered, ms, adapter):
                 with self.subTest(source=type(source)):
                     bench = common.bench(folder, common.sample_model(), source)
+                    self.assertTrue(bench.has_morph("Up"))
+                    self.assertFalse(bench.has_morph("Wide"))
                     self.assertEqual(bench.summary()["morphs"], 2)
                     self.assertEqual(bench.missing_morphs(["Wide", "Up"]), ["Wide"])
                     self.assertEqual(bench.set_slider("Up", 1), {"Up": 1.0})

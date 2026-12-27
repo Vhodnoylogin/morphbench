@@ -34,6 +34,7 @@ class BenchMirror {
       ? raw.bodies.map((b) => new ColliderMesh("colliders:" + b.bone, b, b.bone)) : null;
     this._bumperMesh = raw && raw.bumper ? new ColliderMesh("colliders:bumper", raw.bumper) : null;
     this.view = new ViewMirror(data.settings, data.presets, data.view);
+    this._indexedRows=this._visibilityIndex=null;
     this._fileVisibility = data.fileVisibility || {source:this.summary?this.summary.nif:null,scope:"nif-file",runtimeEvaluated:false,complete:false,shapes:[]};
     this._sliders = new Map();
     this.set_sliders(data.sliders);
@@ -108,10 +109,20 @@ class BenchMirror {
     if(typeof on!=="boolean"||typeof show_hidden!=="boolean")throw new Error(T.visibilityPolicyInvalid);
     this.view.respectFileVisibility=on;this.view.showFileHidden=show_hidden;return this.view_state();
   }
-  _inspection_exclusion(name) {
+  _visibilityRow(name) {
+    const rows=this._fileVisibility.shapes;
+    if(this._indexedRows!==rows) {
+      // A file snapshot lasts until load(). Preserve the first match for duplicate names.
+      this._indexedRows=rows;
+      this._visibilityIndex=new Map();
+      for(const row of rows) if(!this._visibilityIndex.has(row.name)) this._visibilityIndex.set(row.name,row);
+    }
+    return this._visibilityIndex.get(name);
+  }
+  _inspection_exclusion(name,row) {
     if(!this.view.is_visible(name))return "viewer-hidden";
     if(!this.view.respectFileVisibility)return null;
-    const row=this._fileVisibility.shapes.find((item)=>item.name===name);
+    if(row===undefined)row=this._visibilityRow(name);
     if(!row||row.complete!==true||!["visible","hidden"].includes(row.state))return "file-unknown";
     if(row.state==="hidden"&&!this.view.showFileHidden)return "file-hidden";
     return null;
@@ -119,9 +130,9 @@ class BenchMirror {
   file_visibility() {
     const base=this._fileVisibility,counts={visible:0,hidden:0,unknown:0,viewerVisible:0,inspectionVisible:0};
     const shapes=this.shape_names().map((name)=>{
-      const original=base.shapes.find((item)=>item.name===name),row=original?JSON.parse(JSON.stringify(original)):
+      const original=this._visibilityRow(name),row=original?JSON.parse(JSON.stringify(original)):
         {block:-1,localFlags:null,localHidden:null,ancestors:[],ancestryComplete:false,complete:false,inheritedHidden:null,effectiveHidden:null,state:"unknown",issues:["not-read"]};
-      const exclusion=this._inspection_exclusion(name);
+      const exclusion=this._inspection_exclusion(name,original);
       Object.assign(row,{name,viewerVisible:this.view.is_visible(name),inspectionVisible:exclusion===null,exclusion});
       counts[row.state]++;counts.viewerVisible+=Number(row.viewerVisible);counts.inspectionVisible+=Number(row.inspectionVisible);return row;
     });

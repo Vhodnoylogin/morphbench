@@ -1,5 +1,6 @@
 """Generate the two-actor Skyrim Autotest plan. This module never starts the game."""
 import argparse
+from copy import deepcopy
 import json
 from pathlib import Path
 
@@ -14,9 +15,46 @@ REALM = "0x0A01A5C6"
 # Papyrus MoveTo expects Float values. Integers can return called=true without moving an ACHR.
 OFFSETS = ((-110.0, 130.0, 0.0), (110.0, 130.0, 0.0))
 
+# Exact 3BA selection used for the moving hand controls. The verifier also
+# checks the NIF hash, vertex identities, raw weights and bone indices.
+PASS_VERTICES = (
+    8, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 311, 312,
+    313, 315, 374, 382, 389, 441, 454, 687, 693, 1018, 1033, 1323, 1324, 1326, 1327, 1328, 1330,
+    1331, 1332, 1333, 1334, 1380, 1381, 1382, 1384, 1385, 1388, 1410, 1411, 1413, 1415, 1416,
+    1417, 1486, 1488, 1490, 1491, 1576, 1577, 1579, 1582, 1585, 1589, 1599, 1601, 1614, 1615,
+    1616, 1617, 1618, 1619, 1742, 1748, 1763, 1765, 1766, 1767, 1962, 1967, 2144, 2153, 2211,
+    2219, 2245, 2252, 2634, 2638, 2776, 2781, 3185, 3193, 3227, 3231, 3813, 3814, 4106, 4110,
+    4136, 4146, 4319, 4326, 4420, 4435, 4439, 4446
+)
+PASS_NODES = (
+    "NPC Spine2 [Spn2]", "CME Spine2 [Spn2]", "CME L Shoulder",
+    "NPC L Clavicle [LClv]", "CME L Clavicle [LClv]", "NPC L UpperArm [LUar]",
+    "CME L UpperArm [LUar]", "NPC L Forearm [LLar]", "CME L Forearm [LLar]",
+    "NPC L Hand [LHnd]", "CME R Shoulder", "NPC R Clavicle [RClv]",
+    "CME R Clavicle [RClv]", "NPC R UpperArm [RUar]", "CME R UpperArm [RUar]",
+    "NPC R Forearm [RLar]", "CME R Forearm [RLar]", "NPC R Hand [RHnd]",
+)
+# Player-relative X, Y, Z in the two test cells. Move the actors and their
+# position checks together. Never swap actor IDs, bones or stimuli.
+PASS_OFFSETS = {
+    "se": ((-270.0, 25.0, 0.0), (-270.0, -135.0, 0.0)),
+    "vr": ((-12.0, -140.0, 0.0), (115.0, 10.0, 0.0)),
+}
 
-def plan(edition, *, engines=True, player_only=False, pose_window=False):
+
+def plan(edition, *, engines=True, player_only=False, pose_window=False, geometry_pass=False, swap=False):
     vr = edition == "vr"
+    if swap and not (geometry_pass and vr):
+        raise ValueError("Swapping is defined for the VR hand pass only")
+    if geometry_pass and player_only:
+        raise ValueError("The geometry pass requires both hand rigs")
+    if geometry_pass:
+        engines = False
+    offsets = PASS_OFFSETS[edition] if geometry_pass else OFFSETS
+    if swap:
+        offsets = offsets[::-1]
+    origin = (5578.38, -17423.75, 4506.60) if vr else (-363.27, 2035.24, 6976.35)
+    tolerance = 70 if vr and geometry_pass else 90
     cell = "RealmLorkhan" if vr else "QASmoke"
     # Pinned full plugins only. Stop at lookup if the load order changed.
     refs = [f"0x{(0x0B if vr else 0x0D):02X}{local:06X}" for local in ACTORS]
@@ -38,15 +76,24 @@ def plan(edition, *, engines=True, player_only=False, pose_window=False):
             request["self"] = {"form": target}
         add(name, "papyrus", request, called=True, **expected)
 
-    def sample(label, ref):
+    def sample(label, ref, repeats=0):
         number = int(ref, 16)
         expected = {"result.actor.form": number, "result.truncated": False}
         if number != 20:
             expected.update({"result.actor.plugin": PLUGIN, "result.actor.localId": number & 0xffffff})
-        step = add(f"Native {label} {number:#x}", "test-extension",
-                   dict(extension="autotest.havok", version="1.1.0" if pose_window else "1.0.0",
-                        operation="sample", request={"targetFormId": number}), **expected)
-        step["timeout"] = 20
+        request = dict(targetFormId=number)
+        provider, version = "autotest.havok", "1.1.0" if pose_window else "1.0.0"
+        if geometry_pass:
+            provider, version = "autotest.geometry-pass", "1.0.3"
+            request["selection"] = dict(includeHavok=True)
+            if number != 20:
+                request["selection"].update(contains="(00000D6C)", indices=list(PASS_VERTICES),
+                                            nodes=list(PASS_NODES), topology=True)
+        name = f"Native {label} {number:#x}"
+        for i in range(repeats + 1):
+            args = dict(extension=provider, version=version, operation="sample", request=deepcopy(request))
+            step = add(name if i == repeats else f"Pass {i} {name}", "test-extension", args, **expected)
+            step["timeout"] = 20
 
     def probe(engine, ref, label):
         ready = "sinkReady" if engine == "cbpc" else "ready"
@@ -58,12 +105,12 @@ def plan(edition, *, engines=True, player_only=False, pose_window=False):
         step["assert"].append(dict(path="result.actor.runtimeHandle", min=1))
         step["timeout"] = 20
 
-    def pose(label, targets=(), **expected):
+    def pose(label, targets=(), *, repeats=0, **expected):
         nodes = [dict(name=n, ref=r, firstPerson=False) for r in refs for n in NODES]
         step = add(label, "inspect", dict(kind="world_observer", action="snapshot", refs=refs,
                                          nodes=nodes, timeoutMs=2600), **expected)
         for ref in targets:
-            sample(label, ref)
+            sample(label, ref, repeats)
         return step
 
     checks = {"playerLoaded": True, "cell.editorId": cell}
@@ -91,8 +138,8 @@ def plan(edition, *, engines=True, player_only=False, pose_window=False):
     for local, ref in zip(ACTORS, refs):
         call(f"Resolve {local:06X}", "GetFormFromFile", [local, PLUGIN], **{"returned.formId": ref})
     # No player transition in VR. These are persistent ACHR references, never NPC bases.
-    if vr:
-        for ref, offset in zip(refs, OFFSETS):
+    if vr or geometry_pass:
+        for ref, offset in zip(refs, offsets):
             call("Move fixture " + ref, "MoveTo", [{"form": "0x14"}, *offset, False], target=ref)
     checks = {f"refs.{i}.loaded3D": True for i in range(2)}
     for i, ref in enumerate(refs):
@@ -103,13 +150,13 @@ def plan(edition, *, engines=True, player_only=False, pose_window=False):
     checks.update({f"nodes.{i}.status": "available" for i in range(len(NODES)*2)})
     first = pose("Both hand rigs loaded", refs, **checks)
     first.update(poll=True, timeout=30)
-    for i, offset in enumerate(OFFSETS):
+    for i, offset in enumerate(offsets):
         first["assert"].append(dict(path=f"refs.{i}.identity.runtimeHandle", min=1))
-        if vr:
-            for j, base in enumerate((5578.38, -17423.75, 4506.60)):
+        if vr or geometry_pass:
+            for j, base in enumerate(origin):
                 path = f"refs.{i}.position.{j}"
-                first["assert"].extend([dict(path=path, min=base+offset[j]-90),
-                                        dict(path=path, max=base+offset[j]+90)])
+                first["assert"].extend([dict(path=path, min=base+offset[j]-tolerance),
+                                        dict(path=path, max=base+offset[j]+tolerance)])
     if engines:
         inspect_player()
     for i in range(3):
@@ -134,12 +181,14 @@ def plan(edition, *, engines=True, player_only=False, pose_window=False):
             call("Push disposable witness " + label, "PushActorAway", [{"form": ref}, 2.5],
                  target="0x00000014", timeout=4000)
         for n in range(8 if vr else 7):
-            pose(f"Motion {label} sample {n}", [ref] if n % 2 == 0 else ())
+            # Retrieve the preceding lighting pass during the first moving sample.
+            pose(f"Motion {label} sample {n}", [ref] if n % 2 == 0 else (),
+                 repeats=4 if geometry_pass and n == 0 else 0)
             # The bodies are detached before the push. Arm exactly once after activation.
-            if vr and n == 0:
+            if vr and not geometry_pass and n == 0:
                 observe("Open bounded capture", "actor.contact_capture", afterSequence=0,
                         maximumSamples=256, captureWindowSeconds=.55)
-            if vr and n == 2:
+            if vr and not geometry_pass and n == 2:
                 observe("Inspect callbacks", "actor.contacts", afterSequence=0, maximumSamples=256)
         if engines:
             for n in range(2):
@@ -155,8 +204,15 @@ if __name__ == "__main__":
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--havok-only", action="store_true")
     variant.add_argument("--player-only", action="store_true")
+    variant.add_argument("--geometry-pass", action="store_true", help="Moving hand scene with Geometry Pass 1.0.3")
+    parser.add_argument("--swap", action="store_true", help="Exchange the two VR test positions and their checks")
     args = parser.parse_args()
+    if args.swap and (args.edition != "vr" or not args.geometry_pass):
+        parser.error("--swap requires vr --geometry-pass")
+    if args.pose_window and args.geometry_pass:
+        parser.error("Geometry Pass already supplies the pose window")
+    scenario = plan(args.edition, engines=not args.havok_only, player_only=args.player_only,
+                    pose_window=args.pose_window, geometry_pass=args.geometry_pass, swap=args.swap)
     with args.output.open("x", encoding="utf-8") as output:
-        json.dump(plan(args.edition, engines=not args.havok_only, player_only=args.player_only,
-                       pose_window=args.pose_window), output, indent=2)
+        json.dump(scenario, output, indent=2)
         output.write("\n")

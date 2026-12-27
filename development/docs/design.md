@@ -7,16 +7,19 @@ For a running instance use the documented [HTTP routes](application/docs/http.md
 and launch through the MO2 bridge when the virtual filesystem is needed.
 File-based calculations use the Application CLI.
 
-## What the module is
+## What the workbench does
 
-A workbench for Skyrim meshes and named morphs, run outside the game. It opens a `.nif`, reads the
-sliders from the `.tri` beside it, applies any set of values and answers in numbers: what a slider
-tears, how far the geometry now reaches, whether the collision capsules still cover the skin.
-It writes two things and each into a **new** file:
-corrected bounding spheres and fitted collision capsules. The development Physics workspace also supports static FSMP and CBPC inspection.
+MorphBench opens a Skyrim NIF, reads TRI morphs and inspects the deformed
+geometry. The **Physics** tab places Havok, CBPC and FSMP layers in the same
+scene. Users can save a combined workspace and reopen it, or export edited
+assets separately as NIF, TXT and XML. BodySlide remains responsible for
+building bodies and creating morphs.
 
-It does not author morphs and does not build bodies. BodySlide does that; there is no reason to
-repeat it.
+The NIF pose supplies the displayed mesh. An explicitly selected or adjacent
+animation skeleton HKX can supply the FSMP reference pose. The
+[game checks](../src/test/game/README.md) distinguish the reference pose,
+the physical body after a solver step and the skinning palette sampled in the
+lighting pass. These measurements have different coordinate systems and times.
 
 ## Application boundary
 
@@ -38,9 +41,8 @@ Keep Config defaults isolated per instance. Supply recipe identity and plugin st
 explicitly to validators. Preserve CLI, HTTP (including /web/*), SDK and plugin interfaces.
 See [preset restoration](../../architecture/graph/functional/morphbench-preset-w4.md).
 
-A fourth, smaller rule with the same weight: **the bench never writes over what it read.** Meshes
-and skeletons belong to somebody else's mod. `bounds_write` and `collider_save` insist on a new
-file, and edits travel as a mod of their own.
+Keep source meshes and skeletons intact. `bounds_write` and `collider_save`
+require a new path. The new files can be installed in a separate mod.
 
 ## Source layout
 
@@ -48,7 +50,10 @@ See the [module map](../src/main/application/morphbench/README.md).
 Shared geometry and file readers in `common` are independent of the GUI.
 `physics/workspace.py` prepares a detached preview. CBPC owns its contact
 interpolation, FSMP its joint frames, and Havok the distinction between bone and
-body coordinates. `physics/chains.py` is shared by the two chain exporters.
+body coordinates. The chain exporters share `physics/common/chains.py`.
+`physics/common/geometry.js` contains their shared projection primitives.
+Cross-domain data helpers belong in `common`. The module map covers the
+Python imports preserved for existing tools.
 `plugins` owns SDK sessions and package storage. The runtime plugin directory is
 separate from this source package. Legacy `presenters` paths alias the canonical
 module objects. The page, PNG renderer and host window live under `gui`.
@@ -141,17 +146,11 @@ to form the last part of its key. `mb.catalogue_keys()` exposes both generated a
 explicit keys to the translation tests. `i18n.CATALOGUE` also reads `MORPHBENCH_LANG`
 at first import so messages emitted before settings load respect that override.
 
-**`mb.WITHHELD` holds two finished commands out of the parser, and the code behind them is
-not dead.** `chains` and `physics` - bone chains and the SMP/CBPC settings written from them -
-are complete, checked and translated. They are not offered in this release because the tool
-that consumes them is not finished; they go out with the one that brings swinging physics to
-its first consumer. `offered()` is what `main()` walks, `COMMANDS` is what `catalogue_keys()`
-walks, and the difference is deliberate: a withheld command keeps its help text, and a text
-that stops being checked rots. So do not delete `cmd_chains`, `cmd_physics`,
-`morphbench/physics/fsmp/__init__.py`, `morphbench/physics/cbpc/__init__.py`, `morphbench/physics/chains.py`, their locale files or their
-suites because nothing reaches them - `WITHHELD` is what nothing reaches them through, and
-emptying that tuple brings all of it back at once. `development/src/test/integration/test_physics.py::TestWithheld` is
-the check that says so.
+`mb.WITHHELD` excludes the legacy chain generators `chains` and `physics`
+from the CLI. `offered()` drives the argument parser, while `catalogue_keys()`
+reads all of `COMMANDS`, including those generators. The supported
+`workspace` command and the three physics editors have their own entry points.
+See `development/src/test/integration/test_physics.py::TestWithheld`.
 
 **`ColliderSet` keeps two frames per bone, and `fit` takes a `matrix`.** `matrix(bone)` is the
 node; `body_matrix(bone)` is where the game stands the bone's body - the node times the ragdoll

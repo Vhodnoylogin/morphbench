@@ -14,6 +14,7 @@ from test_ragdoll import HkxCase, Packfile, quat_z, turn_z
 GAME = common.HERE / "game"
 with patch.object(sys, "path", [str(GAME), *sys.path]):
     from engines import FingerSettings, RF11, RF12, inspect_constraint, post_centres, setup_error
+    from scenario import plan
     from verify_hands import finger_reference, finger_setup
     from verify_motion import HandMotion, check_stream, hand_gaps, pass_palette, topology
 
@@ -233,3 +234,48 @@ class MotionTests(unittest.TestCase):
                 post_centres(dict(joint, frameOffsetA=dict(frame(), rotation=bad)), bodies)
         with self.assertRaises(ValueError):
             post_centres(dict(joint, upper=[float("inf"), 4, 0]), bodies)
+
+
+class MotionScenario(unittest.TestCase):
+    def test_vr_actors_and_position_checks_swap_together(self):
+        def positions(swap):
+            steps = plan("vr", geometry_pass=True, swap=swap)["steps"]
+            self.assertEqual(len(steps), 52)
+            moves = [s["args"] for s in steps if s["args"].get("function") == "MoveTo"]
+            self.assertEqual([m["self"]["form"] for m in moves], ["0x0B000900", "0x0B000901"])
+            checks = next(s["assert"] for s in steps if s["name"] == "Both hand rigs loaded")
+            result = []
+            for i, move in enumerate(moves):
+                offset = move["args"][1:4]
+                result.append(offset)
+                for j, base in enumerate((5578.38, -17423.75, 4506.60)):
+                    self.assertIs(type(offset[j]), float)
+                    limits = [a for a in checks if a["path"] == f"refs.{i}.position.{j}"]
+                    self.assertEqual(len(limits), 2)
+                    self.assertAlmostEqual(limits[0]["min"], base + offset[j] - 70)
+                    self.assertAlmostEqual(limits[1]["max"], base + offset[j] + 70)
+            return result
+
+        self.assertEqual(positions(True), [[115., 10., 0.], [-12., -140., 0.]])
+        self.assertEqual(positions(True), positions(False)[::-1])
+        with self.assertRaises(ValueError):
+            plan("se", geometry_pass=True, swap=True)
+
+    def test_pass_selection_is_complete_and_scoped_to_the_fixture(self):
+        for edition, count in (("se", 48), ("vr", 52)):
+            steps = plan(edition, geometry_pass=True)["steps"]
+            self.assertEqual(len(steps), count)
+            self.assertEqual(sum(s["name"].startswith("Pass ") for s in steps), 8)
+            calls = [s["args"] for s in steps if s["tool"] == "test-extension"]
+            self.assertEqual(len(calls), 21)
+            for call in calls:
+                self.assertEqual((call["extension"], call["version"]), ("autotest.geometry-pass", "1.0.3"))
+                request = call["request"]
+                selection = request["selection"]
+                if request["targetFormId"] == 20:
+                    self.assertEqual(selection, {"includeHavok": True})
+                    continue
+                self.assertTrue(selection["topology"] and selection["includeHavok"])
+                self.assertEqual(selection["contains"], "(00000D6C)")
+                self.assertEqual(len(set(selection["indices"])), 104)
+                self.assertEqual(len(set(selection["nodes"])), 18)

@@ -58,6 +58,9 @@ def names(folder, count):
     full = sliders + ["missing"]
     amounts = cycle((0.5, 1.0))  # change the geometry on every call
     values = {sliders[0]: 1.0}
+    if not bench.has_morph(sliders[-1]) or bench.has_morph("missing"):
+        raise ValueError("Morph lookup disagrees with the fixture")
+    measure(f"has_morph last {count}", lambda: bench.has_morph(sliders[-1]))
     measure(f"missing_morphs {count}", lambda: bench.missing_morphs(expected))
     measure(f"missing_morphs full {count}", lambda: bench.missing_morphs(full))
     measure(f"set_slider {count}", lambda: bench.set_slider(sliders[0], next(amounts)))

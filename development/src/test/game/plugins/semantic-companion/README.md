@@ -4,9 +4,14 @@ Use `morphbench.offline/1` to attach file-based NIF/TRI observations to an Autot
 
 ## Set up the external tool
 
-Use Python 3.11+ for the companion and a separate clean Windows x64 copy of Morphbench. The verified public combination is [Application 0.8.8](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.8.8) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3). A locally staged Application 0.8.9 also passed the same checks. Use the public 0.8.8 archive for new installations.
-
-Follow [Morphbench installation](https://github.com/Vhodnoylogin/morphbench/blob/v0.8.8/src/main/docs/install-layout.md) and initialize its default settings in that copy. Leave `pynifly` and `addonDirectory` empty in `app/morphbench.json`. The companion requires the structured deployment with its original app and runtime manifests, bundled Python and PyNifly, and no local add-ons or unlisted files. The runtime is obtained separately.
+Use Python 3.11+ for the companion and a clean Windows x64 installation of
+[MorphBench 0.11.0](../../../../../../README.md) with Launcher v3. The complete
+7z includes the runtime. For split installation, follow the
+[layout guide](../../../../../docs/application/docs/install-layout.md).
+Initialize default settings in that copy, then close it. Keep `pynifly` and
+`addonDirectory` empty in `app/morphbench.json`. The companion verifies both
+manifests, the bundled Python and PyNifly, and rejects local add-ons or
+unlisted files. Earlier checks used Application 0.8.8 and a staged 0.8.9.
 
 From the MorphBench repository root, save a pin for the approved installation. Reapprove the manifests and settings when upgrading Morphbench.
 
@@ -35,7 +40,7 @@ python -B -X utf8 $companion observe --tool-root $tool --tool-pin "$work/morphbe
 | `strain` | `inputs`, `morph`, `amount` between −16 and 16, and `threshold` between 0 and 10 |
 | `runtime-physics` | No additional fields. Receipt has status `unavailable` and reason `runtime-physics-needs-game-evidence`. |
 
-Attach the entire evidence directory to the report. It contains the original request, a versioned receipt, and the raw Morphbench output when returned and verified. The receipt records input pins, the tool version and manifest pins, and the raw output hashes. Preserve the separately acquired inputs if another agent needs to replay the observation. Exit code 0 means Morphbench returned a verified observation. Empty morph results represent zero matching rows. Set the test's acceptance criteria separately. Exit code 2 represents unavailable evidence or a refused request.
+The temporary evidence directory contains the original request, a versioned receipt, and the raw Morphbench output when returned and verified. The receipt records input pins, the tool version and manifest pins, and the raw output hashes. Keep the fixture recipe, input hashes and measured results in the test record. Remove temporary output once verified. Exit code 0 means Morphbench returned a verified observation. Empty morph results represent zero matching rows. Set the test's acceptance criteria separately. Exit code 2 represents unavailable evidence or a refused request.
 
 `strain` measures geometry from the files. A claim about CBPC or FSMP contacts, timing, or solver behavior still needs observations from the game and the active physics provider.
 
@@ -43,7 +48,13 @@ Attach the entire evidence directory to the report. It contains the original req
 
 From this directory run `python -I -B -m unittest discover -s . -p test_morphbench_companion.py`.
 The wrapper delegates calculations to the pinned MorphBench tool. It does not implement a second strain solver.
-Transferred from Skyrim Autotest d0bdb4f0210ca54bff7ce8a16d033f6e70bc9fea under its original license.
+
+The packaged 0.11.0 check used a single NIF triangle with vertices
+`(0,0,0)`, `(2,0,0)`, `(0,2,0)` and a TRIP morph `Up` moving the first
+vertex by `(0,0,3)`. At amount 1 and threshold 0.25, two of the three edges
+exceed the threshold. The measured maximum strain of 0.803 agrees with
+`sqrt(13)/2 − 1` after rounding. Both a wrong NIF digest and a request for
+runtime physics returned unavailable. The installation pins remained equal.
 
 ## Source
 

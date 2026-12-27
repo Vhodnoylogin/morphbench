@@ -9,7 +9,7 @@ then select **SDK pair check**. It uses two temporary previews to check linked c
 full and sparse geometry, two decoded PNGs, stale revisions and an invalid vertex.
 The result should have `pair` and `rejected` set to true, with no `error`.
 
-Launcher v2 checks compile the actual production C# with synthetic children: failures,
+Launcher checks compile the production C# and exercise child process failures,
 deadlines, both pipes, cancellation, guarded UI callbacks, pid-pinned ownership, HTTP body
 deadlines and the stdlib bootstrap. Distribution checks cover schema-2 API/ABI compatibility,
 legacy exact pins, transactional migration and independent inventory/interpreter validation.

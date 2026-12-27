@@ -13,7 +13,7 @@ from test_ragdoll import HkxCase, Packfile, quat_z, turn_z
 
 GAME = common.HERE / "game"
 with patch.object(sys, "path", [str(GAME), *sys.path]):
-    from engines import FingerSettings, RF11, RF12, inspect_constraint, post_centres
+    from engines import FingerSettings, RF11, RF12, inspect_constraint, post_centres, setup_error
     from verify_hands import finger_reference, finger_setup
     from verify_motion import HandMotion, check_stream, hand_gaps, pass_palette, topology
 
@@ -60,6 +60,42 @@ class FingerReferenceTests(HkxCase):
 
 
 class MotionTests(unittest.TestCase):
+    def test_motion_summary_only_includes_palms_paired_to_a_qualified_pass(self):
+        sample = dict(vsInputGap=3, measured=2.999, bound=-1, rotationOnly=-.5, translationOnly=3.2)
+        rows = [dict(actor=actor, hands={"right": dict(sample)}, lighting=dict(qualified=False))
+                for actor in (0x900, 0x901)]
+        motion = SimpleNamespace(original=True, rows=rows)
+        self.assertIsNone(HandMotion.report(motion)["lightingComparison"])
+        rows[0]["lighting"]["qualified"] = True
+        rows[1]["hands"]["right"]["vsInputGap"] = 200
+        report = HandMotion.report(motion)
+        self.assertFalse(report["pixelVisibilityProven"])
+        summary = report["lightingComparison"]
+        self.assertEqual((summary["palms"], summary["maxGapGU"]), (1, 3))
+        self.assertAlmostEqual(summary["maxCpuVsInputGU"], .001)
+        self.assertAlmostEqual(summary["medianErrorGU"]["translationOnly"], .2)
+
+    def test_setup_uses_independent_body_scales_and_distinguishes_nif_from_hkx(self):
+        bodies = {i: dict(node=node, shape=dict(localScaling=[scale]*3))
+                  for i, node, scale in [(3, RF11, .5), (7, RF12, 2.)]}
+        joint = dict(a=dict(bodyIndex=3), b=dict(bodyIndex=7), frameOffsetA=frame(2), frameOffsetB=frame(6))
+        def pose(x, node):
+            m = np.eye(4)
+            m[0, 3] = x
+            return dict(body=node, matrix=m.tolist())
+        reference = dict(setup_node_joint_frames=dict(a=pose(4, RF11), b=pose(3, RF12)),
+                         rest_node_joint_frames=dict(a=pose(5, RF11), b=pose(3, RF12)))
+        self.assertEqual(setup_error(joint, bodies, reference),
+                         dict(setupGU=0, rotationDegrees=0, nifOnlyGU=.5))
+        for bad in (frame(2.01), frame(float("nan")), dict(frame(2), rotation=np.diag([1, 1, -1])),
+                    dict(frame(2), rotation=np.diag([-1, -1, 1]))):
+            with self.assertRaises(ValueError):
+                setup_error(dict(joint, frameOffsetA=bad), bodies, reference)
+        for bad in ([1, 2, 1], [-1]*3, [0]*3):
+            bodies[7]["shape"]["localScaling"] = bad
+            with self.assertRaises(ValueError):
+                setup_error(joint, bodies, reference)
+
     def test_hand_shift_is_distinct_from_spin_and_child_scale(self):
         body = dict(nodeWorld=dict(frame(), scale=.5), bodyWorld=frame(5),
                     shape=dict(localA=[0, 0, 0], localB=[2, 0, 0], radiusGameUnits=1,

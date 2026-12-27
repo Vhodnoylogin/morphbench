@@ -41,4 +41,4 @@ Historical source locators, commit IDs and hashes in JSON refer to their origina
   dictionaries for membership and counts. For short queries it intersects each large
   dictionary with the requested names before validation. Public enumeration stays sorted. Custom name
   views, request order, duplicate missing names and error precedence are covered by
-  [the morph tests](../development/src/test/test_morphs.py).
+  [the morph tests](../development/src/test/unit/test_morphs.py).

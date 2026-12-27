@@ -570,7 +570,7 @@ class EditorPanel {
   drawOverlay() {
     this.overlay.textContent="";
     const mode=this.bench.workspace_state().mode,physics=["colliders","physics"].includes(mode);
-    const guides=this.app.addons?.guides;
+    const guides=this.app?.addons?.guides;
     if(!physics&&!guides?.length)return;
     // One frame/mesh-bounds query per redraw, not twice for every contact segment.
     const add=(tag,attrs)=>{const element=document.createElementNS(this.svgNamespace,tag);for(const [key,value] of Object.entries(attrs))element.setAttribute(key,String(value));this.overlay.appendChild(element);};
@@ -579,7 +579,7 @@ class EditorPanel {
     const project=point=>this.project(point,projection);
     // Project plugin-owned scene spheres with the same orthographic camera as the mesh.
     if(guides)for(const {index,center,radius} of guides){
-      const [cx,cy]=project(center),rx=radius*projection.scale,ry=radius*projection.scaleY;
+      const [cx,cy]=project(center),rx=radius*projection.scale,ry=radius*(projection.scaleY??projection.scale);
       if([cx,cy,rx,ry].every(Number.isFinite))
         add("ellipse",{"data-plugin-guide":index,cx,cy,rx,ry,stroke:"#40e2ce","stroke-width":2,fill:"none"});
     }

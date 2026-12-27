@@ -130,7 +130,7 @@ class BenchMirror {
   file_visibility() {
     const base=this._fileVisibility,counts={visible:0,hidden:0,unknown:0,viewerVisible:0,inspectionVisible:0};
     const shapes=this.shape_names().map((name)=>{
-      const original=this._visibilityRow(name),row=original?JSON.parse(JSON.stringify(original)):
+      const original=this._visibilityRow(name),row=original?cloneJSON(original):
         {block:-1,localFlags:null,localHidden:null,ancestors:[],ancestryComplete:false,complete:false,inheritedHidden:null,effectiveHidden:null,state:"unknown",issues:["not-read"]};
       const exclusion=this._inspection_exclusion(name,original);
       Object.assign(row,{name,viewerVisible:this.view.is_visible(name),inspectionVisible:exclusion===null,exclusion});

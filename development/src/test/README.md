@@ -2,6 +2,13 @@
 
 Use Skyrim Autotest separately for SE and VR. See the [scene and report checks](game/README.md). The [Scene Inspector](integration/fixtures/scene-inspector) example doubles as the ZIP installation fixture.
 
+The [SDK pair fixture](integration/fixtures/sdk-check/) checks the browser host with a real
+plugin. In an isolated profile, package its three files at the root of a ZIP, enable it,
+open a sample `malehands_1.nif` and its skeleton with the mesh listed in the catalogue,
+then select **SDK pair check**. It uses two temporary previews to check linked cameras,
+full and sparse geometry, two decoded PNGs, stale revisions and an invalid vertex.
+The result should have `pair` and `rejected` set to true, with no `error`.
+
 Launcher v2 checks compile the actual production C# with synthetic children: failures,
 deadlines, both pipes, cancellation, guarded UI callbacks, pid-pinned ownership, HTTP body
 deadlines and the stdlib bootstrap. Distribution checks cover schema-2 API/ABI compatibility,

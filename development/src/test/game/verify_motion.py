@@ -311,5 +311,17 @@ class HandMotion:
 
     def report(self):
         require({r["actor"] for r in self.rows if "hands" in r} == set(ACTORS), "No attached CPU comparison")
+        # Keep missing render observations distinct from a genuine zero gap.
+        pairs = [hand for row in self.rows if row.get("lighting", {}).get("qualified")
+                 for hand in row.get("hands", {}).values() if "vsInputGap" in hand]
+        summary = None
+        if pairs:
+            gaps = [h["vsInputGap"] for h in pairs]
+            errors = {key: [abs(h["vsInputGap"] - h[key]) for h in pairs]
+                      for key in ("bound", "rotationOnly", "translationOnly", "measured")}
+            summary = dict(palms=len(pairs), minGapGU=min(gaps), maxGapGU=max(gaps),
+                           maxCpuVsInputGU=max(errors["measured"]),
+                           medianErrorGU={key: float(np.median(v)) for key, v in errors.items()})
         return dict(source="cpu_pose_reconstruction", lightingSource="vertex_shader_inputs_when_qualified",
-                    pixelVisibilityProven=False, originalControl=self.original, samples=self.rows)
+                    pixelVisibilityProven=False, originalControl=self.original, samples=self.rows,
+                    lightingComparison=summary)

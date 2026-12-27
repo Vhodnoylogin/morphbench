@@ -34,7 +34,7 @@ def contacts(data):
     return dict(actor=actor, callbacks=len(samples), handParticipations={n: nodes[n] for n in HANDS})
 
 
-def check(managed, *, motion_only=False, fsmp_xml=None):
+def check(managed, *, motion_only=False, fsmp_xml=None, fsmp_setup=None):
     receipt = read(managed)
     require(receipt["result"] == "passed" and receipt["restored"] is True
             and receipt["launchNoticeClosed"] is True, "Unfinished test or recovery")
@@ -161,7 +161,18 @@ def check(managed, *, motion_only=False, fsmp_xml=None):
                 if Path(p["destination"]).as_posix().endswith("/hdtSkinnedMeshConfigs/MorphBench/MBHand.xml")]
         require(sha256(source).hexdigest() == pin["sha256"], "Different XML at launch")
         settings = FingerSettings.from_xml(source)
-    engines = check_engines(readings, {20: player, **handles}, cell, settings) if readings and not motion_only else {}
+    setup = None
+    if fsmp_setup is not None:
+        require(fsmp_xml and not handles, "Setup comparison needs the player-only run and its XML")
+        envelope = read(fsmp_setup)
+        envelope = envelope.get("envelopes", envelope)
+        ref = envelope["fsmp_reference"]
+        hkx, = [p for p in result["preparedInputsAtDispatch"]["stagedPlugins"]
+                if Path(p["destination"]).as_posix().lower().endswith("/character assets/skeleton.hkx")]
+        require(ref["state"] == "ready" and hkx["sha256"] == ref["sha256"], "Different animation reference")
+        setup, = envelope["records"]
+        require(setup["frame_supported"] and setup.get("setup_node_joint_frames"), "Missing setup frames")
+    engines = check_engines(readings, {20: player, **handles}, cell, settings, setup) if readings and not motion_only else {}
     if motion:
         engines["motion"] = motion.report()
     if not handles and engines:
@@ -214,11 +225,15 @@ if __name__ == "__main__":
     mode.add_argument("--controls", action="store_true", help="Compare positive and negative player runs")
     mode.add_argument("--motion-only", action="store_true", help="Compare poses without certifying contact windows")
     mode.add_argument("--fsmp-xml", type=Path, help="Check an edited MBHand.xml against its dispatch hash and RF12 data")
+    parser.add_argument("--fsmp-setup", type=Path, help="Check the paired MBHand frames from physics_envelopes")
     options = parser.parse_args()
+    if options.fsmp_setup and not options.fsmp_xml:
+        parser.error("--fsmp-setup requires --fsmp-xml")
     if options.controls:
         if len(options.receipts) != 2:
             parser.error("Expected two managed receipts in positive, negative order")
         print(json.dumps(compare_controls(*options.receipts), indent=2))
     else:
         for receipt in options.receipts:
-            print(json.dumps(check(receipt, motion_only=options.motion_only, fsmp_xml=options.fsmp_xml), indent=2))
+            print(json.dumps(check(receipt, motion_only=options.motion_only, fsmp_xml=options.fsmp_xml,
+                                   fsmp_setup=options.fsmp_setup), indent=2))

@@ -147,6 +147,43 @@ def project(frame, point):
     return [t + sumprod(row, point) for t, row in zip(frame["translation"], frame["rotation"], strict=True)]
 
 
+def rigid_rotation(value):
+    import numpy as np
+
+    r = np.asarray(value, dtype=float)
+    require(r.shape == (3, 3) and np.isfinite(r).all() and np.linalg.det(r) > 0
+            and np.max(abs(r.T @ r - np.eye(3))) < 1e-5, "Invalid joint rotation")
+    return r
+
+
+def setup_error(joint, bodies, expected):
+    """Measure engine frame offsets in each body's own local coordinates."""
+    import numpy as np
+
+    errors, turns, without_hkx = [], [], []
+    for side, name in (("a", RF11), ("b", RF12)):
+        body = bodies[joint[side]["bodyIndex"]]
+        require(body["node"] == name, "Wrong body in the reference comparison")
+        scale = np.asarray(body["shape"]["localScaling"], dtype=float)
+        require(scale.shape == (3,) and np.isfinite(scale).all() and scale[0] > 0
+                and np.allclose(scale, scale[0], rtol=0, atol=1e-6), "Expected uniform positive body scale")
+        actual = joint["frameOffset" + side.upper()]
+        local = np.asarray(actual["translation"], dtype=float)
+        require(local.shape == (3,) and np.isfinite(local).all(), "Invalid frame offset")
+        for key, samples in (("rest_node_joint_frames", without_hkx), ("setup_node_joint_frames", errors)):
+            frame = expected[key][side]
+            pose = np.asarray(frame["matrix"], dtype=float)
+            require(frame["body"] == name and pose.shape == (4, 4) and np.isfinite(pose).all()
+                    and np.array_equal(pose[3], [0, 0, 0, 1]), "Wrong reference frame")
+            samples.append(dist(local, scale[0] * pose[:3, 3]))
+        # Compare the two rotations after removing float32 drift. Scaling applies to offsets only.
+        relative = rigid_rotation(actual["rotation"]).T @ rigid_rotation(pose[:3, :3])
+        u, _, vt = np.linalg.svd(relative)
+        turns.append(degrees(acos(float(np.clip((np.trace(u @ vt) - 1) / 2, -1, 1)))))
+    require(max(errors) < .005 and max(turns) < .15, "Disagreement with the HKX joint setup")
+    return dict(setupGU=max(errors), rotationDegrees=max(turns), nifOnlyGU=max(without_hkx))
+
+
 def post_centres(joint, bodies):
     """Bullet Spring2 measures B relative to the joint frame on A, after scaling."""
     import numpy as np
@@ -162,10 +199,7 @@ def post_centres(joint, bodies):
         basis = np.eye(3)
         for frame in (body, local):
             require(isinstance(frame, dict), "Missing joint transform")
-            r = np.asarray(frame.get("rotation"), dtype=float)
-            require(r.shape == (3, 3) and np.isfinite(r).all() and np.linalg.det(r) > 0
-                    and np.max(abs(r.T @ r - np.eye(3))) < 1e-5, "Invalid joint rotation")
-            basis = basis @ r
+            basis = basis @ rigid_rotation(frame.get("rotation"))
         return np.asarray(project(body, local["translation"])), basis
 
     (a, axes), (b, _) = anchor("a"), anchor("b")
@@ -214,7 +248,7 @@ class FingerSettings(NamedTuple):
         return ref
 
 
-def inspect_constraint(frame, actor, settings=FingerSettings()):
+def inspect_constraint(frame, actor, settings=FingerSettings(), setup=None):
     subject = actor["form"], actor["runtimeHandle"], "third-person"
     bodies = {b["bodyIndex"]: b for b in frame["bodies"]}
     require(len(bodies) == frame["bodyCount"], "Unexpected FSMP body count")
@@ -243,10 +277,14 @@ def inspect_constraint(frame, actor, settings=FingerSettings()):
                 zip(("linearDamping", "angularDamping"), settings.body_damping, strict=True)), "Different RF12 damping")
     travel = dist(body["pre"]["translation"], body["post"]["translation"])
     require(isfinite(travel), "Nonfinite finger displacement")
-    return shape["radius"], body["mass"], travel, post_centres(joint, bodies)
+    centres = post_centres(joint, bodies)
+    if setup is not None:
+        require(centres is not None, "Missing fsmp-frame observation")
+        centres["setupError"] = setup_error(joint, bodies, setup)
+    return shape["radius"], body["mass"], travel, centres
 
 
-def fsmp(reads, settings=FingerSettings()):
+def fsmp(reads, settings=FingerSettings(), setup=None):
     results, contacts = [], []
     actor = reads[0]["actor"]
     last = 0
@@ -266,7 +304,7 @@ def fsmp(reads, settings=FingerSettings()):
         if diagnostic:
             require(row["contactStatus"] in ("observed", "no_matching_points")
                     and isinstance(row["contacts"], list) and row["substeps"] > 0, "Inactive FSMP contact probe")
-        results.append(inspect_constraint(row, actor, settings))
+        results.append(inspect_constraint(row, actor, settings, setup))
         for pair in row["contacts"] or ():
             a, b = pair["a"], pair["b"]
             if {a["node"], b["node"]} != {RF12, RF22}:
@@ -289,7 +327,7 @@ def fsmp(reads, settings=FingerSettings()):
     return result
 
 
-def check_engines(snapshots, handles, cell, settings=FingerSettings()):
+def check_engines(snapshots, handles, cell, settings=FingerSettings(), setup=None):
     streams = defaultdict(list)
     last = defaultdict(lambda: (0, 0))
     epochs = {}
@@ -313,4 +351,4 @@ def check_engines(snapshots, handles, cell, settings=FingerSettings()):
         streams[engine, fid].append(data)
     require(set(streams) == {("cbpc", 20)} | {("fsmp", fid) for fid in handles}, "Engine stream missing")
     return dict(cbpc=cbpc(streams["cbpc", 20]),
-                fsmp={hex(fid): fsmp(streams["fsmp", fid], settings) for fid in handles})
+                fsmp={hex(fid): fsmp(streams["fsmp", fid], settings, setup) for fid in handles})

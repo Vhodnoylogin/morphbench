@@ -51,6 +51,11 @@ const draw=()=>{
  return {havok:points('havok').map(p=>[+p.cx,+p.cy]),cbpc:points('cbpc')[0]?.d,fsmp:points('fsmp')[0]?.d};
 };
 const overlap=draw(), repeated=draw();
+panel.app={addons:{guides:[{index:3,center:[6,22,36],radius:2}]}};
+const guided=draw(),guide=nodes.find(e=>e["data-plugin-guide"]==="3");
+panel.app.addons.guides=[];
+draw();
+const removed=!nodes.some(e=>e["data-plugin-guide"]!==undefined);
 const visible=[];
 for(let mask=0;mask<8;mask++){
  ['havok','cbpc','fsmp'].forEach((k,i)=>bench.physics_visible(k,!!(mask&(1<<i))));
@@ -62,9 +67,12 @@ bench.physics_weight(0);
 const low=draw();
 bench.physics_weight(100);
 const high=draw();
-console.log(JSON.stringify({overlap,repeated,visible,cached,builds,low,high}));
+console.log(JSON.stringify({overlap,repeated,visible,cached,builds,low,high,guided,guide,removed}));
 """, panelScript=str(common.script("editor_panel.js")))
             self.assertEqual(result["overlap"], result["repeated"])
+            self.assertEqual(result["overlap"], result["guided"])
+            self.assertEqual([float(result["guide"][k]) for k in ("cx", "cy", "rx", "ry")], [62, 28, 4, 4])
+            self.assertTrue(result["removed"])
             self.assertEqual(result["overlap"]["havok"], [[62, 28], [70, 28]])
             self.assertEqual(result["overlap"]["cbpc"], "M62 28h0M70 28h0")
             self.assertTrue(result["overlap"]["fsmp"].startswith("M62 28m"))

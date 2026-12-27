@@ -26,6 +26,7 @@ reject new subdirectories. [Upgrade with settings and plugins intact](developmen
 - **FSMP** can use a matching skeleton HKX for joint setup while the displayed body stays
   in its NIF pose. In our VR finger test the maximum frame error fell from 0.523 to 0.0017 game units.
   The editor shows authored geometry and limits. Springs can move past those limits in the game.
+  If the game reads the HKX from a BSA, [select an extracted copy](development/docs/application/docs/workspace.md#fsmp-animation-reference-pose).
 - **SDK v1** adds revision checks, full skeleton matrices, sphere guides and paired previews.
   Read selected vertices from several shapes in one request, link cameras and capture PNGs.
   Discover optional methods through `host.info.capabilities`. Existing single-preview calls still work.

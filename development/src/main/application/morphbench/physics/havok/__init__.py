@@ -33,6 +33,7 @@ import numpy as np
 from ...common.bounds import rounded_point
 from ...config import Config
 from ...common.environment import file_exists, same_file
+from ...common.file_visibility import read_nif_scene_graph
 from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
 from ...common.model import load_nifly, open_nif, reading_nif
 from ...common.i18n import t
@@ -406,6 +407,7 @@ class ColliderSet:
             self.source_sha256 = None
         self.bodies = bodies
         self.matrices = matrices
+        self.node_graph = None
         # Keep the actual NIF locals of helper nodes. Recovering them by subtracting
         # distant float32 world positions can create a false joint displacement.
         self.node_locals: dict[str, np.ndarray] = {}
@@ -480,7 +482,11 @@ class ColliderSet:
                     bumper = entry
                 else:
                     bodies[name] = entry
+            # Name dictionaries collapse duplicates. Keep the original block identities
+            # for read-only attachment queries, never infer the skeleton from the bodies.
+            graph = read_nif_scene_graph(nif, pynifly, getattr(nif, "shapes", ()) or (), cfg["visibilityGraphLimit"])
         rig = cls(path, bodies, matrices, bumper, parents)
+        rig.node_graph = graph
         rig.node_locals = locals_by_name
         if rig.source_sha256 != loaded_digest:
             raise ValueError(t("workspace.stale"))

@@ -122,6 +122,25 @@ class AddonPreviewSurface {
     const result = this.renderer.draw(this.bench);
     if (result) this.scale = result.scale;
   }
+  async capture(width,height) {
+    const unavailable=()=>Object.assign(Error(T.addonCapture),{code:"captureUnavailable"});
+    const source=this.canvas;
+    if(this.disposed||this.renderer.gl.isContextLost()||!source.width||!source.height)throw unavailable();
+    const w=source.width,h=source.height;
+    this.draw();
+    if(this.renderer.gl.isContextLost()||w!==source.width||h!==source.height)throw unavailable();
+    let output=source;
+    if(width!==undefined&&(width!==w||height!==h)){
+      output=document.createElement("canvas");
+      output.width=width;output.height=height;
+      const context=output.getContext("2d"),k=Math.min(width/w,height/h);
+      if(!context)throw unavailable();
+      context.drawImage(source,(width-w*k)/2,(height-h*k)/2,w*k,h*k);
+    }
+    const blob=await new Promise(resolve=>output.toBlob(resolve,"image/png"));
+    if(!blob||!blob.size||blob.type!=="image/png")throw unavailable();
+    return {width:output.width,height:output.height,png:await blob.arrayBuffer()};
+  }
   requestDraw() {
     if (this.disposed || this.pendingDraw !== null) return;
     this.pendingDraw = window.requestAnimationFrame(() => {

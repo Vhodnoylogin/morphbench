@@ -27,6 +27,7 @@ function say(text, values) {
 }
 
 // ---- helpers ------------------------------------------------------------------------------
+const cloneJSON = (value) => JSON.parse(JSON.stringify(value));
 const mod360 = (x) => ((x % 360) + 360) % 360;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 // Rounding as Python's round() does it - half to even on an exact half - so that as_dict of

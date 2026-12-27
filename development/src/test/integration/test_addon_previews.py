@@ -125,6 +125,164 @@ class TestAddonPreviews(unittest.TestCase):
         program += "\n})().catch(error=>{console.error(error);process.exitCode=1;});\n"
         return run_browser(self, self.tmp.name, self.payload, program, other=self.other)
 
+    def test_snapshot_reads_distinct_indices_from_one_morph_pair(self):
+        self.payload["morphSource"] = {"nifSha256": "a" * 64, "triSha256": "b" * 64}
+        for shape in self.payload["shapes"]:
+            shape["addonFrame"]["nifSha256"] = "a" * 64
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF),previews=[a,b];
+const info=(await c.request("host.info",{})).result;
+if(!info.capabilities.includes("previews.snapshot"))throw Error("capability");
+const updates=[{preview:a,values:{Wide:.25}},{preview:b,values:{Wide:.75}}];
+await c.request("previews.morphs.batch",{updates,inputRevision:42});
+await c.request("previews.view.set",{preview:b,visibleShapes:["body"]});
+const params={previews,inputRevision:42,include:["geometry","view","morphs"],items:[
+  {preview:b,shape:"fur",indices:[15,2]}, {preview:a,shape:"body",indices:[2,0,2]},
+  {preview:b,shape:"body",indices:[4,8,12]}]};
+const requests=c.requests.length,reply=await c.request("previews.snapshot",params);
+if(reply.error)throw Error(JSON.stringify(reply.error));
+const reads=c.requests.length-requests,out=reply.result;
+for(const row of out.previews){
+  if(row.revision!==out.revision||row.inputRevision!==42)throw Error("wrong revision");
+  for(const shape of row.shapes){
+    const original=(await c.request("previews.geometry",{preview:row.preview,shape:shape.name})).result;
+    for(const key of ["vertices","baseVertices"]){
+      const expected=shape.indices.flatMap(i=>original[key].slice(3*i,3*i+3));
+      if(JSON.stringify(shape[key])!==JSON.stringify(expected))throw Error("mismatched "+key);
+    }
+  }
+}
+const view=(await c.request("previews.snapshot",{previews,revision:out.revision,include:["view"]})).result;
+const all=(await c.request("previews.snapshot",{previews,inputRevision:42,include:["geometry"],includeBase:false})).result;
+const sparse=out.previews[0].shapes[0],hidden=out.previews[1].shapes[0];
+console.log(JSON.stringify({reads,common:out.inputRevision,counts:out.previews.map(row=>row.shapes.length),
+  values:out.previews.map(row=>row.morphs.values.Wide),visible:hidden.visible,indices:sparse.indices,
+  hashes:[sparse.nifSha256,sparse.triSha256],precision:sparse.precision,space:sparse.space,
+  viewOnly:view.previews.every(row=>row.view&&!row.shapes&&!row.morphs),
+  complete:all.previews[1].shapes.every(row=>row.vertices.length===3*row.vertexCount&&!row.baseVertices),
+  limit:info.snapshotLimits.maxVertices,main:c.snapshot()===c.before}));
+""")
+        self.assertEqual(result["reads"], 1)
+        self.assertEqual(result["common"], 42)
+        self.assertEqual(result["counts"], [1, 2])
+        self.assertEqual(result["values"], [.25, .75])
+        self.assertFalse(result["visible"])
+        self.assertEqual(result["indices"], [2, 0, 2])
+        self.assertEqual(result["hashes"], ["a" * 64, "b" * 64])
+        self.assertEqual((result["precision"], result["space"]), ("float32", "model"))
+        self.assertTrue(result["viewOnly"] and result["complete"] and result["main"])
+        self.assertGreater(result["limit"], 0)
+
+    def test_snapshot_refuses_mixed_epochs_bad_selections_and_oversize_requests(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF),x=await c.create(HUMAN),y=await c.create(WOLF);
+const batch=(first,second)=>c.request("previews.morphs.batch",{inputRevision:7,
+  updates:[{preview:first,values:{Wide:.2}},{preview:second,values:{Wide:.8}}]});
+await batch(a,b);await batch(x,y);
+const args={previews:[a,b],include:["geometry"],inputRevision:7},errors=[];
+const reject=async changes=>{
+  const response=await c.request("previews.snapshot",{...args,...changes});
+  if(response.result||!response.error)throw Error("partial snapshot");
+  errors.push(response.error.code);
+};
+const revision=(await c.request("previews.snapshot",args)).result.revision;
+await reject({previews:[a,y]});await reject({inputRevision:8});
+await reject({previews:[a,a]});await reject({include:["bad"]});
+for(const indices of [[-1],[16],[.5],[null],[],Array(2)])
+  await reject({items:[{preview:a,shape:"body"},{preview:b,shape:"body",indices}]});
+await reject({items:[{preview:a,shape:"body"},{preview:b,shape:"missing"}]});
+await reject({items:[{preview:a,shape:"body",indices:new Array(524289).fill(0)}]});
+await c.request("previews.view.set",{preview:a,yaw:99});
+await reject({revision});
+const fresh=(await c.request("previews.snapshot",args)).result;
+await c.request("previews.morphs.reset",{preview:a});
+await reject({});
+const late=await batch(a,b);
+await c.request("previews.close",{preview:b});await reject({});
+console.log(JSON.stringify({errors,stillPaired:fresh.inputRevision,late:late.error.code}));
+""")
+        self.assertEqual(result["errors"], ["staleRevision"] * 2 + ["invalidParams"] * 8 +
+                         ["unknownShape", "limitExceeded", "staleRevision", "staleRevision", "unknownPreview"])
+        self.assertEqual(result["stillPaired"], 7)
+        self.assertEqual(result["late"], "staleRevision")
+
+    def test_link_full_camera_acknowledges_and_follows_actual_view(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF);
+const properties=["orientation","pan","zoom"],previews=[a,b];
+await c.request("previews.view.set",{preview:a,yaw:77,pitch:21,zoom:1.25,pan:[8,9]});
+const link=(await c.request("previews.link",{properties,previews})).result;
+const camera=view=>[view.yaw,view.pitch,view.zoom,view.pan];
+await c.request("previews.view.set",{preview:b,yaw:4,pitch:2,zoom:2.5,pan:[1,2]});
+const pair=(await c.request("previews.snapshot",{previews,include:["view"]})).result;
+console.log(JSON.stringify({start:link.views.map(row=>camera(row.view)),end:pair.previews.map(row=>camera(row.view))}));
+""")
+        self.assertEqual(result["start"], [[77, 21, 1.25, [8, 9]]] * 2)
+        self.assertEqual(result["end"], [[4, 2, 2.5, [1, 2]]] * 2)
+
+    def test_capture_rechecks_pair_after_encoding_and_excludes_other_previews(self):
+        result = self.run_js(r"""
+const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF);
+const args={previews:[a,b],revision:c.manager.revision,width:300,height:200};
+const image={width:300,height:200,png:[137,80,78,71]},started=deferred(),gate=deferred();
+for(const {surface} of c.manager.items.values())surface.capture=async()=>image;
+const ok=(await c.request("previews.capture",args)).result,errors=[];
+for(const changes of [{width:1.5},{width:0},{height:5000,width:5000},{previews:[a,a]}])
+  errors.push((await c.request("previews.capture",{...args,...changes})).error.code);
+c.manager.items.get(a).surface.capture=async()=>{started.resolve();return gate.promise;};
+const pending=c.request("previews.capture",args);await started.promise;
+errors.push((await c.request("previews.capture",args)).error.code);
+await c.request("previews.view.set",{preview:b,visibleShapes:["body"]});
+gate.resolve(image);errors.push((await pending).error.code);
+const retry=await c.request("previews.capture",{...args,revision:c.manager.revision});
+console.log(JSON.stringify({paired:ok.previews.map(item=>item.preview),previews:[a,b],errors,
+  fresh:retry.result.previews.length,main:c.snapshot()===c.before}));
+""")
+        self.assertEqual(result["paired"], result["previews"])
+        self.assertEqual(result["errors"], ["invalidParams", "invalidParams", "limitExceeded", "invalidParams",
+                                            "captureBusy", "staleRevision"])
+        self.assertEqual(result["fresh"], 2)
+        self.assertTrue(result["main"])
+
+    def test_read_only_guides_validate_all_items_and_clear_on_close(self):
+        result = self.run_js(r"""
+const c=setup(),revision=(await c.request("scene.get")).result.revision;
+const first={kind:"sphere",center:[1,2,3],radius:7,index:9};
+const set=items=>c.request("preview.set",{revision,items});
+const added=(await set([first])).result;
+const errors=[];
+for(const bad of [{...first},{...first,index:2,radius:-1},{...first,index:2,center:[1,2,NaN]},
+                  {...first,index:3,kind:"script"},{...first,index:4,html:"unsafe"}])
+  errors.push((await set([first,bad])).error.code);
+const kept=c.host.guides.length;
+c.host.changed("look");
+errors.push((await set([])).error.code);
+const unchanged=c.snapshot()===c.before;
+c.host.destroyFrame();
+console.log(JSON.stringify({added:added.count,kept,errors,remaining:c.host.guides.length,unchanged}));
+""")
+        self.assertEqual(result, {"added": 1, "kept": 1, "remaining": 0, "unchanged": True,
+                                  "errors": ["invalidParams"] * 5 + ["staleRevision"]})
+
+    def test_scene_revision_guards_skeleton_and_mesh_reads(self):
+        result = self.run_js(r"""
+const c=setup(),scene=(await c.request("scene.get",{})).result;
+const missing=(await c.request("scene.skeleton",{revision:scene.revision})).error.code;
+c.main._payload.skeletonNodes={space:"scene",nodes:[{block:3,name:"Tip"}],parents:{Tip:null},sourceSha256:"b".repeat(64)};
+const bones=(await c.request("scene.skeleton",{space:"scene",revision:scene.revision})).result;
+const mesh=(await c.request("scene.geometry",{shape:"body",revision:bones.revision})).result;
+await c.request("morphs.set",{values:{Wide:.1}});
+const changed=c.events("scene.changed").at(-1).data,errors=[];
+for(const [method,params] of [["scene.skeleton",{}],["scene.geometry",{shape:"body"}]])
+  errors.push((await c.request(method,{revision:scene.revision,...params})).error.code);
+console.log(JSON.stringify({missing,bones:bones.nodes,matching:mesh.revision===scene.revision,
+  later:changed.revision>scene.revision,errors}));
+""")
+        self.assertEqual(result["missing"], "noSkeleton")
+        self.assertTrue(result["matching"] and result["later"])
+        self.assertEqual(result["bones"], [{"block": 3, "name": "Tip"}])
+        self.assertEqual(result["errors"], ["staleRevision"] * 2)
+
     def test_atomic_replacement_binds_revision_and_rolls_back_either_error(self):
         result = self.run_js(r"""
 const c=setup(),a=await c.create(HUMAN),b=await c.create(WOLF);

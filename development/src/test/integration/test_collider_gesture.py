@@ -99,6 +99,21 @@ class TestColliderGesture(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         return json.loads(process.stdout)
 
+    def test_plugin_guides_follow_orthographic_projection_outside_physics(self):
+        result = self.run_js(r"""
+const center=[1,3,7],radius=4;
+app.addons={guides:[{center,radius,index:7}]};
+app.bench.workspace_mode("morphs");app.draw();
+const guide=panel.overlay.children.find(row=>row.attributes["data-plugin-guide"]==="7");
+const frame=panel.projection(),expected=panel.project(center,frame);
+const actual=["cx","cy","rx","ry"].map(key=>Number(guide.attributes[key]));
+app.addons.guides=[];app.draw();
+console.log(JSON.stringify({actual,expected:[...expected,radius*frame.scale,radius*frame.scaleY],
+  cleared:panel.overlay.children.length===0}));
+""")
+        self.assertEqual(result["actual"], result["expected"])
+        self.assertTrue(result["cleared"])
+
     def test_shift_surface_drag_auto_selects_and_translates_in_inverse_body_frame(self):
         before = self.bench.collider_edit_state()["capsules"][0]
         dx, dy, dpr, scale = 24, -14, 2, 20

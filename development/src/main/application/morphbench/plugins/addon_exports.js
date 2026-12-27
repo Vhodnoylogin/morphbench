@@ -122,14 +122,6 @@ class AddonExportHost {
       maxSupportedBytes:ADDON_EXPORT_CEILINGS.maxBytes,formats:[...ADDON_TEXT_EXPORT_FORMATS,"zip"],
       maxFilenameBytes:255,...ADDON_ZIP_LIMITS,pendingFiles:1,retainedUrls:1};
   }
-  current(scope) {
-    return scope.epoch===this.epoch&&this.host.frame===scope.frame
-      &&this.host.frame?.contentWindow===scope.source&&this.host.active===scope.identifier
-      &&this.host.generation===scope.generation;
-  }
-  requireCurrent(scope) {
-    if(!this.current(scope))throw this.host.failure("staleGeneration",T.addonDisabled);
-  }
   unicode(text) {
     for(let index=0;index<text.length;index++) {
       const code=text.charCodeAt(index);
@@ -210,7 +202,7 @@ class AddonExportHost {
   }
   expire(record) {
     if(this.record!==record)return;
-    if(!this.current(record.scope)){this.clearPending();return;}
+    if(!this.host.isCurrent(this,record.scope)){this.clearPending();return;}
     const data={filename:record.filename,format:record.format,bytes:record.bytes,reason:"pendingExpired"};
     this.clearPending();
     const status=el("p",{role:"status",class:"addon-export-expired",text:T.addonExportExpired});
@@ -218,13 +210,13 @@ class AddonExportHost {
     this.host.notify("exports.expired",data);
   }
   pending(record) {
-    if(this.record!==record||!this.current(record.scope))return false;
+    if(this.record!==record||!this.host.isCurrent(this,record.scope))return false;
     if(Date.now()>=record.expiresAt){this.expire(record);return false;}
     return true;
   }
   reset() {this.epoch++;this.clearPending();this.releaseURL();}
   request(method,params,scope,receivedAt=Date.now()) {
-    const current={...scope,epoch:this.epoch};this.requireCurrent(current);
+    const current={...scope,epoch:this.epoch};this.host.requireCurrent(this,current);
     if(this.url&&Date.now()>=this.urlExpiresAt)this.releaseURL();
     if(method==="exports.cancel") {
       this.host.params(params,[]);const cancelled=Boolean(this.record);this.clearPending();return {cancelled};
@@ -234,7 +226,7 @@ class AddonExportHost {
     if(Date.now()-receivedAt>=limits.authorizeTimeoutMs)
       throw this.host.failure("exportTimeout",T.addonExportTimeout);
     const value=method==="exports.prepareZip"?this.validateZip(params,limits):this.validateText(params,limits);
-    this.requireCurrent(current);
+    this.host.requireCurrent(this,current);
     if(Date.now()-receivedAt>=limits.authorizeTimeoutMs)
       throw this.host.failure("exportTimeout",T.addonExportTimeout);
     // Validation is complete before a previous, valid pending file is discarded.
@@ -264,7 +256,7 @@ class AddonExportHost {
       const deadline=Date.now()+timeout;
       timer=setTimeout(()=>{cancel(this.host.failure("exportTimeout",T.addonExportTimeout));controller.abort();},timeout);
       const installed=await Promise.race([this.host.json("/api/addons",{signal:controller.signal}),interrupted]);
-      this.requireCurrent(record.scope);
+      this.host.requireCurrent(this,record.scope);
       if(!this.pending(record))return;
       if(Date.now()>=deadline)throw this.host.failure("exportTimeout",T.addonExportTimeout);
       const entry=installed.addons.find(row=>row.id===record.scope.identifier&&row.enabled&&row.compatible);
@@ -293,7 +285,7 @@ class AddonExportHost {
       this.host.notify("exports.requested",{filename:record.filename,format:record.format,bytes:record.bytes});
       record.cancel=null;this.clearPending();
     }catch(error) {
-      if(this.record!==record||!this.current(record.scope))return;
+      if(this.record!==record||!this.host.isCurrent(this,record.scope))return;
       if(["disabled","staleGeneration"].includes(error.code)){this.host.close();return;}
       record.status.textContent=error.code?String(error.message):T.addonExportUnavailable;
       this.releaseURL();

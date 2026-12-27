@@ -58,3 +58,34 @@ includes any runtime scale adjustment. A null or absent frame cannot prove a lim
 Use the body transforms and the two offsets to compute the actual post-step
 coordinates. This test does not recalculate live constraints or report stock
 solver contact points.
+
+## Single-step contact check
+
+[solver_test.cpp](solver_test.cpp) is an optional standalone check for Bullet
+3.25. It has no game, SDK, plugin or asset dependency. Set `$bullet` to an
+installation containing `include/bullet` and `lib` for the single-precision
+Windows x64 build described above. In a Visual Studio x64 developer shell
+use a fresh temporary working directory for the executable and object file.
+Set `$source` to the absolute path of `solver_test.cpp`.
+
+```powershell
+cl.exe /nologo /std:c++20 /EHsc /MD /O2 /DBT_USE_SSE_IN_API "/I$bullet/include/bullet" $source /link "/LIBPATH:$bullet/lib" BulletDynamics.lib BulletCollision.lib LinearMath.lib tbb12.lib
+if ($LASTEXITCODE) { throw "Compile failed" }
+& .\solver_test.exe
+if ($LASTEXITCODE) { throw "Replay failed" }
+```
+
+Use the TBB import library only for a Bullet build linked with TBB.
+The fixture contains a three-body calculation for each edition. Step 9 of
+each diagnostic run provided the initial body poses, velocities and one
+contact per substep. Both frame offsets came from a separate stock FSMP
+session of the same edition. The comments by each example identify the
+two sessions. No capture of a live game is required to repeat the calculation.
+
+The observed RF12 centre is used only for scoring. In game units, the
+position error was 0.000204 in SE and 0.001012 in VR. Removing the contact
+raised those errors to 0.182 and 0.301, respectively. Keeping the contact
+but turning off penetration correction gave 0.031 and 0.035.
+The per-axis excess for the unmodified step was 0.767 and 0.642.
+The check covers these two starting states. It cannot predict motion of an
+arbitrary skinned body from an XML file alone.

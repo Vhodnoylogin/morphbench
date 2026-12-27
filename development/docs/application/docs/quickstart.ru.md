@@ -12,11 +12,11 @@ BodySlide собирает тело, morphbench проверяет, что по�
 
 ## Что нужно
 
-Для первой установки распакуйте [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z).
+Для первой установки распакуйте архив `.7z` для Windows x64 со [страницы последнего выпуска](https://github.com/Vhodnoylogin/morphbench/releases/latest).
 Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
 `Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
 для доступа к виртуальной Data. Для установки по частям доступны
-[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 При установленном Launcher v3 для обновления достаточно ZIP приложения.
 
 ### Раздельная установка

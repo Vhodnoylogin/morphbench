@@ -2,7 +2,7 @@
 
 English version — [updating.md](updating.md).
 
-Для первой установки нужны **Application 0.11.0** и **Morphbench Launcher v3**.
+Для первой установки нужны **Application** и **Morphbench Launcher v3**.
 Их версии независимы. Application проверяет совместимость API 1 / CPython 3.12 Windows
 x64 и целостность Runtime отдельно. Launcher v3 требует адаптера протокола хоста 1,
 добавленного в Application 0.8.7. Минимальный EXE запускает комплектный Python; окно
@@ -12,11 +12,11 @@ x64 и целостность Runtime отдельно. Launcher v3 требуе
 
 ## Первая установка
 
-Для первой установки распакуйте [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z).
+Для первой установки распакуйте архив `.7z` для Windows x64 со [страницы последнего выпуска](https://github.com/Vhodnoylogin/morphbench/releases/latest).
 Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
 `Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
 для доступа к виртуальной Data. Для установки по частям доступны
-[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 При установленном Launcher v3 для обновления достаточно ZIP приложения.
 
 ### Отдельные ZIP

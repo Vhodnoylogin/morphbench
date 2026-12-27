@@ -1,38 +1,39 @@
-# MorphBench 0.11.0
+# MorphBench
 
-Inspect Skyrim meshes, apply TRI morphs and edit physics on the same skeleton.
-Compare a fitted hand with its collision capsule, check a joint against an animation
-reference pose, or save a workspace for a plugin author.
+Inspect Skyrim SE and VR meshes, apply TRI morphs and edit physics on the same model.
+See where a collision capsule crosses the skin, inspect a fitted hand or
+compare a joint with its animation reference pose.
 
-[Русский](README.ru.md) · [Download for Windows x64](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z) · [Quick start](development/docs/application/docs/quickstart.md) · [Plugin SDK](development/docs/application/docs/addons.md)
+[Русский](README.ru.md) · [Download for Windows x64](https://github.com/Vhodnoylogin/morphbench/releases/latest) · [Quick start](development/docs/application/docs/quickstart.md) · [Plugin SDK](development/docs/application/docs/addons.md)
 
 ## Install or update
 
-**First installation.** Extract the 7z and copy `root/Morphbench` to a writable location.
-Start `Morphbench/launcher/morphbench.exe`. The archive includes Launcher v3, Python
-and the required libraries. Launch through MO2 for access to its virtual Data folder.
-[MO2 and Root Builder setup](development/docs/application/docs/install-layout.md)
+**First installation.** Download the Windows x64 `.7z` from the latest release.
+Extract `root/Morphbench` to a writable location outside `Data`. The archive
+includes the launcher, Python and the required libraries. Start `Morphbench/launcher/morphbench.exe`.
+To see the files supplied by your mod list, [run it through MO2](development/docs/application/docs/install-layout.md).
 
-**Existing installation.** Use the [Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip).
-For the transition from 0.9.x, 0.10.0, RC1 or RC2, run the updater from the
-**newly extracted ZIP** against the installed directory. The older path checks
-reject new subdirectories. [Upgrade with settings and plugins intact](development/docs/application/docs/updating.md)
+**Update.** If you have a compatible launcher, download the Application ZIP.
+Close the launcher and server, then run `app/update.py` from the newly extracted ZIP
+against your installation. [See how to keep your settings and plugins](development/docs/application/docs/updating.md).
 
-## What changed
+## Working with models
 
-- **Physics** contains **Havok**, **CBPC** and **FSMP**. Select a tool and independently
-  toggle any combination of the three overlays. [Save and reopen a workspace](development/docs/application/docs/workspace.md)
-  or export a NIF, TXT or XML for the corresponding system.
-- **FSMP** can use a matching skeleton HKX for joint setup while the displayed body stays
-  in its NIF pose. In our VR finger test the maximum frame error fell from 0.523 to 0.0017 game units.
-  The editor shows authored geometry and limits. Springs can move past those limits in the game.
-  If the game reads the HKX from a BSA, [select an extracted copy](development/docs/application/docs/workspace.md#fsmp-animation-reference-pose).
-- **SDK v1** adds revision checks, full skeleton matrices, sphere guides and paired previews.
-  Read selected vertices from several shapes in one request, link cameras and capture PNGs.
-  Discover optional methods through `host.info.capabilities`. Existing single-preview calls still work.
-- Morph lookup avoids building a new list on every query. Shape visibility reuses a name index.
+- **Morphs.** Open a NIF and its TRI, combine sliders and inspect how the mesh changes.
+- **Physics.** Switch between **Havok**, **CBPC** and **FSMP**. Show any combination
+  of layers on the same skeleton. [Save the workspace as JSON](development/docs/application/docs/workspace.md)
+  or export the skeleton NIF, CBPC TXT and FSMP XML separately.
+- **FSMP reference pose.** Use a matching skeleton HKX for joint setup while the model
+  stays in its NIF pose. For an HKX stored in a BSA, [select an extracted copy](development/docs/application/docs/workspace.md#fsmp-animation-reference-pose).
+- **Plugins.** Read skeleton matrices and selected vertices, draw guides, link preview
+  cameras and save PNGs. Check `host.info.capabilities` for optional SDK methods.
 
-[SE and VR measurements](development/src/test/game/fixtures/hand-physics/qualification-0.11.0.md) · [User guide](development/docs/application/README.md) · [Changelog](development/docs/application/CHANGELOG.md)
+MorphBench shows the geometry and limits in your files. Motion and contact depend on
+the game and its physics plugins. A spring can move beyond a configured limit during
+a simulation step. [SE and VR tests](development/src/test/game/README.md) describe
+the models, measurements and limits of each comparison.
+
+[User guide](development/docs/application/README.md) · [Changelog](development/docs/application/CHANGELOG.md)
 
 ## Source and checks
 
@@ -46,6 +47,7 @@ reject new subdirectories. [Upgrade with settings and plugins intact](developmen
 | `development/tools/release-build/` | build and packaging scripts |
 | [Architecture](architecture/), [contracts](development/docs/design.md) | graph, models and implementation constraints |
 | [development/docs/](development/docs/) | manuals and [distribution rules](development/docs/application/docs/building.md) |
+| [API and UI research (in Russian)](development/docs/research.ru.md) | Six areas of study, measurements and prototypes |
 
 From the repository root with Python 3.12 and the [build dependencies](development/docs/application/docs/building.md)
 installed, run
@@ -58,9 +60,8 @@ python development/tools/release-build/release.py --list
 
 Game tests run separately through Skyrim Autotest. The optional native build uses
 `development/tools/release-build/build.cmd` and writes to `target/launcher/`.
-Branch features from `develop` as `dev/<feature>`. Merge finished features into
-`release_<version>`, merge the verified release into `main`, then synchronize `develop`.
+[Branching and release workflow](development/docs/application/docs/building.md#branches-and-releases).
 
-[GitHub releases](https://github.com/Vhodnoylogin/morphbench/releases) · [Launcher v3 and matching Nifly sources](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3) · [Nexus files](https://www.nexusmods.com/skyrimspecialedition/mods/194795)
+[GitHub releases](https://github.com/Vhodnoylogin/morphbench/releases) · [Nexus files](https://www.nexusmods.com/skyrimspecialedition/mods/194795)
 
 MorphBench uses [GNU GPL v3](LICENSE). Development assistance by [Codex (OpenAI)](https://github.com/codex).

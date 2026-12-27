@@ -9,9 +9,17 @@ Run commands from the repository root. Production code lives in `development/src
 tests and fixtures in `development/src/test/`, generated output in ignored `target/`
 or an explicit build folder.
 
-Create `dev/<feature>` from `develop`. Merge completed branches into
-`release_<version>`, verify that revision, merge it into `main` and synchronize
-`develop` with `main`. Keep unrelated work on its feature branch.
+## Branches and releases
+
+Create `develop` from the primary branch, `main`. Start each independent feature
+on its own `dev/<feature_name>` branch from `develop`. For each release, create
+a temporary `release_<version>` branch from `develop` and merge all completed
+features selected for that release. Leave other work on its own branches.
+
+Build and test the combined candidate on the release branch. Once the checks
+pass, merge it into `main`. After a successful release, synchronize `develop`
+with `main`. Verify that both branches contain the released commits, then delete
+`release_<version>` locally and from the remote if pushed. Keep the tag and history.
 
 ## Native host and compatibility
 

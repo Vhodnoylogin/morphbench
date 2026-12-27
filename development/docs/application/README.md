@@ -15,8 +15,7 @@ to load. Seconds, not a play session.
 ## Repository
 
 The authoritative source is [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench),
-branch `main`. Feature branches `dev/<feature>` start from `develop` and merge into
-`release_<version>`. After the release reaches `main`, synchronize `develop`.
+branch `main`. See the [branching and release workflow](docs/building.md#branches-and-releases).
 Production source and authored resources live in `development/src/main/application/`; tests and reusable fixtures live in `development/src/test/`.
 From the checkout root run `python development/src/main/application/mb.py` or `python development/tools/release-build/release.py`. This source guide links to the installed application documentation under `docs/`.
 The packaged README is a separate brief installation guide.
@@ -25,7 +24,7 @@ The project was extracted from Skyrim-Mods on 2026-10-02. All 42 retained histor
 the module contents and Git LFS were verified on 2026-10-03. The old local and remote
 `Skyrim-Mods/morphbench` branches were deleted after verification; historical checkouts remain.
 
-**MorphBench 0.11.0** brings **Havok**, **CBPC** and **FSMP** together in
+**MorphBench** brings **Havok**, **CBPC** and **FSMP** together in
 [Physics](docs/workspace.md). Toggle the overlays independently and save them
 as a JSON workspace. The mesh keeps its NIF pose. When a matching HKX is open,
 the FSMP joint setup uses its animation reference. The editor shows authored
@@ -57,11 +56,11 @@ edited or fitted collision capsules, and edited physics configurations into new 
 
 ## What it needs
 
-Extract [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z) for a new installation.
+For a new installation, extract the Windows x64 `.7z` from the [latest release](https://github.com/Vhodnoylogin/morphbench/releases/latest).
 Copy `Morphbench` from `root` to a writable directory. Start
 `Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
 executable in MO2 and start it there. For a split installation, combine
-[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 With Launcher v3 already installed, download just the Application ZIP.
 Application contains the workbench's Python, browser assets, translations and documentation;
 Launcher contains the separately versioned native Runtime (`runtime-3-win64`). Their versions are independent.
@@ -82,7 +81,7 @@ Build the root deployment. Register the deployed
 `Morphbench/launcher/morphbench.exe` in MO2. A manual external installation also works
 through MO2 and does not require Root Builder.
 
-For upgrades from 0.9.x, 0.10.0, RC1 or RC2 use the **new**
+To upgrade, use the **new**
 [updater from the Application ZIP](docs/updating.md). Older path checks reject
 the new subdirectories. Close the server and launcher before updating.
 
@@ -117,7 +116,7 @@ elsewhere, the `pynifly` key in `morphbench.json` says where. morphbench has no 
 of its own and must not have one: PyNifly's modules are the same ones that write these files, so
 a second reading that could drift away from the first never appears.
 
-Application 0.11.0 retains Launcher v1/v2 adapters and minimal host protocol 1 for v3.
+Application retains Launcher v1/v2 adapters and minimal host protocol 1 for v3.
 Update Application first, then replace the Launcher folder with v3 while preserving its
 settings. Application 0.8.6 cannot run the v3 host. From 0.8.5, use the NEW extracted
 updater; see [transition steps](docs/install-layout.md). Future compatible hosts do not
@@ -311,14 +310,14 @@ See [the workspace workflow](docs/workspace.md) for controls, automation and off
 Local preview variants add independent author → definition → variant inheritance. Session recipes preserve variants and edit targets; `mb.py slots --editor` recovers unfinished projects and exports unbound placement presets. Authored JSON and `.bslots` remain authored-only. See [the Slots workflow](docs/slots.md).
 
 Experimental Slots authoring remains available through `mb.py slots` and the local HTTP API;
-there is no built-in browser tab in 0.11.0. The backend supports named skeleton-node placements,
+it has no built-in browser tab. The backend supports named skeleton-node placements,
 local transforms/access spheres, author defaults and temporary effective overrides, session
 recipes, Body Slots schema-v1 JSON and `.bslots` exports. It does not edit game saves,
 equipment or inventories. See [docs/slots.md](docs/slots.md) for the offline workflow and limits.
 
 ## Browser plugins
 
-Application 0.11.0 includes a versioned local browser plugin host. Use API v1 to select
+Application includes a versioned local browser plugin host. Use API v1 to select
 models, read geometry, set existing morphs, control the view and save plugin state for
 the current browser tab. Installed plugins can be explicitly updated while disabled. [Contract and workflow](docs/addons.md);
 [neutral source example](../../src/test/integration/fixtures/scene-inspector).

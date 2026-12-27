@@ -1,14 +1,17 @@
 # Building and releasing Morphbench
 
-Application 0.10.0 includes morph search, plugin workspaces and the Physics editor.
-It reuses Launcher v3 unchanged. Body Slots has no core tab. Its legacy implementation awaits
-a separate plugin. Published Runtime inventories remain immutable. No reference meshes or skeletons belong
-in a user archive; report browser checks separately from package validation.
+Application 0.11.0 includes morph search, plugin workspaces and the Physics editor.
+It reuses Launcher v3 unchanged. VRIF Player Slots ships as a separate plugin.
+Keep published Runtime inventories unchanged. Exclude test meshes and skeletons
+from user packages. Record browser and package validation separately.
 
-Run commands from the repository root. Maintained production code lives in `development/src/main/application/`,
-tests and fixtures in `development/src/test/`, generated output in ignored `target/` or an explicit
-build folder. Released source belongs on `main`; unfinished Application work remains on
-`develop`. Never include that unfinished work in a Launcher release.
+Run commands from the repository root. Production code lives in `development/src/main/application/`,
+tests and fixtures in `development/src/test/`, generated output in ignored `target/`
+or an explicit build folder.
+
+Create `dev/<feature>` from `develop`. Merge completed branches into
+`release_<version>`, verify that revision, merge it into `main` and synchronize
+`develop` with `main`. Keep unrelated work on its feature branch.
 
 ## Native host and compatibility
 
@@ -38,7 +41,7 @@ extract `root/Morphbench/launcher`. Do not modify its inventoried files. Package
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 3 --out <output>
-python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.10.0 --out <output>
+python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.11.0 --out <output>
 ```
 
 The builder checks Runtime ID, content hash and Python version against the source pin.
@@ -47,21 +50,30 @@ Application-owned. Application contains no native binaries and accepts compatibl
 `--layout flat` remains available for existing flat installations; the normal published
 format is structured. Do not perform in-place cross-layout updates.
 
-On GitHub, publish the verified structured components in separate releases:
+## GitHub packages
 
-- Application 0.10.0 will supply `morphbench-application-0.10.0.zip` from its exact
-  Application source commit under tag `v0.10.0` after acceptance and publication.
+The [0.11.0 tag](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.0)
+identifies the application source. Use `morphbench-0.11.0-win64.7z` for a fresh
+installation or `morphbench-application-0.11.0.zip` for the updater.
+For separate mod entries, pair the application with the original launcher.
+
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   supplies the unchanged native package as `morphbench-launcher-v3-win64.zip`, tagged at the exact native
   source commit `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.
 
-Cross-link both release descriptions. A first installation requires both packages;
-ordinary Application updates reuse the compatible installed Launcher. Nexus retains its
-separate Application and Launcher files. Keep historical assets used by immutable build
-pins and moderation requests available, including the older Runtime download URL in
-`runtime-lock.json`. Do not rebuild or relabel that native archive for an App-only update.
-The combined-package builder remains available for compatibility with older distributions;
-a combined ZIP is not the current GitHub publication format.
+Keep the original URLs and hashes in `runtime-lock.json`. The 7z uses the
+verified combined ZIP file tree. Extract it into an empty staging folder.
+Run the following commands there with an unused output filename.
+
+
+```powershell
+7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.11.0-win64.7z root
+7z t ../morphbench-0.11.0-win64.7z
+```
+
+Extract the 7z separately and compare every path and SHA-256 against the
+staged tree. Include checksums and the matching Nifly source in the release.
+Keep the Application and Launcher downloads separate on Nexus.
 
 ## Deliberately create a new Runtime
 

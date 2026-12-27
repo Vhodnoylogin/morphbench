@@ -2,20 +2,25 @@
 
 Русская версия — [updating.ru.md](updating.ru.md).
 
-A first installation needs **Application 0.10.0** and **Morphbench Launcher v3**.
+A first installation needs **Application 0.11.0** and **Morphbench Launcher v3**.
 Their versions are independent. Application accepts Runtime API 1 / CPython 3.12 Windows
 x64 compatibility and verifies each Runtime inventory separately. Launcher v3 needs the
 host-protocol-1 adapter introduced in Application 0.8.7. Its minimal EXE starts bundled
 Python; Application owns the window and server. No separate Python or Blender is needed.
 
-Separating the packages avoids reuploading the same native binaries and repeating their
-quarantine review for each Application update. Each upload remains subject to Nexus checks;
-this is not antivirus approval or a review exemption. Manual and Mod manager downloads are supported.
+The separate Application ZIP lets you update the tool without downloading the Runtime again.
 
 ## First installation
 
-Use `morphbench-application-0.10.0.zip` and `morphbench-launcher-v3-win64.zip` from the bundle.
-If Launcher v3 is already installed, only update Application as described below.
+Extract [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z) for a new installation.
+Copy `Morphbench` from `root` to a writable directory. Start
+`Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
+executable in MO2 and start it there. For a split installation, combine
+[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+With Launcher v3 already installed, download just the Application ZIP.
+
+### Separate ZIPs
+
 For a fresh installation merge both `root/Morphbench/` directories into the following layout.
 
 ```text
@@ -41,9 +46,7 @@ Morphbench/
   deployment through Root Builder, then register the deployed game's
   `Morphbench\launcher\morphbench.exe` in MO2 and run it through MO2.
 
-Root Builder is unnecessary for manual/external installations. Ordinary Data VFS does not
-place root files: do not install these archives as ordinary `Data` contents. Both Nexus
-packages are Main Files, Application Primary; Manual and Mod manager downloads are supported.
+Manual installations work without Root Builder. Keep the program outside `Data`.
 See [install-layout.md](install-layout.md) for layout details and automatic App discovery
 when Launcher is in a physical mod source and App/plugins are deployed in the game root.
 
@@ -62,7 +65,7 @@ update persistent mod sources and preserve state before rebuilding deployment.
 
 ### First update to the modular layout
 
-The updaters shipped with 0.9.0, 0.9.1 and 0.10.0 reject the new nested directories.
+The updaters shipped with 0.9.0, 0.9.1, 0.10.0, RC1 and RC2 reject the new nested directories.
 For a combined manual installation, stop the server, close the window and extract
 the verified Application ZIP into a separate temporary folder. Run the **new** updater
 from the installed `Morphbench` directory using your own paths.
@@ -70,7 +73,7 @@ Run the second updater command only after the check returns `ok=true`.
 
 ```powershell
 $update = "D:\Temp\MB\root\Morphbench\app\update.py"
-$package = "D:\Temp\application.zip"
+$package = "D:\Temp\morphbench-application-0.11.0.zip"
 .\launcher\python\python.exe $update --target . --package $package --check --json
 .\launcher\python\python.exe $update --target . --package $package --json
 ```
@@ -86,8 +89,8 @@ close the launcher. From `Morphbench`, stop/check/update with:
 
 ```powershell
 .\launcher\python\python.exe .\launcher\mb.py serve --stop
-.\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<application.zip>" --json
+.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.0.zip>" --json
+.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.0.zip>" --json
 ```
 
 `--check` verifies without applying changes; it may create/use the install lock. Review
@@ -134,8 +137,8 @@ Published 0.8.0 installations keep EXE, `mb.py`, `python`, `vendor`, settings an
 beside one another. They remain supported and accept **flat** Application snapshots:
 
 ```powershell
-.\python\python.exe .\update.py --check --package "<flat-application.zip>" --json
-.\python\python.exe .\update.py --package "<flat-application.zip>" --json
+.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.0.zip>" --json
+.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.0.zip>" --json
 ```
 
 Cross-layout updates are refused. To migrate a flat split installation or a legacy full archive:

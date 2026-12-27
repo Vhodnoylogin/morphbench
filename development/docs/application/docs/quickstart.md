@@ -13,7 +13,15 @@ mean physically is in [physics.md](physics.md); the whole tool at a glance is in
 
 ## What you need
 
-For a first installation use **Application 0.10.0** with **Morphbench Launcher v3**.
+Extract [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z) for a new installation.
+Copy `Morphbench` from `root` to a writable directory. Start
+`Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
+executable in MO2 and start it there. For a split installation, combine
+[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+With Launcher v3 already installed, download just the Application ZIP.
+
+### Split installation
+
 Launcher provides the pinned Runtime (`runtime-3-win64`), including Python 3.12, numpy,
 pillow and PyNifly; no separate Python or Blender is needed. Application provides the
 workbench, browser, documentation and updater. Launcher and Application versions are independent.
@@ -28,16 +36,11 @@ Install both ZIPs as separate enabled mods with their `root/Morphbench` tree int
 Give Application higher priority than Launcher, build the root deployment, and register
 `Morphbench/launcher/morphbench.exe` from the deployed game root as an MO2 executable.
 A manual/external installation can also run through MO2 without Root Builder. Ordinary
-Data VFS alone does not deploy root files. Both Nexus packages are Main Files, Application
-Primary; Manual and Mod manager download are supported.
+Data VFS alone does not deploy root files.
 
-Keep the executable path stable. Before an Application update, stop the server and close
-the launcher. From `Morphbench`, use the bundled Python (keep the ZIP outside the installation):
-
-```powershell
-.\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<application.zip>" --json
-```
+For upgrades from 0.9.x, 0.10.0, RC1 or RC2 use the **new**
+[updater from the Application ZIP](updating.md). Older path checks reject
+the new subdirectories. Close the server and launcher before updating.
 
 With Root Builder, sync settings/plugins back to persistent mod sources before clearing
 deployment and update those sources before rebuilding. The updater preserves settings/plugins

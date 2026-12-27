@@ -12,7 +12,15 @@ BodySlide собирает тело, morphbench проверяет, что по�
 
 ## Что нужно
 
-Для первой установки нужны **Application 0.10.0** и **Morphbench Launcher v3**.
+Для первой установки распакуйте [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z).
+Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
+`Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
+для доступа к виртуальной Data. Для установки по частям доступны
+[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+При установленном Launcher v3 для обновления достаточно ZIP приложения.
+
+### Раздельная установка
+
 Launcher содержит закреплённый Runtime (`runtime-3-win64`), включая Python 3.12, numpy,
 pillow и PyNifly; отдельные Python и Blender не нужны. Application содержит верстак,
 браузер, документацию и обновлятор. Версии Launcher и Application независимы.
@@ -28,16 +36,11 @@ pillow и PyNifly; отдельные Python и Blender не нужны. Applica
 Дайте Application больший приоритет, чем Launcher, соберите корневое развёртывание
 и добавьте `Morphbench/launcher/morphbench.exe` из корня игры в исполняемые файлы MO2.
 Ручная/внешняя установка тоже запускается через MO2 без Root Builder. Обычная VFS для
-Data не развёртывает корневые файлы. На Nexus оба пакета — Main Files, Application — Primary;
-доступны Manual и Mod manager download.
+Data не развёртывает корневые файлы.
 
-Сохраняйте путь исполняемого файла. Перед обновлением Application остановите сервер и
-закройте лаунчер. Из `Morphbench` выполните встроенным Python (ZIP храните вне установки):
-
-```powershell
-.\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<application.zip>" --json
-```
+При обновлении с 0.9.x, 0.10.0, RC1 или RC2 используйте **новый**
+[обновлятор из ZIP приложения](updating.ru.md). Старая проверка путей
+отклоняет новые подкаталоги. Перед обновлением закройте сервер и лаунчер.
 
 С Root Builder перед очисткой развёртывания синхронизируйте настройки/плагины в постоянные
 источники модов и обновляйте их, затем пересобирайте развёртывание. Обновлятор сохраняет

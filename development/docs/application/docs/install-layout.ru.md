@@ -1,15 +1,19 @@
 # Переносимая установка и Root Builder
 
-Application 0.10.0 устанавливается в общую папку `Morphbench` вместе с Launcher v3.
+Для первой установки распакуйте [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z).
+Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
+`Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
+для доступа к виртуальной Data. Для установки по частям доступны
+[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+При установленном Launcher v3 для обновления достаточно ZIP приложения.
+
+## Установка по компонентам
+
+Application 0.11.0 устанавливается в общую папку `Morphbench` вместе с Launcher v3.
 Версии независимы, и Application сохраняет адаптеры выпущенных v1/v2.
 Для перехода с плоской установки 0.8.0 на новую структуру используйте отдельную папку.
 
-Для новой установки нужны `morphbench-application-0.10.0.zip` и `morphbench-launcher-v3-win64.zip`.
-Используйте локальный комплект. Выпущенные пакеты также доступны в разделах
-[Application](https://github.com/Vhodnoylogin/morphbench/releases) и
-[Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-Если Launcher v3 уже установлен, достаточно обновить Application штатным обновлятором
-по инструкции ниже. При распаковке поверх прежней версии могут остаться устаревшие файлы.
+При распаковке поверх старой версии могут остаться устаревшие файлы.
 Архивы исходников Morphbench и Nifly нужны только разработчикам.
 
 ```text
@@ -66,12 +70,9 @@ API/ABI Runtime, запрошенный протокол хоста, хеши ф
 
 ## Обновления и прежние установки
 
-Закройте сервер и ланчер. Из папки `Morphbench` выполните:
-
-```powershell
-.\launcher\python\python.exe .\app\update.py --check --package "C:\Downloads\application.zip" --json
-.\launcher\python\python.exe .\app\update.py --package "C:\Downloads\application.zip" --json
-```
+При обновлении с 0.9.x, 0.10.0, RC1 или RC2 используйте **новый**
+[обновлятор из ZIP приложения](updating.ru.md). Старая проверка путей
+отклоняет новые подкаталоги. Перед обновлением закройте сервер и лаунчер.
 
 Заменяются только учтённые файлы App, диспетчер и переводы ланчера. Настройки, `plugins`,
 состояние ланчера, экспорты и Runtime сохраняются. Указание `Morphbench` или `Morphbench/app`
@@ -100,7 +101,7 @@ API/ABI Runtime, запрошенный протокол хоста, хеши ф
 
 Application 0.8.6 не содержит адаптера минимального хоста v3. Остановите сервер и
 закройте Launcher. **Сначала обновите Application** командами выше через Python
-установленного v2. Launcher v3 требует Application 0.8.7 или новее, а Application 0.10.0
+установленного v2. Launcher v3 требует Application 0.8.7 или новее, а Application 0.11.0
 работает и с v2. Сохраните копию для отката,
 замените старую папку `launcher` чистой папкой v3 и верните только
 `morphbench.launcher.json`, если он существует. Сохраните `app/morphbench.json` и `plugins`;
@@ -120,7 +121,7 @@ Application во временную папку и запустите **новы�
 
 Установщик 0.8.5 не читает схему 2. Новый читает старую установку, транзакционно удаляет
 устаревшие файлы App из её перечня и сохраняет настройки и плагины. Сначала обновите
-Application. В версии 0.10.0 есть адаптер v1. Затем замените папку `launcher` чистой v3, как описано
+Application. В версии 0.11.0 есть адаптер v1. Затем замените папку `launcher` чистой v3, как описано
 выше, перенеся только собственный `morphbench.launcher.json`, если он существует.
 Сохраните любое прежнее нестандартное имя состояния в копии для отката до проверки.
 Не добавляйте старые нативные и служебные файлы в v3. Исторический переход на схему 2/v2

@@ -93,7 +93,7 @@ eval(fs.readFileSync(process.argv[1], 'utf8') + `
   console.log(JSON.stringify([owner.export_text(), projections, bad.records[0].status, bad.lines]));
 `);
 """
-        run = subprocess.run(["node", "-e", script, str(common.script("physics_workspace.js"))],
+        run = subprocess.run(["node", "-e", script, str(common.physics_kernel(self))],
                              input=json.dumps({"document": document, "invalid": invalid,
                                                "weights": list(EXPECTED), "frames": {"A": IDENTITY}}),
                              check=True, capture_output=True, encoding="utf-8")

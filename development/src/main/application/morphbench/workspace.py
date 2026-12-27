@@ -9,6 +9,7 @@ from functools import wraps
 from .common.i18n import t
 from .physics.havok import CapsuleIndexError
 from .physics.workspace import PhysicsWorkspace
+from .plugins.session import AddonSessionMixin  # Python compatibility
 
 
 WORKSPACE_TABS = {

@@ -32,7 +32,7 @@ from ...common.i18n import t
 from ...common import text as _text
 from ...common.frames import node_matrix, projected_segments, transform_point
 from ...common.numbers import float32, numeric_tokens
-from ..chains import selected
+from ..common.chains import selected
 from .reference import joint_frame, local_frames, project_attachment, project_setup
 
 _TAB = "\t"
@@ -548,3 +548,33 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
                 points.append(point)
             for a, b in projected_segments(points, world):
                 line("angular_glyph", AXES[index], a, b)
+
+
+def validate_limits(item, fields_by_id):
+    if (type(item.get("range_supported")) is not bool
+            or type(item.get("frame_supported")) is not bool
+            or not isinstance(item.get("frame"), dict)
+            or not isinstance(item["frame"].get("body", ""), str)
+            or any(not isinstance(item.get("body_" + side, ""), str) for side in ("a", "b"))
+            or any(not isinstance(item.get(kind), dict) for kind in ("linear", "angular"))):
+        raise ValueError(t("physicsw.document"))
+    requested = item.get("requested_linear_reference", item.get("linear_reference"))
+    if requested is not None and requested not in ("A", "B"):
+        raise ValueError(t("physicsw.document"))
+    for name, tag in SPRING_VECTORS:
+        binding = item.get(name + "_fields")
+        if binding is None:
+            continue
+        if not isinstance(binding, list) or len(binding) != 3:
+            raise ValueError(t("physicsw.document"))
+        for axis, ident in zip(AXES, binding, strict=True):
+            if ident is None:
+                continue
+            field = fields_by_id.get(ident) if isinstance(ident, str) else None
+            if (field is None or field.get("label") != f"{tag}.{axis}"
+                    or field.get("group") != item.get("group")):
+                raise ValueError(t("physicsw.document"))
+    # Migrate old saved documents: the legacy alias never established an
+    # effective provider reference. No installed provider is identified here.
+    item.update(linear_reference=requested, requested_linear_reference=requested,
+                effective_linear_reference=None, linear_reference_scope="source_request_only")

@@ -102,7 +102,7 @@ def relative(name: str) -> str:
 
 
 MODULE_DIRS = ("common", "gui", "morphs", "plugins", "slots",
-               "physics", "physics/havok", "physics/fsmp", "physics/cbpc")
+               "physics", "physics/common", "physics/havok", "physics/fsmp", "physics/cbpc")
 
 
 def flat_app_path(name: str) -> bool:

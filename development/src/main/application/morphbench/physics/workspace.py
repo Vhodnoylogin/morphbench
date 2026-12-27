@@ -13,17 +13,10 @@ import itertools
 import math
 import re
 
+from ..common.frames import node_matrix  # Python compatibility
 from ..common.i18n import t
 from ..common.numbers import FLOAT_MAX, NUMBER, finite_number as _finite, number_text
-from . import cbpc, fsmp
-
-
-def validate_source_name(name: str) -> str:
-    """Accept only a display basename, never a filesystem or virtual path."""
-    if (type(name) is not str or name in (".", "..") or not name.strip()
-            or not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f\x7f\ud800-\udfff]{1,255}', name)):
-        raise ValueError(t("physicsw.document"))
-    return name
+from .common import validate_source_name
 
 
 class PhysicsWorkspace:
@@ -132,6 +125,7 @@ class PhysicsWorkspace:
                     raise ValueError(t("physicsw.document"))
             group_ids.add(item["id"])
         record_ids, contact_radii, contact_coordinates = set(), set(), set()
+        validate_limits = validate_contact = None
         for item in candidate.setdefault("records", []):
             if (not isinstance(item, dict) or item.get("type") not in ("raw", "limits", "contact")
                     or not isinstance(item.get("id"), str) or item["id"] in record_ids):
@@ -142,58 +136,13 @@ class PhysicsWorkspace:
                         "world_origin", "world_axes", "mesh_guide", "attachment_setup"):
                 item.pop(key, None)
             if item["type"] == "limits":
-                if (type(item.get("range_supported")) is not bool
-                        or type(item.get("frame_supported")) is not bool
-                        or not isinstance(item.get("frame"), dict)
-                        or not isinstance(item["frame"].get("body", ""), str)
-                        or any(not isinstance(item.get("body_" + side, ""), str) for side in ("a", "b"))
-                        or any(not isinstance(item.get(kind), dict) for kind in ("linear", "angular"))):
-                    raise ValueError(t("physicsw.document"))
-                requested = item.get("requested_linear_reference", item.get("linear_reference"))
-                if requested is not None and requested not in ("A", "B"):
-                    raise ValueError(t("physicsw.document"))
-                for name, tag in fsmp.SPRING_VECTORS:
-                    binding = item.get(name + "_fields")
-                    if binding is None:
-                        continue
-                    if not isinstance(binding, list) or len(binding) != 3:
-                        raise ValueError(t("physicsw.document"))
-                    for axis, ident in zip(fsmp.AXES, binding, strict=True):
-                        if ident is None:
-                            continue
-                        field = fields_by_id.get(ident) if isinstance(ident, str) else None
-                        if (field is None or field.get("label") != f"{tag}.{axis}"
-                                or field.get("group") != item.get("group")):
-                            raise ValueError(t("physicsw.document"))
-                # Migrate old saved documents: the legacy alias never established an
-                # effective provider reference. No installed provider is identified here.
-                item.update(linear_reference=requested, requested_linear_reference=requested,
-                            effective_linear_reference=None, linear_reference_scope="source_request_only")
+                if validate_limits is None:
+                    from .fsmp import validate_limits
+                validate_limits(item, fields_by_id)
             if item["type"] == "contact":
-                if item.get("contact_context") not in (None, "source_snippet", "declared", *cbpc.CONTEXT_HOLDS):
-                    raise ValueError(t("physicsw.document"))
-                shape = item.get("shape")
-                count = {"sphere": 1, "capsule": 2}.get(shape) if isinstance(shape, str) else None
-                geometry = item.get("geometry")
-                if (count is None or not isinstance(item.get("node"), str) or not item["node"]
-                        or not isinstance(geometry, dict) or type(item.get("weighted")) is not bool):
-                    raise ValueError(t("physicsw.document"))
-                for side in ("low", "high"):
-                    ends = geometry.get(side)
-                    if (not isinstance(ends, list) or len(ends) != count
-                            or any(not isinstance(end, list) or len(end) != 4
-                                   or any(value is not None and (not isinstance(value, str) or value not in fields_by_id)
-                                          for value in end) for end in ends)):
-                        raise ValueError(t("physicsw.document"))
-                    bound = [ident for end in ends for ident in end if ident is not None]
-                    if len(set(bound)) != len(bound):
-                        raise ValueError(t("physicsw.document"))
-                    for end in ends:
-                        contact_coordinates.update(ident for ident in end[:3] if ident is not None)
-                        if end[3] is not None:
-                            contact_radii.add(end[3])
-                if not item["weighted"] and geometry["low"] != geometry["high"]:
-                    raise ValueError(t("physicsw.document"))
+                if validate_contact is None:
+                    from .cbpc import validate_contact
+                validate_contact(item, fields_by_id, contact_coordinates, contact_radii)
         # Radius semantics come from contact endpoint bindings, never optional field metadata.
         # Original negative source radii are retained for repair, but no edit may create one.
         if contact_radii & contact_coordinates or any(
@@ -312,15 +261,20 @@ class PhysicsWorkspace:
         if (mesh_source and state["kind"] == "fsmp" and state.get("sourceMesh") == mesh_source["identity"]
                 and state.get("sourceMeshSha256") == mesh_source["sha256"]):
             mesh_binding = mesh_source["bindings"].get(state.get("sourceName", "").lower())
+        project_contact = project_limits = None
         for record in state["records"]:
             row = copy.deepcopy(record)
             preview.result["records"].append(row)
             if row["type"] == "contact":
-                cbpc.project_contact(preview, row, contexts[row["node"]], contact_segments)
+                if project_contact is None:
+                    from .cbpc import project_contact
+                project_contact(preview, row, contexts[row["node"]], contact_segments)
             else:
                 row["linear"], row["angular"] = None, None
                 if row["type"] == "limits":
-                    fsmp.project_limits(preview, record, row, mesh_source, mesh_binding, radius, angular_segments)
+                    if project_limits is None:
+                        from .fsmp import project_limits
+                    project_limits(preview, record, row, mesh_source, mesh_binding, radius, angular_segments)
         return preview.result
 
 
@@ -347,3 +301,10 @@ class _Preview:
 
     def warning(self, code, message, record):
         self.result["warnings"].append({"code": code, "message": message, "record": record})
+
+
+def __getattr__(name):
+    if name in ("PpbDocument", "ppb_value"):
+        from .havok import ppb
+        return getattr(ppb, name)
+    raise AttributeError(name)

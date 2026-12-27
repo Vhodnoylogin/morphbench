@@ -24,6 +24,7 @@ import struct
 
 from ...common.i18n import t
 from ...common.numbers import DECIMAL, FLOAT_MAX, finite_number as _finite, float32
+from ..common import new_document
 from ..workspace import PhysicsWorkspace
 
 UPSTREAM_COMMIT = "e26b4ebc8061e8736b344e4f3e9216dea9254747"
@@ -142,13 +143,9 @@ def parse_document(text, *, max_chars=2_000_000, max_fields=20_000):
     capsule's ``runtime_resolved`` remains false. A consumer must resolve field IDs
     against its current edited field values, not cache numeric geometry here.
     """
-    if (not isinstance(text, str) or type(max_chars) is not int or type(max_fields) is not int
-            or max_chars <= 0 or max_fields <= 0 or len(text) > max_chars):
-        raise ValueError(t("physicsw.size"))
-    result = {"kind": "ppb", "text": text, "fields": [], "groups": [], "records": [],
-              "warnings": [], "capsules": [], "controls": {},
-              "provenance": {"repository": UPSTREAM_URL, "commit": UPSTREAM_COMMIT},
-              "runtime_resolved": False}
+    result = new_document("ppb", text, max_chars, max_fields, capsules=[], controls={},
+                          provenance={"repository": UPSTREAM_URL, "commit": UPSTREAM_COMMIT},
+                          runtime_resolved=False)
     groups, field_by_id, warned = {}, {}, set()
 
     def warn(code, message, *, owner=None, line=None, **extra):

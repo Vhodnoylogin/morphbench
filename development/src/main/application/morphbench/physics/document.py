@@ -13,8 +13,7 @@ import re
 
 from ..common.i18n import t
 from ..common.numbers import NUMBER
-from .cbpc import _cbpc
-from .fsmp import _xml
+from .common import new_document, validate_source_name
 
 
 def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source_name=None):
@@ -30,13 +29,8 @@ def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source
     aliases = {"xml": "fsmp", "smp": "fsmp", "fsmp": "fsmp", "txt": "cbpc", "cbpc": "cbpc"}
     if not isinstance(kind, str) or kind.lower() not in aliases:
         raise ValueError(t("physicsw.kind"))
-    if (not isinstance(text, str) or type(max_chars) is not int or type(max_fields) is not int
-            or max_chars <= 0 or max_fields <= 0 or len(text) > max_chars):
-        raise ValueError(t("physicsw.size"))
-    result = {"kind": aliases[kind.lower()], "text": text, "fields": [], "groups": [],
-              "records": [], "warnings": []}
+    result = new_document(aliases[kind.lower()], text, max_chars, max_fields)
     if source_name is not None:
-        from .workspace import validate_source_name
         result["sourceName"] = validate_source_name(source_name)
     newlines = [-1] + [match.start() for match in re.finditer("\n", text)]
 
@@ -47,13 +41,12 @@ def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source
 
     def field(start, end, owner, label, **extra):
         token = text[start:end]
-        if token.lower() in ("nan", "+nan", "-nan", "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"):
-            result["warnings"].append({"code": "nonfinite", "message": t("physicsw.nonfinite"),
-                                       "group": owner, "line": bisect.bisect_left(newlines, start)})
+        if NUMBER.fullmatch(token):
+            value = float(token)
+        elif re.fullmatch(r"[+-]?(?:nan|inf|infinity)", token.lower()):
+            value = math.nan
+        else:
             return None
-        if not NUMBER.fullmatch(token):
-            return None
-        value = float(token)
         if not math.isfinite(value):
             result["warnings"].append({"code": "nonfinite", "message": t("physicsw.nonfinite"),
                                        "group": owner, "line": bisect.bisect_left(newlines, start)})
@@ -67,7 +60,8 @@ def parse_document(kind, text, *, max_chars=2_000_000, max_fields=20_000, source
         return ident
 
     if result["kind"] == "fsmp":
-        _xml(text, result, group, field)
+        from .fsmp import _xml as parse
     else:
-        _cbpc(text, result, group, field)
+        from .cbpc import _cbpc as parse
+    parse(text, result, group, field)
     return result

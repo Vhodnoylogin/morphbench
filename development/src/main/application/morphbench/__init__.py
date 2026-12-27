@@ -1,7 +1,6 @@
 """Public Python API of MorphBench, including historical import paths."""
 import sys as _sys
 
-from .api import MorphBench
 from .common.catalog import Catalog, CatalogEntry
 from .config import Config
 from .common.environment import Environment
@@ -15,22 +14,30 @@ __all__ = ["MorphBench", "Config", "BodyModel", "Shape", "Bone",
 from .common import bounds, catalog, environment, file_visibility, frames, i18n, journal, model, nifpatch
 from .gui import view
 from .morphs import analysis
-from .physics import chains, workspace as physics_workspace, evidence as physics_evidence, havok as colliders
-from .physics.havok import ragdoll, ppb as _ppb
-from .plugins import session as _plugin_session
-from . import plugins as addons, slots as placements, workspace
+from . import physics
+from .physics import workspace as physics_workspace, evidence as physics_evidence
+from .physics.common import chains
+from . import plugins as addons, slots as placements
 
-# These types moved out of the two workspaces. Bind the original names only
-# after both workspaces have loaded, since PPB extends PhysicsWorkspace.
-physics_workspace.PpbDocument = _ppb.PpbDocument
-physics_workspace.ppb_value = _ppb.ppb_value
-physics_workspace.node_matrix = frames.node_matrix
-workspace.AddonSessionMixin = _plugin_session.AddonSessionMixin
+physics.chains = chains
+_sys.modules[f"{__name__}.physics.chains"] = chains
 
 for _alias in (
     "bounds", "catalog", "environment", "file_visibility", "frames", "i18n",
     "journal", "model", "nifpatch", "view", "analysis", "chains",
-    "physics_workspace", "physics_evidence", "colliders", "ragdoll", "addons", "placements",
+    "physics_workspace", "physics_evidence", "addons", "placements",
 ):
     _sys.modules[f"{__name__}.{_alias}"] = globals()[_alias]
-del _alias, _sys, _ppb, _plugin_session
+del _alias, _sys
+
+
+def __getattr__(name):
+    # Loading a standalone physics reader must not construct the full facade.
+    if name == "MorphBench":
+        from .api import MorphBench
+        globals()[name] = MorphBench
+        return MorphBench
+    if name in ("colliders", "ragdoll", "workspace"):
+        from importlib import import_module
+        return import_module(f".{name}", __name__)
+    raise AttributeError(name)

@@ -4,6 +4,7 @@ import hashlib
 import importlib
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,8 @@ class TestSourceLayout(unittest.TestCase):
         for old, new in {
             "morphbench.model": "common.model", "morphbench.colliders": "physics.havok",
             "morphbench.analysis": "morphs.analysis", "morphbench.addons": "plugins",
+            "morphbench.ragdoll": "physics.havok.ragdoll", "morphbench.chains": "physics.common.chains",
+            "morphbench.physics.chains": "physics.common.chains",
             "presenters.cbpc": "physics.cbpc", "presenters.smp": "physics.fsmp",
             "presenters.ppb": "physics.havok.ppb", "presenters.serve": "gui.serve",
         }.items():
@@ -30,6 +33,59 @@ class TestSourceLayout(unittest.TestCase):
         from morphbench.physics import cbpc, fsmp
         self.assertIs(cbpc.selected, fsmp.selected)
         self.assertEqual(cbpc.selected([dict(fit=False), dict(fit=True)]), [dict(fit=True)])
+
+    def test_each_reader_can_parse_edit_and_project_without_importing_its_peers(self):
+        program = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from morphbench.physics.document import parse_document
+from morphbench.physics.workspace import PhysicsWorkspace
+engines = {"cbpc", "fsmp", "havok"}
+def loaded():
+    return {k for k in engines if "morphbench.physics." + k in sys.modules}
+assert not loaded(), loaded()
+engine, kind = sys.argv[2:]
+text = sys.stdin.buffer.read().decode("utf-8")
+document = parse_document(kind, text)
+if kind == "ppb":
+    from morphbench.physics.havok.ppb import PpbDocument as PhysicsWorkspace
+owner = PhysicsWorkspace(document)
+assert owner.export_text() == text
+field = next(x for x in document["fields"] if x.get("editable", True))
+owner.set(field["id"], field["value"])
+owner.envelopes()
+assert loaded() == {engine}, loaded()
+"""
+        for name, kind, text in (("cbpc", "cbpc", controls.cbpc(True)), ("fsmp", "fsmp", controls.fsmp(True)),
+                                 ("havok", "ppb", "capHandR 3.0\n")):
+            with self.subTest(engine=name):
+                result = subprocess.run([sys.executable, "-I", "-B", "-c", program, str(common.ROOT), name, kind],
+                                        input=text.encode(), capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+
+    @unittest.skipUnless(shutil.which("node"), "Node runs browser modules")
+    def test_browser_readers_run_without_other_projection_scripts(self):
+        for name, kind, text in (("contact.js", "cbpc", controls.cbpc(True)),
+                                 ("limits.js", "fsmp", controls.fsmp(True)),
+                                 ("capsules.js", "ppb", "capHandR 3.0\n")):
+            with self.subTest(script=name):
+                source = "\n".join(common.script(f).read_text(encoding="utf-8")
+                                   for f in ("core.js", "geometry.js", "physics_workspace.js", name))
+                script = "class BenchMirror {}\n" + source + """
+const input=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+const Owner=input.kind==="ppb"?PpbDocumentMirror:PhysicsWorkspaceMirror;
+const editor=new Owner(input);
+if(editor.export_text()!==input.text)throw Error("changed source");
+const view=editor.envelopes();
+if(view.records.length!==input.records.length)throw Error("lost projection");
+"""
+                doc = parse_document(kind, text)
+                with tempfile.TemporaryDirectory() as folder:
+                    file = Path(folder) / "single-engine.cjs"
+                    file.write_text(script, encoding="utf-8")
+                    run = subprocess.run(["node", str(file)], input=json.dumps(doc), text=True,
+                                         encoding="utf-8", capture_output=True, timeout=20)
+                self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_moved_workspace_symbols_keep_their_identity(self):
         from morphbench.common import frames

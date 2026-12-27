@@ -58,6 +58,16 @@ async function run() {
       requireCheck(same(sample[k], expected), 'Wrong subset for '+k);
     }
   }
+  for (const [i, {preview,shape}] of items.entries()) {
+    const row=full.previews[i], first=row.shapes[0];
+    const {state}=await api.view.get({preview});
+    for (const key of ['yaw','pitch','zoom','pan'])
+      requireCheck(same(state[key],row.view[key]), 'Legacy view differs for '+key);
+    requireCheck(same((await api.morphs.get({preview})).values,row.morphs.values), 'Legacy sliders differ');
+    const geometry=await api.geometry({preview,shape});
+    for (const key of ['vertices','baseVertices'])
+      requireCheck(same(geometry[key],first[key]), 'Legacy geometry differs for '+key);
+  }
   report.pair = true;
   report.size = [JSON.stringify(full).length, JSON.stringify(sparse).length];
   const pics = await api.capture({previews,revision:sparse.revision,width:256,height:192});

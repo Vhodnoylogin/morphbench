@@ -296,6 +296,7 @@ class WebPage:
             "workspace": bench.workspace_state(),
             "workspaceModes": bench.workspace_modes(),
             "colliderEditor": bench.collider_editor_payload(),
+            "skeletonNodes": bench.addon_skeleton(),
             "physics": bench.physics_state(),
             "otherPhysics": bench.physics_background(),
             "fsmpMeshSource": bench.fsmp_mesh_source(reference),

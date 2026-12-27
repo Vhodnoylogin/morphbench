@@ -34,7 +34,7 @@ Object.assign(BenchMirror.prototype, {
       }finally{ancestors.delete(item);}
     };
     check(value,0);
-    return JSON.parse(JSON.stringify(value));
+    return cloneJSON(value);
   },
   addon_decode_state(data) {
     if(typeof data!=="string")throw Object.assign(Error(T.addonParams),{code:"invalidState"});
@@ -46,30 +46,41 @@ Object.assign(BenchMirror.prototype, {
   },
   addon_scene() {
     const visible = new Set(this.visible_shapes());
-    return JSON.parse(JSON.stringify({open:this.is_open(), names:this.names, summary:this.summary,
+    return cloneJSON({open:this.is_open(), names:this.names, summary:this.summary,
       shapes:this.shape_names().map((name)=>({name,vertices:this.shape(name).count,
         triangles:this.shape(name).triCount,visible:visible.has(name)})),
-      workspace:this.workspace_state(),colliders:this.collider_edit_state(),fileVisibility:this.file_visibility()}));
+      workspace:this.workspace_state(),colliders:this.collider_edit_state(),fileVisibility:this.file_visibility()});
   },
-  addon_geometry(name) {
-    if(!this.is_open()) throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
+  addon_geometry(name, options=null) {
+    if(!this.is_open())throw Object.assign(Error(T.addonNoMesh),{code:"noMesh"});
     const shape=this.shape(name);
     if(shape.addonFrame===null)throw Object.assign(Error(T.addonFrame),{code:"unavailableFrame"});
-    const frame=JSON.parse(JSON.stringify(shape.addonFrame || {}));
+    const frame=cloneJSON(shape.addonFrame||{}),indices=options?.indices;
     const points=(raw)=>{
-      const result=Array.from(raw);
-      if(frame.shapeToModel) {
-        for(let i=0;i<raw.length;i+=3) {
-          for(let j=0;j<3;j++) {
-            const row=frame.shapeToModel[j];
-            result[i+j]=row[0]*raw[i]+row[1]*raw[i+1]+row[2]*raw[i+2]+row[3];
-          }
+      const size=indices?indices.length:shape.count;
+      if(!indices&&!frame.shapeToModel)return Array.from(raw);
+      const out=new Array(size*3);
+      for(let i=0;i<size;i++){
+        const j=3*(indices?indices[i]:i);
+        for(let k=0;k<3;k++){
+          const r=frame.shapeToModel?.[k];
+          out[3*i+k]=r?r[0]*raw[j]+r[1]*raw[j+1]+r[2]*raw[j+2]+r[3]:raw[j+k];
         }
       }
-      return result;
+      return out;
     };
-    return {name,space:"model",...frame,vertices:points(this.deformed(name)),baseVertices:points(shape.base),
-      triangles:Array.from(shape.tris),boneNames:shape.boneNames.slice()};
+    const result={name,space:"model",...frame,vertices:points(this.deformed(name))};
+    if(options?.includeBase!==false)result.baseVertices=points(shape.base);
+    if(!options)return {...result,triangles:Array.from(shape.tris),boneNames:shape.boneNames.slice()};
+    if(indices)result.indices=indices.slice();
+    // A compact component is transmitted only if its float32 reconstruction is exact.
+    const encodings=new Set();
+    for(const morph of this._sliders.keys()){
+      const delta=this._payload.deltas?.[morph]?.[name];
+      if(delta)encodings.add(delta.exactOffsets?"float32":"int16-exact");
+    }
+    return {...result,vertexCount:shape.count,triSha256:this._payload.morphSource?.triSha256??null,
+      precision:"float32",quantization:encodings.size>1?"mixed-exact":[...encodings][0]??"none"};
   },
   addon_morphs() { return {names:this.morphs(),values:this.sliders()}; },
   _addonStageMorphs(values, {merge=false}={}) {
@@ -92,7 +103,7 @@ Object.assign(BenchMirror.prototype, {
     return this.addon_morphs();
   },
   addon_reset_morphs() {this.reset_sliders();return this.addon_morphs();},
-  addon_view() {return JSON.parse(JSON.stringify({state:this.view_state(true),presets:this.presets()}));},
+  addon_view() {return cloneJSON({state:this.view_state(true),presets:this.presets()});},
   addon_set_view(changes) {
     const numeric=(value)=>typeof value==="number"&&Number.isFinite(value);
     if(!changes||typeof changes!=="object"||Array.isArray(changes)

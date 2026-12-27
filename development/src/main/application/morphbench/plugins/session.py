@@ -1,6 +1,7 @@
 """Validated SDK actions and read-only scene exports."""
 from __future__ import annotations
 
+from collections import Counter
 import copy
 import math
 from pathlib import Path
@@ -81,6 +82,45 @@ class AddonSessionMixin:
                 "workspace": self.workspace_state(),
                 "colliders": self.collider_editor_payload(),
                 "fileVisibility": self.file_visibility()}
+
+    def addon_skeleton(self) -> dict | None:
+        """Report uniquely identified NIF node frames, never ragdoll body matrices."""
+        rig = self.rig
+        if rig is None or rig.node_graph is None:
+            return None
+        graph = rig.node_graph
+        names = {block: node["name"] for block, node in graph.nodes.items()}
+        counts = Counter(names.values())
+        ambiguous = {name for name, count in counts.items() if count > 1}
+        parents, matrices, nodes, unresolved, reflected = {}, {}, [], [], []
+        reachable = set(graph.reachable_blocks() or ())
+        for block, name in sorted(names.items()):
+            links = graph.parents.get(block, ())
+            parent = next(iter(links)) if len(links) == 1 else None
+            nodes.append({"block": block, "name": name, "parentBlock": parent})
+            if not name or name in ambiguous:
+                continue
+            if block not in reachable or len(links) > 1 or (parent is None and block != graph.root):
+                unresolved.append(name)
+                continue
+            # Expose the original affine scene transform. A reflection is valid
+            # in a NIF hierarchy but cannot serve as a right-handed joint frame.
+            frame = rig.matrices.get(name)
+            if (frame is None or frame.shape != (4, 4) or not np.isfinite(frame).all()
+                    or not np.array_equal(frame[3], [0, 0, 0, 1])):
+                unresolved.append(name)
+                continue
+            det = float(np.linalg.det(frame[:3, :3].astype(np.float64)))
+            if not math.isfinite(det) or det == 0:
+                unresolved.append(name)
+                continue
+            if det < 0:
+                reflected.append(name)
+            matrices[name] = frame.tolist()
+            parents[name] = names.get(parent)
+        return {"space": "scene", "sourceSha256": rig.source_sha256, "nodeMatrices": matrices,
+                "parents": parents, "nodes": nodes, "ambiguousNames": sorted(ambiguous),
+                "unresolved": unresolved, "reflectedNames": reflected, "issues": list(graph.issues)}
 
     def addon_geometry_frame(self, shape: str) -> dict | None:
         """A rigid shape uses its unique authored ancestry including the file root.

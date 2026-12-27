@@ -7,13 +7,16 @@ const ADDON_PREVIEW_METHODS = Object.freeze([
   "previews.create", "previews.list", "previews.close", "previews.scene.get",
   "previews.geometry", "previews.morphs.get", "previews.morphs.set", "previews.morphs.batch",
   "previews.morphs.reset", "previews.view.get", "previews.view.set",
-  "previews.link", "previews.unlink"
+  "previews.link", "previews.unlink", "previews.snapshot", "previews.capture"
 ]);
+
+// At most two flat xyz arrays per vertex. The limit is across the complete response.
+const ADDON_SNAPSHOT_LIMITS=Object.freeze({maxVertices:524288,maxShapes:256,maxCapturePixels:8388608});
 
 class AddonPreviewHost {
   constructor(host) {
     this.host=host;this.items=new Map();this.pending=new Map();this.serial=0;
-    this.epoch=0;this.links=new Set();this.stage=null;this.hidden=[];
+    this.epoch=0;this.revision=0;this.links=new Set();this.linkCamera=false;this.stage=null;this.hidden=[];
   }
   limits() {
     const settings=this.host.app.bench.settings;
@@ -25,18 +28,10 @@ class AddonPreviewHost {
       throw this.host.failure("invalidParams",T.addonPreviewConfig);
     return {maxPreviews,loadTimeoutMs};
   }
-  current(scope) {
-    return scope.epoch===this.epoch&&this.host.frame===scope.frame
-      &&this.host.frame?.contentWindow===scope.source&&this.host.active===scope.identifier
-      &&this.host.generation===scope.generation;
-  }
-  requireCurrent(scope) {
-    if(!this.current(scope))throw this.host.failure("staleGeneration",T.addonDisabled);
-  }
   async authorize(scope,signal) {
-    this.requireCurrent(scope);
+    this.host.requireCurrent(this,scope);
     const installed=await this.host.json("/api/addons",{signal});
-    this.requireCurrent(scope);
+    this.host.requireCurrent(this,scope);
     const entry=installed.addons.find(row=>row.id===scope.identifier&&row.enabled&&row.compatible);
     if(!entry)throw this.host.failure("disabled",T.addonDisabled);
     if(entry.generation!==scope.generation)throw this.host.failure("staleGeneration",T.addonDisabled);
@@ -44,31 +39,35 @@ class AddonPreviewHost {
   target(preview) {
     const item=typeof preview==="string"&&this.items.get(preview);
     if(!item)throw this.host.failure("unknownPreview",T.addonUnknownPreview);
-    this.requireCurrent(item.scope);return item;
+    this.host.requireCurrent(this,item.scope);return item;
   }
   descriptor(item) {return {preview:item.id,name:item.name};}
   notify(item,event,data) {
-    if(this.current(item.scope))this.host.notify(event,data);
+    if(this.host.isCurrent(this,item.scope))this.host.notify(event,data);
   }
-  changed(item,method) {this.notify(item,"previews.changed",{preview:item.id,method});}
-  cameraKey(state) {return JSON.stringify([state.yaw,state.pitch,state.zoom,state.pan,state.preset]);}
+  changed(item,method) {
+    this.revision++;
+    this.notify(item,"previews.changed",{preview:item.id,method});
+  }
   cameraEvent(item,state,source,method) {
-    item.revision++;
+    item.revision++;this.revision++;
     this.notify(item,"previews.view.changed",{
       preview:item.id,state,revision:item.revision,source,method
     });
   }
   cameraChanged(item,state,method) {
-    if(this.items.get(item.id)!==item||!this.current(item.scope))return;
+    if(this.items.get(item.id)!==item||!this.host.isCurrent(this,item.scope))return;
     this.cameraEvent(item,state,item.id,method);
     if(this.links.has(item.id))this.synchronize(item,state,method);
   }
   synchronize(source,state,method) {
+    const change={yaw:state.yaw,pitch:state.pitch};
+    if(this.linkCamera)Object.assign(change,{zoom:state.zoom,pan:state.pan});
     for(const id of this.links) {
       if(id===source.id)continue;
       const target=this.target(id),before=target.surface.bench.addon_view().state;
-      const after=target.surface.invokeSilent("addon_set_view",{yaw:state.yaw,pitch:state.pitch}).state;
-      if(this.cameraKey(before)!==this.cameraKey(after))this.cameraEvent(target,after,source.id,method);
+      const after=target.surface.invokeSilent("addon_set_view",change).state;
+      if(target.surface.cameraKey(before)!==target.surface.cameraKey(after))this.cameraEvent(target,after,source.id,method);
     }
   }
   ensureStage() {
@@ -103,7 +102,7 @@ class AddonPreviewHost {
     if(this.items.size+this.pending.size>=limits.maxPreviews)throw this.host.failure("previewLimit",T.addonPreviewLimit);
     const root=this.host.app.bench.server?.root;
     if(typeof root!=="string"||!root)throw this.host.failure("noMesh",T.addonNoMesh);
-    const scope={...identity,epoch:this.epoch};this.requireCurrent(scope);
+    const scope={...identity,epoch:this.epoch};this.host.requireCurrent(this,scope);
     const item={id:"preview-"+(++this.serial),name:params.name,scope,revision:0,morphRevision:0,surface:null};
     const controller=new AbortController();let timer,rejectCancellation;
     const cancellation=new Promise((resolve,reject)=>{rejectCancellation=reject;});
@@ -118,7 +117,7 @@ class AddonPreviewHost {
         await this.authorize(scope,controller.signal);return payload;
       })();
       const payload=await Promise.race([load,timeout,cancellation]);
-      this.requireCurrent(scope);
+      this.host.requireCurrent(this,scope);
       if(this.pending.get(item.id)!==token||Date.now()>=deadline)
         throw this.host.failure("previewTimeout",T.addonPreviewTimeout);
       if(before)this.target(before.id);
@@ -126,7 +125,7 @@ class AddonPreviewHost {
       item.surface=new AddonPreviewSurface(this.stage,payload,{
         onCameraChange:(state,method)=>this.cameraChanged(item,state,method)
       });
-      this.requireCurrent(scope);
+      this.host.requireCurrent(this,scope);
       if(Date.now()>=deadline)throw this.host.failure("previewTimeout",T.addonPreviewTimeout);
       // Staged replacement keeps its original screen position. The opaque
       // anchor is checked again after loading and surface construction; closing
@@ -183,11 +182,110 @@ class AddonPreviewHost {
     if(items.some(item=>inputRevision<=item.morphRevision))throw this.host.failure("staleRevision",T.addonStaleRevision);
     const staged=items.map((item,index)=>item.surface.bench._addonStageMorphs(updates[index].values));
     this.commitMorphs(items,staged);
-    for(const item of items)item.morphRevision=inputRevision;
+    const batch={inputRevision};
+    this.revision++;
+    for(const item of items){item.morphRevision=inputRevision;item.batch=batch;}
     for(const item of items)this.notify(item,"previews.changed",{
       preview:item.id,method:"previews.morphs.batch",revision:inputRevision
     });
     return {revision:inputRevision,updates:items.map(item=>({preview:item.id,...item.surface.bench.addon_morphs()}))};
+  }
+  selection(previews,minimum=1) {
+    if(!Array.isArray(previews)||previews.length<minimum||new Set(previews).size!==previews.length)
+      throw this.host.failure("invalidParams");
+    return Array.from(previews,id=>this.target(id));
+  }
+  readSelection(params) {
+    const {previews,inputRevision}=params;
+    const selected=this.selection(previews),revision=this.revision;
+    this.host.checkRevision(params,revision);
+    // A numeric revision may be reused for a different pair. Require the same commit.
+    const batch=selected[0].batch;
+    const common=batch&&selected.every(item=>item.batch===batch)?batch.inputRevision:null;
+    if(Object.hasOwn(params,"inputRevision")){
+      if(!Number.isSafeInteger(inputRevision)||inputRevision<=0)throw this.host.failure("invalidParams");
+      if(common!==inputRevision)throw this.host.failure("staleRevision",T.addonStaleRevision);
+    }
+    return {selected,revision,common};
+  }
+  async capture(params) {
+    this.host.params(params,["previews","revision","inputRevision","width","height"],["previews","revision"]);
+    const {selected,revision,common}=this.readSelection(params);
+    const {width,height}=params;
+    if(Object.hasOwn(params,"width")||Object.hasOwn(params,"height")){
+      if(![width,height].every(n=>Number.isSafeInteger(n)&&n>0&&n<=8192))throw this.host.failure("invalidParams");
+    }
+    if(this.capturing)throw this.host.failure("captureBusy",T.addonCaptureBusy);
+    const pixels=selected.reduce((total,{surface})=>total+(width??surface.canvas.width)*(height??surface.canvas.height),0);
+    if(pixels>ADDON_SNAPSHOT_LIMITS.maxCapturePixels)throw this.host.failure("limitExceeded",T.addonSnapshotLimit);
+    this.capturing=true;
+    try{
+      // Read only canvases owned by this frame. Copy both before yielding to the event loop.
+      const pending=selected.map(item=>item.surface.capture(width,height));
+      const images=await Promise.all(pending);
+      await this.authorize(selected[0].scope);
+      this.host.checkRevision(params,this.revision);
+      return {revision,inputRevision:common,
+        previews:selected.map(({id},i)=>({preview:id,...images[i]}))};
+    }finally{this.capturing=false;}
+  }
+  snapshot(params) {
+    this.host.params(params,["previews","include","inputRevision","revision","items","includeBase"],["previews"]);
+    const {include=["view","morphs","shapes"],items,includeBase=true}=params;
+    const invalid=()=>{throw this.host.failure("invalidParams");};
+    const tooLarge=()=>{throw this.host.failure("limitExceeded",T.addonSnapshotLimit);};
+    if(!Array.isArray(include)||!include.length||new Set(include).size!==include.length||
+       Array.from(include).some(k=>!["view","morphs","shapes","geometry"].includes(k)))invalid();
+    const geometry=include.includes("geometry");
+    if(typeof includeBase!=="boolean"||(!geometry&&(items!==undefined||Object.hasOwn(params,"includeBase"))))invalid();
+    const {selected,revision,common}=this.readSelection(params);
+    const plan=new Map(selected.map(item=>[item.id,{item,shapes:new Map()}]));
+    const {maxShapes,maxVertices}=ADDON_SNAPSHOT_LIMITS;
+    let shapes=0,vertices=0;
+    const add=(entry,name,indices)=>{
+      if(!entry||entry.shapes.has(name))invalid();
+      const shape=entry.item.surface.bench.shapes.get(name);
+      if(!shape)throw this.host.failure("unknownShape");
+      if(++shapes>maxShapes)tooLarge();
+      if(indices!==undefined&&(!Array.isArray(indices)||!indices.length))invalid();
+      if(geometry&&(vertices+=indices?indices.length:shape.count)>maxVertices)tooLarge();
+      if(indices)for(const i of indices)if(!Number.isSafeInteger(i)||i<0||i>=shape.count)invalid();
+      entry.shapes.set(name,indices);
+    };
+    if(items!==undefined) {
+      if(!Array.isArray(items)||!items.length)invalid();
+      if(items.length>maxShapes)tooLarge();
+      for(const row of items) {
+        this.host.params(row,["preview","shape","indices"],["preview","shape"]);
+        add(plan.get(row.preview),row.shape,row.indices);
+      }
+      for(const entry of plan.values())if(!entry.shapes.size)invalid();
+    } else if(geometry||include.includes("shapes")){
+      for(const entry of plan.values())
+        for(const name of entry.item.surface.bench.shape_names())add(entry,name);
+    }
+    // No await between identity validation and copying the last selected coordinate.
+    const results=[];
+    for(const {item,shapes:chosen} of plan.values()){
+      const bench=item.surface.bench;
+      const row={...this.descriptor(item),revision,inputRevision:item.batch?.inputRevision??null};
+      if(include.includes("view")){
+        row.view=bench.addon_view().state;
+        row.view.visibleShapes=bench.visible_shapes();
+      }
+      if(include.includes("morphs"))row.morphs=bench.addon_morphs();
+      if(geometry||include.includes("shapes")){
+        const visible=new Set(bench.visible_shapes());
+        row.shapes=Array.from(chosen,([name,indices])=>{
+          const shape=bench.shape(name);
+          const data=geometry?bench.addon_geometry(name,{indices,includeBase}):
+            {name,shapeBlock:shape.addonFrame?.shapeBlock??null,vertexCount:shape.count};
+          return {...data,visible:visible.has(name)};
+        });
+      }
+      results.push(row);
+    }
+    return {revision,inputRevision:common,previews:results};
   }
   async request(method,params,identity,receivedAt) {
     const check=(keys,required=keys)=>this.host.params(params,keys,required);
@@ -196,21 +294,25 @@ class AddonPreviewHost {
       case "previews.list":check([]);return {previews:Array.from(this.items.values(),item=>this.descriptor(item))};
       case "previews.close":check(["preview"]);return this.close(params.preview);
       case "previews.unlink":check([]);this.links.clear();return {previews:[],properties:[]};
+      case "previews.snapshot":return this.snapshot(params);
+      case "previews.capture":return this.capture(params);
       case "previews.link": {
         check(["previews","properties"]);
-        if(!Array.isArray(params.previews)||params.previews.length<2
-          ||new Set(params.previews).size!==params.previews.length
-          ||!Array.isArray(params.properties)||params.properties.length!==1||params.properties[0]!=="orientation")
+        const items=this.selection(params.previews,2),properties=params.properties;
+        if(!Array.isArray(properties)||!properties.includes("orientation")||
+           !(properties.length===1||properties.length===3&&properties.includes("pan")&&properties.includes("zoom")))
           throw this.host.failure("invalidParams");
-        const items=params.previews.map(id=>this.target(id));
-        this.links=new Set(items.map(item=>item.id));
+        this.links=new Set(params.previews);
+        this.linkCamera=properties.length===3;
         this.synchronize(items[0],items[0].surface.bench.addon_view().state,"previews.link");
-        return {previews:Array.from(this.links),properties:["orientation"]};
+        const result={previews:Array.from(this.links),properties:properties.slice()};
+        if(this.linkCamera)result.views=items.map(({id,surface})=>({preview:id,view:surface.bench.addon_view().state}));
+        return result;
       }
       case "previews.scene.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_scene();
       case "previews.geometry": {
         check(["preview","shape"]);const bench=this.target(params.preview).surface.bench;
-        if(typeof params.shape!=="string"||!bench.shape_names().includes(params.shape))throw this.host.failure("unknownShape");
+        if(typeof params.shape!=="string"||!bench.shapes.has(params.shape))throw this.host.failure("unknownShape");
         return bench.addon_geometry(params.shape);
       }
       case "previews.morphs.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_morphs();
@@ -222,14 +324,16 @@ class AddonPreviewHost {
         const before=JSON.stringify(bench.sliders());
         this.commitMorphs([item],[bench._addonStageMorphs(merge?params.values:{},{merge})]);
         const result=bench.addon_morphs();
-        if(before!==JSON.stringify(result.values))this.changed(item,method);
+        if(before!==JSON.stringify(result.values)){item.batch=null;this.changed(item,method);}
         return result;
       }
       case "previews.view.get":check(["preview"]);return this.target(params.preview).surface.bench.addon_view();
       case "previews.view.set": {
         check(["preview","preset","yaw","pitch","zoom","pan","visibleShapes"],["preview"]);
         const item=this.target(params.preview),{preview,...changes}=params;
-        return item.surface.invoke("addon_set_view",changes);
+        const revision=this.revision,result=item.surface.invoke("addon_set_view",changes);
+        if(this.revision===revision&&Object.hasOwn(changes,"visibleShapes"))this.revision++;
+        return result;
       }
       default:throw this.host.failure("unknownMethod",T.addonMethod);
     }

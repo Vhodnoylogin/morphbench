@@ -470,6 +470,27 @@ class TestInstalledValidation(RegistryCase):
             self.assert_error("storageError", self.registry.asset, "sample-tool", "index.html")
             self.assertEqual(self.registry.state_file.read_bytes(), original)
 
+    def test_package_directory_link_is_rejected_without_following_its_assets(self):
+        self.registry.install_bytes(package())
+        folder = self.installed_folder()
+        self.assertTrue(folder.resolve().is_relative_to(self.root.resolve()))
+        external = self.root / "unmanaged"
+        folder.rename(external)
+        payload = external / "index.html"
+        original = payload.read_bytes()
+        if os.name == "nt":
+            # An NTFS junction is a real reparse point and needs no symlink privilege.
+            import _winapi
+            _winapi.CreateJunction(str(external), str(folder))
+            self.addCleanup(folder.rmdir)
+        else:
+            folder.symlink_to(external, target_is_directory=True)
+            self.addCleanup(folder.unlink)
+        self.assertEqual(self.registry.list()[0]["error"]["code"], "unsafePath")
+        self.assert_error("unsafePath", self.registry.set_enabled, "sample-tool", True)
+        self.assert_error("unsafePath", self.registry.asset, "sample-tool", "index.html")
+        self.assertEqual(payload.read_bytes(), original)
+
     def test_symlink_asset_or_package_is_invalid_and_outside_file_is_untouched(self):
         self.registry.install_bytes(package())
         outside = self.root / "outside.html"

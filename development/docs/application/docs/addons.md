@@ -475,12 +475,10 @@ values; never send mapped values to an unscoped `morphs.set` expecting them to r
 Legacy `models.open`, `morphs.*`, `scene.*` and `view.*` keep their original behavior and strict
 parameter schemas; they do not accept a `preview` parameter.
 
-There is one orientation link group per active frame. `previews.link` requires at least two
-distinct existing handles and exactly `properties:["orientation"]`. The first member supplies
-the initial `yaw` and `pitch`. Afterwards, rotating either member, by mouse or a scoped view
-request, updates every member's orientation. Zoom, pan, focus and framing remain independent.
-Use `previews.unlink` to remove the group. The host performs synchronization; an add-on does
-not need to echo camera changes back through another SDK request.
+A frame has one linked group with at least two distinct handles. The default group uses
+`properties:["orientation"]` and synchronizes yaw and pitch from its first member.
+Zoom, pan, focus and framing then remain independent. The full camera option below
+adds zoom and pan. Use `previews.unlink` to remove the group.
 
 `previews.changed` announces creation, closure and morph operations. Camera changes have their
 own event. The new notifications have these data objects:
@@ -543,6 +541,91 @@ separate contract below and does not preserve preview handles or automatically r
 These operations do not write source files, configuration or installed add-on packages, and
 require no new native Runtime or Launcher binaries. They show file-based offline previews.
 Game physics, contacts and runtime skinning require observation in the game.
+
+## Consistent reads, camera and guides in 0.11
+
+Check `(await MorphbenchAddon.connect()).capabilities`. All methods below use the v1
+transport. The frozen `scene`, `preview` and `previews` shortcuts take the same object as
+`request(method, params)`. Keep the existing single-shape calls as a fallback for RC2.
+
+```js
+const sdk = MorphbenchAddon;
+const host = await sdk.connect();
+if (host.capabilities.includes("scene.skeleton")) {
+  const {revision, shapes} = await sdk.scene.get();
+  const rig = await sdk.scene.skeleton({revision, space: "scene"});
+  const pelvis = rig.nodeMatrices["NPC Pelvis [Pelv]"];
+  if (shapes.length) await sdk.scene.geometry({revision, shape: shapes[0].name});
+  if (pelvis && host.capabilities.includes("preview.set")) {
+    const center = pelvis.slice(0, 3).map(row => row[3]);
+    await sdk.preview.set({revision, items: [{kind: "sphere", center, radius: 8, index: 0}]});
+  }
+}
+```
+
+`scene.get` and `scene.changed` supply the main scene revision (`scene.revision`).
+An optional matching `revision` protects `scene.geometry` and `scene.skeleton`.
+On `staleRevision` discard the group and read the scene again. `noSkeleton` means
+no skeleton snapshot is available. `sourceSha256` identifies the NIF. Read the original
+4 × 4 affine `nodeMatrices` by case-sensitive name, in game units, acting on column
+vectors. These are scene transforms before skinning, independent of Havok body frames.
+`nodes` lists block, name and parentBlock in this snapshot. `parents` maps unique
+names to parent names. Check `issues`, `ambiguousNames`, `unresolved` and `reflectedNames`
+before attaching an object. An unnamed, ambiguous or unusable node has no matrix.
+A reflection is preserved and marked. No source paths are included in this response.
+
+`preview.set` replaces the active plugin's entire display layer. Pass up to `host.guideLimit`
+spheres with finite XYZ centers, positive radii and distinct nonnegative integer indices
+(default to the array position). `preview.clear()` and closing the plugin remove the layer.
+These screen guides follow the orthographic camera and never edit physics or test occlusion.
+
+```js
+// a and b are handles returned by previews.create. Use a fresh, increasing inputRevision.
+const {previews} = sdk;
+const inputRevision = 42;
+if (host.capabilities.includes("previews.snapshot")) {
+  await previews.morphs.batch({inputRevision, updates: [
+    {preview: a, values: {}}, {preview: b, values: {}}
+  ]});
+  const pair = await previews.snapshot({previews: [a,b], inputRevision,
+    include: ["view","morphs","geometry"], includeBase: true});
+  if (host.capabilities.includes("previews.capture")) {
+    const frames = await previews.capture({previews: [a,b], revision: pair.revision,
+      inputRevision, width: 640, height: 480});
+    // Each frames.previews[i].png is an ArrayBuffer of PNG bytes.
+  }
+}
+```
+
+- `previews.snapshot` reads distinct handles together in request order. Defaults are
+  `["view","morphs","shapes"]`. Request `["view"]` alone to avoid geometry and morph lists.
+  The result contains `revision`, `inputRevision` and `previews`. Each row has `preview`,
+  `name`, both revisions and the requested fields. `view` includes `visibleShapes`,
+  `morphs` holds names and current values. `shapes` gives name, block, visibility and vertex count.
+- `geometry` adds flat model-space xyz `vertices` and, by default, `baseVertices` for
+  every shape including hidden ones. For sparse reads pass `items` such as
+  `[{preview:a,shape:"body",indices:[7,2]},{preview:b,shape:"fur",indices:[1]}]`.
+  Supply at least one item per handle and at most one per shape per handle.
+  Omit indices for the full shape. Both arrays follow the exact order of the returned
+  zero-based `indices`, including repeats. `vertexCount` still counts the whole shape.
+  An invalid index or an ambiguous frame rejects the entire request.
+- `nifSha256`, `triSha256` and `shapeBlock` identify the data when available.
+  `precision:"float32"` describes source positions and applied offsets. `quantization`
+  describes active offsets as `none`, `int16-exact`, `float32` or `mixed-exact`.
+  Rigid shapes include their authored transform, applied with JS number arithmetic.
+  Skinned vertices are sampled before skinning and solver motion.
+- `inputRevision` checks a shared successful morph batch. A separate edit invalidates
+  that pairing. The optional snapshot `revision` also guards later camera and selection
+  changes. Revisions are scoped to this plugin session. `host.snapshotLimits` bounds total
+  shapes, vertices and capture pixels. Split large selections into pages bound to the same
+  revision. Check `host.exportLimits.maxBytes` separately before preparing a download.
+- `previews.link.camera` permits `properties:["orientation","zoom","pan"]` on
+  `previews.link`. The reply adds `views` with each actual `{preview,view}`. Focus and
+  model bounds remain local. `previews.capture` requires the snapshot `revision`, draws
+  only these preview canvases and checks the revision and plugin again after encoding.
+  Omit both dimensions for native pixels or set both to integers 1–8192 for proportional
+  fitting with transparent padding. A concurrent capture returns `captureBusy`. A missing
+  render surface or context yields `captureUnavailable`. The host writes no image files.
 
 ## Add-on session data
 

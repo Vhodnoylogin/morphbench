@@ -569,12 +569,22 @@ class EditorPanel {
   }
   drawOverlay() {
     this.overlay.textContent="";
-    const mode=this.bench.workspace_state().mode;if(!["colliders","physics"].includes(mode))return;
+    const mode=this.bench.workspace_state().mode,physics=["colliders","physics"].includes(mode);
+    const guides=this.app.addons?.guides;
+    if(!physics&&!guides?.length)return;
     // One frame/mesh-bounds query per redraw, not twice for every contact segment.
     const add=(tag,attrs)=>{const element=document.createElementNS(this.svgNamespace,tag);for(const [key,value] of Object.entries(attrs))element.setAttribute(key,String(value));this.overlay.appendChild(element);};
     let projection;
     try{projection=this.projection();}catch(_){return;} // No visible model or skeleton.
-    const project=point=>this.project(point,projection),layers=this.bench.physics_layers();
+    const project=point=>this.project(point,projection);
+    // Project plugin-owned scene spheres with the same orthographic camera as the mesh.
+    if(guides)for(const {index,center,radius} of guides){
+      const [cx,cy]=project(center),rx=radius*projection.scale,ry=radius*projection.scaleY;
+      if([cx,cy,rx,ry].every(Number.isFinite))
+        add("ellipse",{"data-plugin-guide":index,cx,cy,rx,ry,stroke:"#40e2ce","stroke-width":2,fill:"none"});
+    }
+    if(!physics)return;
+    const layers=this.bench.physics_layers();
     for(const kind of PHYSICS_KINDS)if(layers[kind])this.drawLayer(kind,project,add);
     if(this.bench.view.colliders&&this.bench.has_skeleton()) {
       const state=this.bench.collider_edit_state(),cap=mode==="colliders"?this.selected(state):null;

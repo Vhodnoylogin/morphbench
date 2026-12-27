@@ -214,6 +214,18 @@ class TestNativeSkeletonOpen(unittest.TestCase):
         self.assertEqual(half, 20)
         payload = strict_json(json.dumps(WebPage(self.bench).payload(), allow_nan=False))
         self.assertEqual(payload["colliders"]["bodies"], [])
+        skel = payload["skeletonNodes"]
+        self.assertEqual(skel["sourceSha256"], self.bench.rig.source_sha256)
+        self.assertEqual(skel["nodeMatrices"]["Tip"][2][3], 40)
+        by_block = {n["block"]: n for n in skel["nodes"]}
+        tip = next(n for n in skel["nodes"] if n["name"] == "Tip")
+        self.assertEqual(by_block[tip["parentBlock"]]["name"], skel["parents"]["Tip"])
+        self.assertNotIn(str(self.nodes), json.dumps(skel))
+        graph = self.bench.rig.node_graph
+        graph.nodes[100000] = {"name": "Tip"}
+        duplicate = self.bench.addon_skeleton()
+        self.assertEqual(duplicate["ambiguousNames"], ["Tip"])
+        self.assertNotIn("Tip", duplicate["nodeMatrices"])
 
     def test_malformed_nif_and_tri_preserve_previous_loaded_state(self):
         self.bench.open(self.nif)

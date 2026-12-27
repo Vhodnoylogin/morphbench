@@ -126,5 +126,23 @@
     set: values => request("morphs.set", {values}),
     reset: () => request("morphs.reset")
   });
-  global.MorphbenchAddon = Object.freeze({connect,request,on,morphs});
+  // Keep the wire parameter names. A plugin can pass the same object to request()
+  // on hosts which predate these shortcuts. Authorization stays in the parent.
+  const call = method => params => request(method, params);
+  const scene = Object.freeze({
+    get: call("scene.get"), geometry: call("scene.geometry"), skeleton: call("scene.skeleton")
+  });
+  const preview = Object.freeze({set: call("preview.set"), clear: call("preview.clear")});
+  const previews = Object.freeze({
+    create: call("previews.create"), close: call("previews.close"), list: call("previews.list"),
+    link: call("previews.link"), unlink: call("previews.unlink"), snapshot: call("previews.snapshot"),
+    capture: call("previews.capture"),
+    geometry: call("previews.geometry"), scene: Object.freeze({get: call("previews.scene.get")}),
+    view: Object.freeze({get: call("previews.view.get"), set: call("previews.view.set")}),
+    morphs: Object.freeze({
+      get: call("previews.morphs.get"), set: call("previews.morphs.set"),
+      reset: call("previews.morphs.reset"), batch: call("previews.morphs.batch")
+    })
+  });
+  global.MorphbenchAddon = Object.freeze({connect,request,on,morphs,scene,preview,previews});
 })(window);

@@ -9,6 +9,8 @@ function pluginTone(identifier) {
   return tones[hash%tones.length];
 }
 
+const ADDON_GUIDE_LIMIT=256;
+
 class AddonHost {
   constructor(app) {
     this.app=app;this.active=null;this.generation=null;this.frame=null;this.entries=[];this.opened=false;
@@ -38,6 +40,18 @@ class AddonHost {
     }).catch((error)=>{
       this.manager.title=String(error.message||error);this.openManager(this.manager.title);
     });
+  }
+  isCurrent(owner,scope) {
+    return scope.epoch===owner.epoch&&this.frame===scope.frame&&this.frame?.contentWindow===scope.source
+      &&this.active===scope.identifier&&this.generation===scope.generation;
+  }
+  requireCurrent(owner,scope) {
+    if(!this.isCurrent(owner,scope))throw this.failure("staleGeneration",T.addonDisabled);
+  }
+  checkRevision(params,actual) {
+    if(!Object.hasOwn(params,"revision"))return;
+    if(!Number.isSafeInteger(params.revision)||params.revision<0)throw this.failure("invalidParams");
+    if(params.revision!==actual)throw this.failure("staleRevision",T.addonStaleRevision);
   }
   previewManager() {
     if(!this.previewHost)this.previewHost=new AddonPreviewHost(this);
@@ -140,6 +154,7 @@ class AddonHost {
   }
   destroyFrame() {
     this.modelSelection=null;
+    this.clearGuides();
     if(this.frameLoad)this.frameLoad.abort();this.frameLoad=null;
     if(this.previewHost)this.previewHost.reset();if(this.exportHost)this.exportHost.reset();if(this.frame)this.frame.remove();this.frame=null;
   }
@@ -211,10 +226,36 @@ class AddonHost {
         el("p",{class:"muted",text:row.description||""}),row.error?el("p",{class:"error",text:row.error.message}):null]));
     }
   }
+  clearGuides() {
+    if(!this.guides?.length)return;
+    this.guides=[];
+    this.app.editorPanel?.drawOverlay();
+  }
+  setGuides(params) {
+    this.params(params,["revision","items"],["revision","items"]);
+    const revision=this.sceneRevision??0;
+    this.checkRevision(params,revision);
+    if(!Array.isArray(params.items)||params.items.length>ADDON_GUIDE_LIMIT)throw this.failure("invalidParams");
+    const indices=new Set();
+    const guides=Array.from(params.items,(item,index)=>{
+      this.params(item,["kind","center","radius","index"],["kind","center","radius"]);
+      const id=Object.hasOwn(item,"index")?item.index:index;
+      if(item.kind!=="sphere"||!Array.isArray(item.center)||item.center.length!==3||
+         Array.from(item.center).some(x=>!Number.isFinite(x)||!Number.isFinite(Math.fround(x)))||
+         !Number.isFinite(item.radius)||!Number.isFinite(Math.fround(item.radius))||item.radius<=0||
+         !Number.isSafeInteger(id)||id<0||indices.has(id))throw this.failure("invalidParams");
+      indices.add(id);
+      return {center:item.center.slice(),radius:item.radius,index:id};
+    });
+    this.guides=guides;
+    this.app.editorPanel?.drawOverlay();
+    return {revision,count:guides.length};
+  }
   changed(method) {
     if(this.opened&&["workspace_mode","workspace_tab"].includes(method)){this.close();return;}
     if(!this.frame||method==="resize")return;
-    this.notify("scene.changed",{method});
+    this.sceneRevision=(this.sceneRevision??0)+1;
+    this.notify("scene.changed",{method,revision:this.sceneRevision});
   }
   failure(code,message=T.addonParams) {return Object.assign(Error(message),{code});}
   params(value,keys,required=[]) {
@@ -281,7 +322,10 @@ class AddonHost {
         case "host.info":
           this.params(params,[]);
           reply.result={apiVersion:1,addon:{id:entry.id,name:entry.name,version:entry.version},language:document.documentElement.lang,
-            capabilities:["host.info","models.list","models.open","models.selection.subscribe","morphs.get","morphs.set","morphs.reset","scene.get","scene.geometry","view.get","view.set","state.get","state.set","state.reset",...ADDON_PREVIEW_METHODS,"previews.create.before",...ADDON_EXPORT_METHODS],previewLimits:this.previewManager().limits(),exportLimits:this.exportManager().limits(),scope:"browser-session",
+            capabilities:["host.info","models.list","models.open","models.selection.subscribe","morphs.get","morphs.set","morphs.reset","scene.get","scene.geometry","scene.skeleton","scene.revision","preview.set","preview.clear","view.get","view.set","state.get","state.set","state.reset",...ADDON_PREVIEW_METHODS,
+              "previews.create.before","previews.link.camera",...ADDON_EXPORT_METHODS],
+            previewLimits:this.previewManager().limits(),snapshotLimits:ADDON_SNAPSHOT_LIMITS,guideLimit:ADDON_GUIDE_LIMIT,
+            exportLimits:this.exportManager().limits(),scope:"browser-session",
             stateScope:"tab-session",stateLimits:bench.addon_state_limits()};break;
         case "exports.prepare":case "exports.cancel":case "exports.prepareZip":
           reply.result=this.exportManager().request(request.method,params,
@@ -308,12 +352,27 @@ class AddonHost {
             ([name,value])=>!bench.has_morph(name)||typeof value!=="number"||!Number.isFinite(value)))throw this.failure("invalidParams");
           reply.result=invoke("addon_set_morphs",params.values);break;
         case "morphs.reset":this.params(params,[]);reply.result=invoke("addon_reset_morphs");break;
-        case "scene.get":this.params(params,[]);reply.result=bench.addon_scene();break;
+        case "preview.set":reply.result=this.setGuides(params);break;
+        case "preview.clear":this.params(params,[]);this.clearGuides();reply.result={count:0};break;
+        case "scene.get":
+          this.params(params,[]);
+          reply.result={...bench.addon_scene(),revision:this.sceneRevision??0};break;
+        case "scene.skeleton":{
+          this.params(params,["space","revision"]);
+          if(Object.hasOwn(params,"space")&&params.space!=="scene")throw this.failure("invalidParams");
+          this.checkRevision(params,this.sceneRevision??0);
+          const nodes=bench._payload.skeletonNodes;
+          if(!nodes)throw this.failure("noSkeleton",T.addonNoSkeleton);
+          reply.result={...nodes,revision:this.sceneRevision??0};break;
+        }
         case "scene.geometry":
-          this.params(params,["shape"],["shape"]);
+          this.params(params,["shape","revision"],["shape"]);
+          this.checkRevision(params,this.sceneRevision??0);
           if(!bench.is_open())throw this.failure("noMesh",T.addonNoMesh);
-          if(typeof params.shape!=="string"||!bench.shape_names().includes(params.shape))throw this.failure("unknownShape",T.addonParams);
-          reply.result=bench.addon_geometry(params.shape);break;
+          if(typeof params.shape!=="string"||!bench.shapes.has(params.shape))throw this.failure("unknownShape",T.addonParams);
+          reply.result=bench.addon_geometry(params.shape);
+          if(Object.hasOwn(params,"revision"))reply.result.revision=this.sceneRevision??0;
+          break;
         case "view.get":this.params(params,[]);reply.result=bench.addon_view();break;
         case "view.set":
           this.params(params,["preset","yaw","pitch","zoom","pan","visibleShapes"]);

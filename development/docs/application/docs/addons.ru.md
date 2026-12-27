@@ -497,12 +497,10 @@ HTTP-автоматизация также может выбирать по `ind
 Прежние `models.open`, `morphs.*`, `scene.*` и `view.*` сохраняют поведение и строгие схемы
 параметров; параметр `preview` они не принимают.
 
-На активный фрейм действует одна группа связи ориентации. `previews.link` требует хотя бы
-два разных существующих дескриптора и ровно `properties:["orientation"]`. Первый участник
-задаёт начальные `yaw` и `pitch`. Затем поворот любого участника мышью или запросом камеры
-с дескриптором обновляет ориентацию всех участников. Масштаб, панорама, фокус и кадрирование
-остаются независимыми. `previews.unlink` удаляет группу. Синхронизацию выполняет хост;
-дополнению не требуется отправлять изменения камеры обратно отдельными запросами SDK.
+На активный фрейм действует одна группа как минимум из двух разных окон. С параметром
+`properties:["orientation"]` хост синхронизирует поворот по первому окну. Масштаб,
+сдвиг, фокус и границы при этом индивидуальны. Режим полной камеры ниже добавляет масштаб
+и сдвиг. `previews.unlink` удаляет группу.
 
 `previews.changed` сообщает о создании, закрытии и операциях морфов. Для изменений камеры
 предусмотрено отдельное событие. Новые уведомления передают следующие объекты данных:
@@ -567,6 +565,91 @@ async function applyPair(pair, leftValues, rightValues) {
 Эти операции не записывают исходные файлы, настройки или установленные пакеты дополнений
 и не требуют новых нативных бинарников Runtime или Launcher. Они показывают автономный
 предпросмотр файлов. Физика, контакты и скиннинг времени выполнения проверяются в игре.
+
+## Согласованное чтение, камера и направляющие в 0.11
+
+Проверяйте `(await MorphbenchAddon.connect()).capabilities`. Методы `scene`, `preview`
+и `previews` принимают тот же объект, что и `request(method, params)` в SDK v1.
+Для RC2 сохраняйте прежнее чтение по одной форме.
+
+```js
+const sdk = MorphbenchAddon;
+const host = await sdk.connect();
+if (host.capabilities.includes("scene.skeleton")) {
+  const {revision, shapes} = await sdk.scene.get();
+  const rig = await sdk.scene.skeleton({revision, space: "scene"});
+  const pelvis = rig.nodeMatrices["NPC Pelvis [Pelv]"];
+  if (shapes.length) await sdk.scene.geometry({revision, shape: shapes[0].name});
+  if (pelvis && host.capabilities.includes("preview.set")) {
+    const center = pelvis.slice(0, 3).map(row => row[3]);
+    await sdk.preview.set({revision, items: [{kind: "sphere", center, radius: 8, index: 0}]});
+  }
+}
+```
+
+`scene.get` и `scene.changed` сообщают версию основной сцены (`scene.revision`).
+Её можно передать в `scene.geometry` и `scene.skeleton`. При `staleRevision` отбросьте
+всю группу и прочтите сцену заново. `noSkeleton` означает, что снимок скелета недоступен.
+`sourceSha256` идентифицирует NIF. Матрицы `nodeMatrices` размером 4 × 4 заданы в игровых
+единицах сцены для вектора-столбца. Это исходные преобразования узлов NIF до скиннинга,
+независимые от тел Havok. Регистр имени важен. В `nodes` указаны block, name и parentBlock
+в пределах снимка. `parents` связывает уникальные имена с именами родителей. Проверяйте
+`issues`, `ambiguousNames`, `unresolved` и `reflectedNames`. Узлы без имени, без пригодной
+матрицы или с неоднозначным именем пропускаются в карте матриц. Отражения сохранены и помечены.
+В ответе нет путей к файлам.
+
+`preview.set` заменяет весь слой активного плагина. Допускается до `host.guideLimit` сфер.
+Задайте конечные координаты XYZ, положительные радиусы и уникальные целые индексы от нуля
+(по умолчанию позиция в массиве). `preview.clear()` и закрытие плагина убирают слой.
+Направляющие следуют за ортографической камерой. Они не меняют физику и не проверяют перекрытие.
+
+```js
+// a и b получены через previews.create. Номер каждой новой пары правок должен расти.
+const {previews} = sdk;
+const inputRevision = 42;
+if (host.capabilities.includes("previews.snapshot")) {
+  await previews.morphs.batch({inputRevision, updates: [
+    {preview: a, values: {}}, {preview: b, values: {}}
+  ]});
+  const pair = await previews.snapshot({previews: [a,b], inputRevision,
+    include: ["view","morphs","geometry"], includeBase: true});
+  if (host.capabilities.includes("previews.capture")) {
+    const frames = await previews.capture({previews: [a,b], revision: pair.revision,
+      inputRevision, width: 640, height: 480});
+    // frames.previews[i].png содержит байты PNG в ArrayBuffer.
+  }
+}
+```
+
+- `previews.snapshot` читает разные окна одновременно в порядке запроса.
+  По умолчанию включены `["view","morphs","shapes"]`. Для камеры достаточно `["view"]`.
+  Ответ содержит `revision`, `inputRevision` и `previews`. У каждого элемента есть `preview`,
+  `name`, обе версии и запрошенные поля. В `view` входят `visibleShapes`, в `morphs` имена
+  и текущие значения, в `shapes` имя, блок, видимость и число вершин.
+- `geometry` включает плоские массивы XYZ `vertices` и по умолчанию `baseVertices`
+  для всех форм, включая скрытые. Для выборки передайте `items`, например
+  `[{preview:a,shape:"body",indices:[7,2]},{preview:b,shape:"fur",indices:[1]}]`.
+  Укажите хотя бы одну форму на окно и каждую форму не более раза на окно. Без индексов
+  возвращается форма целиком. Оба массива следуют порядку `indices` с повторами, отсчёт с нуля.
+  `vertexCount` относится ко всей форме. Ошибка индекса или неоднозначный базис отклоняет весь запрос.
+- `nifSha256`, `triSha256` и `shapeBlock` идентифицируют доступные исходники.
+  `precision:"float32"` относится к исходным вершинам и применённым смещениям.
+  `quantization` описывает хранение активных смещений как `none`, `int16-exact`,
+  `float32` или `mixed-exact`. Для жёстких форм учтена авторская матрица с вычислениями
+  в JS Number. Вершины мягких форм возвращаются до скиннинга и воздействия физики.
+- `inputRevision` проверяет общую операцию изменения морфов пары. Отдельная правка
+  разрывает эту связь. Дополнительная `revision` снимка защищает чтение при изменении
+  камер и набора окон. Версии действуют в рамках сеанса плагина.
+  `host.snapshotLimits` задаёт суммарные пределы форм, вершин и пикселей. Большие выборки
+  читайте частями с одной версией. Перед выгрузкой отдельно проверяйте `host.exportLimits.maxBytes`.
+- `previews.link.camera` разрешает `properties:["orientation","zoom","pan"]` для
+  `previews.link`. В ответе появится массив `views` с фактическими `{preview,view}`.
+  Фокус и границы модели индивидуальны. `previews.capture` требует `revision` снимка.
+  Хост заново рисует только выбранные окна плагина и перепроверяет версию и доступ после
+  кодирования. Без размеров используются исходные пиксели. При двух целых размерах от
+  1 до 8192 сохраняются пропорции и добавляются прозрачные поля. Параллельный запрос
+  вернёт `captureBusy`, недоступная поверхность или контекст — `captureUnavailable`.
+  Хост не записывает изображения на диск.
 
 ## Данные сеанса дополнения
 

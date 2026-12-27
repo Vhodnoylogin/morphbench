@@ -147,6 +147,32 @@ console.log(JSON.stringify({full,initial,error,after:filtered.addon_morphs()}));
         self.assertEqual(result["error"], "invalidParams")
         self.assertEqual(result["after"], result["initial"])
 
+    def test_sdk_read_shortcuts_keep_parameters_and_boundaries(self):
+        sdk = common.PageAssets().path("addon-sdk.js").read_text(encoding="utf8")
+        result = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), """
+const messages=[],handlers={},window={setTimeout,clearTimeout,addEventListener(k,fn){handlers[k]=fn;}};
+window.parent={postMessage(data){
+  messages.push([data.method,data.params]);
+  handlers.message({source:window.parent,data:{type:"morphbench-addon:response",apiVersion:1,id:data.id,result:{}}});
+}};
+""" + sdk + """
+(async()=>{
+ const {previews,scene,preview}=window.MorphbenchAddon;
+ await scene.get();await scene.skeleton({space:"scene",revision:1});
+ await scene.geometry({shape:"body",revision:1});
+ await previews.morphs.batch({inputRevision:2,updates:[]});
+ await previews.snapshot({previews:["a","b"],inputRevision:2});
+ await previews.capture({previews:["a"],revision:3});
+ await preview.set({revision:1,items:[]});await preview.clear();
+ console.log(JSON.stringify({messages,frozen:[previews,previews.view,previews.morphs,scene,preview].every(Object.isFrozen)}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""")
+        self.assertTrue(result["frozen"])
+        self.assertEqual([m[0] for m in result["messages"]],
+                         ["scene.get", "scene.skeleton", "scene.geometry", "previews.morphs.batch",
+                          "previews.snapshot", "previews.capture", "preview.set", "preview.clear"])
+        self.assertEqual(result["messages"][4][1], {"previews": ["a", "b"], "inputRevision": 2})
+
     def test_sdk_morph_shortcuts_use_v1_and_cannot_skip_generation_or_validation(self):
         scripts = ("js/addon_session.js", "js/addons.js", "addon-sdk.js")
         code = "\n".join(common.PageAssets().path(file).read_text(encoding="utf8") for file in scripts)

@@ -18,6 +18,7 @@ import importlib.util
 import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -46,6 +47,21 @@ from morphbench.gui.assets import PageAssets  # noqa: E402
 def script(name):
     """Resolve a browser script through the same public name used by the server."""
     return PageAssets().path("js/" + name)
+
+
+PHYSICS_KERNEL = ("geometry.js", "contact.js", "limits.js", "physics_workspace.js")
+PHYSICS_SCRIPTS = (*PHYSICS_KERNEL, "capsules.js", "editor.js")
+
+
+def physics_kernel(test):
+    """Load the same numeric modules in Node as in the real page, without a DOM."""
+    directory = tempfile.TemporaryDirectory()
+    test.addCleanup(directory.cleanup)
+    bundle = Path(directory.name) / "physics.cjs"
+    source = "\n".join(script(name).read_text(encoding="utf-8") for name in ("core.js", *PHYSICS_KERNEL))
+    bundle.write_text("const PhysicsWorkspaceMirror = (function(document){\n" + source +
+                      "\nreturn PhysicsWorkspaceMirror;})();\n", encoding="utf-8")
+    return bundle
 
 
 def guard_post(server, path, body, headers):

@@ -5,7 +5,7 @@ from hashlib import sha256
 
 import numpy as np
 
-from .chains import find_chains
+from .common.chains import find_chains
 from .fsmp.reference import mesh_attachment, reference_source
 from ..common.environment import _canonical
 from ..common.frames import node_matrix

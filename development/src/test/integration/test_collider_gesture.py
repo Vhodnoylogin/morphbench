@@ -88,7 +88,7 @@ class TestColliderGesture(unittest.TestCase):
         source += "const window={devicePixelRatio:2};\n"
         source += "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),createElementNS:(namespace,tag)=>new FakeElement(tag)};\n"
         scripts = ("core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js",
-                   "physics_workspace.js", "editor.js", "editor_panel.js", "app.js")
+                   *common.PHYSICS_SCRIPTS, "editor_panel.js", "app.js")
         source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
         source += "\n" + HARNESS + "\n" + code
         script = Path(self.tmp.name) / "collider-gesture.cjs"

@@ -89,7 +89,7 @@ const result=vm.runInNewContext(source+'\n;const {doc,texts,frames}=JSON.parse(i
 console.log(result);
 """
         locale = common.ROOT / "locale" / "en" / "physics_workspace.json"
-        run = subprocess.run(["node", "-e", script, str(common.script("physics_workspace.js"))],
+        run = subprocess.run(["node", "-e", script, str(common.physics_kernel(self))],
                              input=json.dumps({"doc": document, "frames": {EAR: FRAME},
                                                "texts": json.loads(locale.read_bytes())}),
                              text=True, encoding="utf-8", capture_output=True, check=True)

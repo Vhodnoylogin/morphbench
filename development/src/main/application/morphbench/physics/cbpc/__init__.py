@@ -24,7 +24,7 @@ from ...common.i18n import t
 
 from ...common import text as _text
 from ...common.numbers import DECIMAL, FLOAT_MAX, NUMBERS, float32, numeric_tokens
-from ..chains import selected
+from ..common.chains import selected
 
 #: How CBPC spells its own knobs: (name in the file, settings key). The order is the live file's.
 _GROUP_SCALARS = (
@@ -509,3 +509,30 @@ def project_contact(preview, row, context_override, contact_segments):
         return
     row.update(status="resolved", world_endpoints=world_ends)
     preview.result["lines"].extend(world_lines)
+
+
+def validate_contact(item, fields_by_id, contact_coordinates, contact_radii):
+    if item.get("contact_context") not in (None, "source_snippet", "declared", *CONTEXT_HOLDS):
+        raise ValueError(t("physicsw.document"))
+    shape = item.get("shape")
+    count = {"sphere": 1, "capsule": 2}.get(shape) if isinstance(shape, str) else None
+    geometry = item.get("geometry")
+    if (count is None or not isinstance(item.get("node"), str) or not item["node"]
+            or not isinstance(geometry, dict) or type(item.get("weighted")) is not bool):
+        raise ValueError(t("physicsw.document"))
+    for side in ("low", "high"):
+        ends = geometry.get(side)
+        if (not isinstance(ends, list) or len(ends) != count
+                or any(not isinstance(end, list) or len(end) != 4
+                       or any(value is not None and (not isinstance(value, str) or value not in fields_by_id)
+                              for value in end) for end in ends)):
+            raise ValueError(t("physicsw.document"))
+        bound = [ident for end in ends for ident in end if ident is not None]
+        if len(set(bound)) != len(bound):
+            raise ValueError(t("physicsw.document"))
+        for end in ends:
+            contact_coordinates.update(ident for ident in end[:3] if ident is not None)
+            if end[3] is not None:
+                contact_radii.add(end[3])
+    if not item["weighted"] and geometry["low"] != geometry["high"]:
+        raise ValueError(t("physicsw.document"))

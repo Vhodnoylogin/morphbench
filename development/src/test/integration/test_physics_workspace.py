@@ -634,7 +634,7 @@ class TestBrowserMirror(unittest.TestCase):
             self.skipTest("Node is unavailable for browser parity")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "physics.cjs"
-            path.write_text(common.script("physics_workspace.js").read_text(encoding="utf-8") + "\n" + code,
+            path.write_text(common.physics_kernel(self).read_text(encoding="utf-8") + "\n" + code,
                             encoding="utf-8")
             completed = subprocess.run([node, str(path)], input=request, text=True, encoding="utf-8",
                                        capture_output=True, timeout=20)

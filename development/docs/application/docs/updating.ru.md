@@ -2,20 +2,25 @@
 
 English version — [updating.md](updating.md).
 
-Для первой установки нужны **Application 0.10.0** и **Morphbench Launcher v3**.
+Для первой установки нужны **Application 0.11.0** и **Morphbench Launcher v3**.
 Их версии независимы. Application проверяет совместимость API 1 / CPython 3.12 Windows
 x64 и целостность Runtime отдельно. Launcher v3 требует адаптера протокола хоста 1,
 добавленного в Application 0.8.7. Минимальный EXE запускает комплектный Python; окно
 и сервер принадлежат Application. Отдельные Python и Blender не нужны.
 
-Разделение позволяет не перезагружать те же нативные бинарники и не повторять их карантинную
-проверку при каждом обновлении Application. Каждая загрузка проходит проверки Nexus;
-это не одобрение антивируса или освобождение от проверки. Доступны Manual и Mod manager download.
+Отдельный ZIP приложения позволяет обновить утилиту без повторной загрузки Runtime.
 
 ## Первая установка
 
-Возьмите `morphbench-application-0.10.0.zip` и `morphbench-launcher-v3-win64.zip` из комплекта.
-Если Launcher v3 установлен, достаточно обновить Application по инструкции ниже.
+Для первой установки распакуйте [morphbench-0.11.0-win64.7z](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z).
+Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
+`Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
+для доступа к виртуальной Data. Для установки по частям доступны
+[morphbench-application-0.11.0.zip](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
+При установленном Launcher v3 для обновления достаточно ZIP приложения.
+
+### Отдельные ZIP
+
 В новой папке объедините `root/Morphbench/` из двух архивов. Получится такая структура.
 
 ```text
@@ -42,9 +47,8 @@ Morphbench/
   Соберите корневое развёртывание через Root Builder, добавьте
   `Morphbench\launcher\morphbench.exe` из корня игры в MO2 и запускайте через MO2.
 
-При ручной/внешней установке Root Builder не нужен. Обычная VFS для Data не размещает
-корневые файлы: архивы нельзя устанавливать как обычное содержимое `Data`. На Nexus оба
-пакета — Main Files, Application — Primary; доступны Manual и Mod manager download.
+При ручной установке Root Builder не нужен. Папка `Data` предназначена для ресурсов
+игры. Файлы утилиты должны находиться вне неё.
 Структура и автоматический поиск App, когда Launcher находится в физическом источнике мода,
 а App/plugins — в корне игры, описаны в [install-layout.ru.md](install-layout.ru.md).
 
@@ -63,7 +67,7 @@ v1/v2, затем замените только папку `launcher` чисто
 
 ### Первый переход на модульную структуру
 
-Обновляторы 0.9.0, 0.9.1 и 0.10.0 отклоняют вложенные каталоги нового пакета.
+Обновляторы 0.9.0, 0.9.1, 0.10.0, RC1 и RC2 отклоняют вложенные каталоги нового пакета.
 Для единой ручной установки закройте сервер и окно, распакуйте проверенный ZIP
 Application в отдельную временную папку и запустите **новый** обновлятор.
 Из установленной папки `Morphbench` выполните эти команды, указав свои пути.
@@ -71,7 +75,7 @@ Application в отдельную временную папку и запуст�
 
 ```powershell
 $update = "D:\Temp\MB\root\Morphbench\app\update.py"
-$package = "D:\Temp\application.zip"
+$package = "D:\Temp\morphbench-application-0.11.0.zip"
 .\launcher\python\python.exe $update --target . --package $package --check --json
 .\launcher\python\python.exe $update --target . --package $package --json
 ```
@@ -87,8 +91,8 @@ $package = "D:\Temp\application.zip"
 
 ```powershell
 .\launcher\python\python.exe .\launcher\mb.py serve --stop
-.\launcher\python\python.exe .\app\update.py --check --package "<application.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<application.zip>" --json
+.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.0.zip>" --json
+.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.0.zip>" --json
 ```
 
 `--check` проверяет без применения изменений; может создавать/использовать блокировку.
@@ -135,8 +139,8 @@ $package = "D:\Temp\application.zip"
 Такая установка поддерживается и принимает **плоские** пакеты Application:
 
 ```powershell
-.\python\python.exe .\update.py --check --package "<flat-application.zip>" --json
-.\python\python.exe .\update.py --package "<flat-application.zip>" --json
+.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.0.zip>" --json
+.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.0.zip>" --json
 ```
 
 Обновление между структурами запрещено. Для переноса плоской раздельной установки или прежнего полного архива:

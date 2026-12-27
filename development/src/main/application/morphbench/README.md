@@ -11,7 +11,8 @@ Plugins use the public SDK and get detached views of the scene.
 |---|---|
 | `common/` | NIF model, frames and numbers, visibility, bounds, catalogue, environment, logging and translations |
 | `morphs/` | TRI, morph lookup, analysis, sliders and bounding-sphere export |
-| `physics/` | Chains, source-preserving documents, shared preview assembly and editing |
+| `physics/` | Compose the three overlays, preserve documents and coordinate the editor |
+| `physics/common/` | Bone chains, data types and transforms shared by physics tools |
 | `physics/havok/` | Bodies, capsules, fitting, HKX frames, NIF and PPB edits |
 | `physics/cbpc/` | TXT parsing, weight interpolation, spheres and capsules |
 | `physics/fsmp/` | XML parsing, joint parameters, frames and limits |

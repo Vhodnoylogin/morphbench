@@ -1,16 +1,43 @@
-# Morphbench
+# MorphBench 0.11.0
 
-Верстак для Windows: меши Skyrim NIF/TRI, морфы, шары охвата и капсулы столкновений
-скелета. В версии 0.10.0 можно искать морфы по нескольким частям имени и листать результаты.
-В develop раздел **Физика** объединяет **Havok**, **CBPC** и **FSMP**. Сравните все три слоя
-на одном скелете в исходной позе и [сохраните настройки](development/docs/application/docs/workspace.ru.md)
-в общей рабочей области JSON. Встроенной вкладки Body Slots нет.
+Откройте меш Skyrim, примените морфы TRI и настройте физику на одном скелете.
+Можно сравнить кисть с капсулой коллизии, проверить рамку сустава по эталонной
+позе анимации и сохранить рабочую область для автора плагина.
 
-[English](README.md) · [Руководство](development/docs/application/README.ru.md) ·
-[Установка](development/docs/application/docs/install-layout.ru.md) · [Первый запуск](development/docs/application/docs/quickstart.ru.md)
+[English](README.md) · [Скачать для Windows x64](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-0.11.0-win64.7z) · [Первый запуск](development/docs/application/docs/quickstart.ru.md) · [SDK плагинов](development/docs/application/docs/addons.ru.md)
 
-Это основной репозиторий исходников — [Vhodnoylogin/morphbench](https://github.com/Vhodnoylogin/morphbench).
-Исходники выпущенных версий находятся в `main`; активная ветка разработки — `develop`.
+## Установка и обновление
+
+**Первая установка.** Распакуйте 7z, скопируйте папку `Morphbench` из `root`
+в доступное для записи место и запустите `Morphbench/launcher/morphbench.exe`.
+В архив входят Launcher v3, Python и библиотеки. Для доступа к виртуальной папке Data
+запускайте утилиту через MO2. [Настройка MO2 и Root Builder](development/docs/application/docs/install-layout.ru.md)
+
+**Обновление.** Скачайте [ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.0/morphbench-application-0.11.0.zip).
+При переходе с 0.9.x, 0.10.0, RC1 или RC2 запустите программу обновления
+**из распакованного нового ZIP**, указав ей папку установленной версии.
+В старых версиях проверка путей отклоняет новые подкаталоги.
+[Обновление с сохранением настроек и плагинов](development/docs/application/docs/updating.ru.md)
+
+## Что изменилось
+
+- Вкладка **Physics** объединяет **Havok**, **CBPC** и **FSMP**. Выберите инструмент
+  и включите любое сочетание трёх слоёв. Можно [сохранить и открыть рабочую область](development/docs/application/docs/workspace.ru.md)
+  или выгрузить NIF, TXT и XML по отдельности.
+- Для расчёта рамок **FSMP** можно подключить соответствующий скелету HKX.
+  Модель сохраняет исходную позу NIF. В проверке сустава пальца в VR максимальная
+  ошибка сократилась с 0,523 до 0,0017 игровой единицы. Редактор показывает исходную
+  геометрию и заданные пределы. При движении пружина может выходить за них.
+- **SDK v1** позволяет проверить ревизию сцены, получить матрицы всего скелета,
+  показать сферы, связать камеры и сохранить PNG. Один запрос возвращает выбранные
+  вершины нескольких форм и предпросмотров. Список доступных методов передаёт
+  `host.info.capabilities`. Прежние поштучные вызовы сохранены.
+- При поиске морфа больше не создаётся каждый раз список всех имён.
+  Для определения видимости форм используется индекс по имени.
+
+[Измерения SE и VR](development/src/test/game/fixtures/hand-physics/qualification-0.11.0.md) · [Руководство](development/docs/application/README.ru.md) · [История изменений](development/docs/application/CHANGELOG.ru.md)
+
+## Исходный код и проверки
 
 | Путь | Назначение |
 |---|---|
@@ -24,30 +51,21 @@
 | [development/docs/](development/docs/) | документация и [правила поставки](development/docs/application/docs/building.ru.md) |
 | [Исследование API и интерфейса](development/docs/research.ru.md) | шесть направлений, замеры и проверенные варианты изменений |
 
-Из корня рабочей копии, с Python 3.12 и указанными в документации зависимостями:
+Установите Python 3.12 и [зависимости сборки](development/docs/application/docs/building.ru.md).
+Выполните из корня репозитория
 
-```text
+```powershell
 python development/src/main/application/mb.py --help
 python development/src/test/run.py
 python development/tools/release-build/release.py --list
 ```
 
-Необязательный лаунчер Windows собирается командой `development\tools\release-build\build.cmd`;
-результат остаётся в `target/launcher/`. См. [сборку и правила выпуска](development/docs/application/docs/building.ru.md).
-Структура исходников не меняет установленные пакеты: они сохраняют
-`root/Morphbench/{launcher,app,plugins}` и документированные точки входа.
+Игровые проверки запускаются отдельно через Skyrim Autotest. Дополнительная сборка
+Launcher выполняется через `development/tools/release-build/build.cmd` в `target/launcher/`.
+Для каждой разработки от `develop` создаётся ветка `dev/<feature>`.
+Готовые изменения вливаются в `release_<version>`. После проверок ветка релиза
+вливается в `main`, затем с ней синхронизируется `develop`.
 
-Готовые выпуски находятся среди [файлов GitHub Releases](https://github.com/Vhodnoylogin/morphbench/releases)
-и [файлов Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/194795).
-На GitHub доступны [опубликованные сборки Application](https://github.com/Vhodnoylogin/morphbench/releases)
-и отдельный [релиз Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-Для локальной сборки используйте предоставленный вместе с ней ZIP Application.
-Для первой установки скачайте оба пакета. Если Launcher v3 уже установлен, достаточно
-обновить Application. На Nexus обе части тоже остаются отдельными загрузками.
-Необязательный `morphbench-nifly-corresponding-source.zip` содержит соответствующие
-DLL исходники C/C++ сторонней зависимости Nifly/PyNifly. Для установки он не нужен.
-В этом репозитории самих сторонних исходников нет — только закрепления и рецепт сборки.
-Нативный хост запускает комплектный Python; окно запуска и сервер принадлежат Application.
-Адаптеры Launcher v1/v2 сохранены. Перед установкой v3 сначала обновите Application.
-Лицензия Morphbench — [GNU GPL v3](LICENSE); разработка ведётся с помощью
-[Codex (OpenAI)](https://github.com/codex).
+[Релизы GitHub](https://github.com/Vhodnoylogin/morphbench/releases) · [Launcher v3 и соответствующие исходники Nifly](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3) · [Файлы Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/194795)
+
+Лицензия MorphBench — [GNU GPL v3](LICENSE). В разработке участвовал [Codex (OpenAI)](https://github.com/codex).

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.0]
+
+- Physics now groups Havok, CBPC and FSMP tools with independent layer toggles
+  and JSON workspace round trips.
+- Use the HKX animation reference to set up FSMP joints while keeping the mesh
+  in its NIF pose. Spring limits describe solver inputs.
+- Skinning accepts small numerical drift in pose matrices. Collider frames keep
+  their strict validation. File visibility follows inherited NIF flags.
+- Single-name morph lookup and visibility checks on large shape lists are faster.
+- SDK v1 adds scene revisions, complete skeleton matrices, sphere guides, linked
+  cameras, indexed geometry snapshots and PNGs for paired previews. Check
+  `host.info.capabilities` for support.
+- The 7z includes Launcher v3 and Application. When moving from 0.9.x, 0.10.0,
+  RC1 or RC2, use the [updater from the new ZIP](docs/updating.md).
+
 ## [0.10.0]
 
 - [Search morph names](docs/page.md) by multiple terms and browse 64 sliders per page.

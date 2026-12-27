@@ -201,9 +201,12 @@ derived rest **node** frames, not observed Havok bodies or stored solver constra
 Open the skeleton NIF and its HKX, then import the XML in **Physics → FSMP**.
 The default is a same-stem HKX next to the skeleton. Select a different file
 in the open dialog, with `--hkx` or with `bench.open_ragdoll(path)`.
-Extract an archived HKX to a separate folder first. When running under MO2,
-observe the accessible Data paths. Check which animation skeleton the game
-actually loads for this actor.
+Under MO2, automatic discovery sees files accessible through the virtual Data
+folder. Skyrim can also open an HKX stored only in a BSA. In this case
+`fsmp_reference.state` can read `absent` even when the game uses the file.
+Extract that HKX into a separate folder and select it explicitly. Check the
+filename and SHA-256 against the actor’s animation skeleton. Keeping the copy
+outside Data avoids changing which resource the game reads.
 
 FSMP 4.1.1 temporarily applies the animation reference pose by bone name during
 setup. MorphBench computes this pose separately, preserving NIF locals on

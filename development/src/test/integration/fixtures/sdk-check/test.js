@@ -35,8 +35,8 @@ async function run() {
   requireCheck(report.bones > 0 && guide.count === 1, 'Skeleton or guide unavailable');
   await sdk.preview.clear();
   const {entries} = await sdk.request('models.list');
-  const model = entries.find(row => /(^|\/)malehands_1\.nif$/i.test(row.name));
-  requireCheck(model, 'Missing malehands_1.nif in the catalogue');
+  const model = entries.find(row => /(^|\/)(?:fe)?malehands_1\.nif$/i.test(row.name));
+  requireCheck(model, 'Missing hand mesh in the catalogue');
   for (let i=0; i<2; i++) previews.push((await api.create({name:model.name})).preview);
   const linked = await api.link({previews, properties:['orientation','zoom','pan']});
   requireCheck(linked.views.length === 2, 'Link acknowledgement');

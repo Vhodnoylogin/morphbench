@@ -10,12 +10,26 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from engines import RF11, RF12, require
-from scenario import HANDS
-
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures/hand-physics"
-sys.path.insert(0, str(HERE.parents[1] / "main/application"))
+APPLICATION = HERE.parents[1] / "main/application"
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(HERE))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("family", choices=("3BA", "HIMBO-SE", "HIMBO-VR"))
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("--browser", type=Path, help="Also check a private headless Chromium with Node 22+")
+    parser.add_argument("--application", type=Path, help="Test an extracted Morphbench/app with its own Python")
+    args = parser.parse_args()
+    if args.application:
+        APPLICATION = args.application.resolve()
+        if not (APPLICATION / "morphbench/__init__.py").is_file():
+            parser.error("Expected an application directory containing morphbench/__init__.py")
+
+sys.path.insert(0, str(APPLICATION))
+from engines import RF11, RF12, require
+from scenario import HANDS
 from morphbench import Config, MorphBench
 from morphbench.common.model import load_nifly, open_nif
 from morphbench.physics.havok.ragdoll import _Packfile
@@ -116,7 +130,56 @@ def skin(shape, nodes):
     return result / totals[:, None], indices
 
 
-def check(family, inputs, tmp):
+def browser_check(chrome, tmp, mesh, rig, plan, files, points, vertices, pivot):
+    """Repeat the hand oracle through the browser, using a temporary plugin and private files."""
+    import subprocess
+    from zipfile import ZipFile
+    from morphbench.gui.serve import WebServer
+    from morphbench.journal import Journal
+
+    plugins = tmp / "plugins"
+    plugins.mkdir()
+    with ZipFile(plugins / "sdk-check.zip", "x") as archive:
+        for path in (HERE.parent / "integration/fixtures/sdk-check").iterdir():
+            archive.write(path, path.name)
+    root = tmp / "models"
+    root.mkdir()
+    source = root / mesh.name
+    shutil.copyfile(mesh, source)
+    cfg = Config(tmp / "browser.json")
+    cfg.set("addonDirectory", str(plugins))
+    cfg.set("collidersFollowParts", True)
+    bench = MorphBench(cfg)
+    bench.open(source, "", rig)
+    bench.workspace_mode("colliders")
+    actions = [dict(method="collider_set", args=[name, 0, plan["capsules"][name]]) for name in HANDS]
+    exports = {"cbpc": "CBPCollisionConfig.txt", "fsmp": "MBHand.xml"}
+    for kind, name in exports.items():
+        doc = parse_document(kind, files[kind].read_bytes().decode(), source_name=name)
+        actions.append(dict(method="physics_replace", args=[doc]))
+    actions.extend([dict(method="physics_weight", args=[100]), dict(method="workspace_mode", args=["physics"])])
+    workspace = dict(format="morphbench-workspace", version=1, source=bench.workspace_source(), actions=actions,
+                     physicsView=dict(kind="fsmp", layers=dict(havok=True, cbpc=True, fsmp=True)))
+    (tmp / "hands.json").write_text(json.dumps(workspace), encoding="utf-8")
+    reference = dict(vertices=vertices, cbpc=points, pivot=pivot.tolist(), capsules=plan["restCapsules"])
+    server = WebServer(bench, root=root, host="127.0.0.1", port=0, with_morphs=False, journal=Journal()).start()
+    try:
+        result = subprocess.run(["node", str(HERE / "verify_browser.mjs"), str(chrome), server.url, str(tmp)],
+                                input=json.dumps(reference), text=True, check=True, stdout=subprocess.PIPE, timeout=110)
+    finally:
+        server.stop()
+    out = tmp / "out"
+    require(digest(out / "morphbench-skeleton.nif") == plan["outputSkeletonSha256"], "Browser NIF mismatch")
+    recipe = json.loads((out / "morphbench-workspace.json").read_bytes())
+    fresh = MorphBench(cfg)
+    fresh.open(source, "", rig)
+    fresh.workspace_replay(fresh.workspace_actions(recipe, require_source=True))
+    for kind, name in exports.items():
+        require(fresh.physics_export(kind).encode() == (out / name).read_bytes() == files[kind].read_bytes(), name)
+    return json.loads(result.stdout)
+
+
+def check(family, inputs, tmp, browser=None):
     plan = json.loads((FIXTURES / "hands.json").read_bytes())[family]
     female = family == "3BA"
     rig = inputs / ("skeleton_female.nif" if female else "skeleton.nif")
@@ -189,7 +252,9 @@ def check(family, inputs, tmp):
 
     pairs = re.findall(r"\[(NPC [^\]]+\])\]\s+([-\d,.]+) \| ([-\d,.]+)", files["cbpc"].read_text(encoding="utf-8"))
     require(len(pairs) == 12, "Expected twelve CBPC spheres")
+    points = {}
     for t in (0, .5, 1):
+        points[int(100 * t)] = []
         bench.physics_weight(100 * t)
         contacts = bench.physics_envelopes("cbpc")["records"]
         require(len(contacts) == len(pairs), "Missing CBPC records")
@@ -197,6 +262,7 @@ def check(family, inputs, tmp):
             require(row["node"] == name and row["status"] == "resolved", name)
             local = (1 - t) * np.fromstring(lo, sep=",") + t * np.fromstring(hi, sep=",")
             centre = world(nodes[name], local[:3])
+            points[int(100 * t)].append(centre.tolist())
             radius = np.linalg.norm(world(nodes[name], local[:3] + [local[3], 0, 0]) - centre)
             compare("cbpc", row["world_endpoints"][0], np.r_[centre, radius])
             compare("mesh", centre, (1 - t) * centres[0][name] + t * centres[1][name])
@@ -205,15 +271,15 @@ def check(family, inputs, tmp):
             and all(evidence["runtimeChecks"][k] == "unverified"
                     for k in ("affectedNodeRegistration", "handContact", "cbpcEventPoseAlignment")),
             "The file preview cannot confirm in-game activation or event timing")
+    report = dict(family=family, bound=hashes == plan["boundSha256"], maxErrorGU=errors, fsmpSetup=setup)
+    if browser:
+        report["browser"] = browser_check(browser, tmp, meshes[1], rig, plan, files, points,
+                                          {shape.name: vertices.ravel().tolist()}, pivot)
     require(digest(rig) == plan["skeletonSha256"] and digest(hkx) == plan["hkxSha256"]
             and list(map(digest, meshes)) == hashes, "Input changed")
-    return dict(family=family, bound=hashes == plan["boundSha256"], maxErrorGU=errors, fsmpSetup=setup)
+    return report
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=("3BA", "HIMBO-SE", "HIMBO-VR"))
-    parser.add_argument("inputs", type=Path)
-    args = parser.parse_args()
     with TemporaryDirectory() as folder:
-        print(json.dumps(check(args.family, args.inputs.resolve(), Path(folder)), indent=2))
+        print(json.dumps(check(args.family, args.inputs.resolve(), Path(folder), args.browser), indent=2))

@@ -48,6 +48,22 @@ class TestVisibilityPolicy(unittest.TestCase):
         self.assertFalse(report["complete"])
         json.dumps(report, allow_nan=False)
 
+    def test_browser_indexes_file_rows_once_and_replaces_the_index_with_the_scene(self):
+        result = run_browser(self, self.root, WebPage(self.bench).payload(), """
+const bench=new BenchMirror(DATA),rows=DATA.fileVisibility.shapes;
+bench.respect_file_visibility(true);
+const duplicate={...rows.find(r=>r.name==="clear"),state:"hidden"};
+rows.push(duplicate);
+rows.find=()=>{throw Error("linear scan");};
+const report=bench.file_visibility();
+report.shapes.find(r=>r.name==="clear").state="hidden";
+const before=bench.visible_shapes();
+bench._fileVisibility={...DATA.fileVisibility,shapes:[duplicate]};
+const after=bench.visible_shapes();
+console.log(JSON.stringify({before,after}));
+""")
+        self.assertEqual(result, {"before": ["clear"], "after": []})
+
     def test_policy_excludes_unknown_and_hidden_until_explicit_hidden_override(self):
         self.bench.respect_file_visibility(True)
         self.assertEqual(self.bench.visible_shapes(), ["clear"])

@@ -88,6 +88,28 @@ class NifPatch:
     def has_block(self, block: int) -> bool:
         return block in self.offsets
 
+    def _unrelated_shape_match(self, i: int, block: int) -> bool:
+        """Disambiguate a raw byte match only for known SSE/VR block layouts."""
+        start, size, kind = self.offsets[i], self.sizes[i], self.types[i]
+        if self.bs_version != 100 or start + size > len(self.raw):
+            return False
+        if (kind, size) in (("bhkRagdollConstraint", 169), ("bhkLimitedHingeConstraint", 157)):
+            # bhkConstraintCInfo links two entities. The motor-less payload has
+            # only numeric joint data after the header, including unaligned matches.
+            count, a, b = struct.unpack_from("<3I", self.raw, start)
+            return (count == 2 and self.raw[start + size - 1] == 0
+                    and all(self.has_block(j) and self.types[j] in ("bhkRigidBody", "bhkRigidBodyT")
+                            for j in (a, b)))
+        if kind == "bhkListShape" and size >= 44:
+            # Sub-shape references precede the material, two 12-byte properties
+            # and a counted array of 4-byte filters. Only the first array links shapes.
+            count, = struct.unpack_from("<I", self.raw, start)
+            if 1 <= count <= 256 and size == 36 + 8 * count:
+                filters, = struct.unpack_from("<I", self.raw, start + 32 + 4 * count)
+                children = struct.unpack_from(f"<{count}I", self.raw, start + 4)
+                return filters == count and block not in children and all(map(self.has_block, children))
+        return False
+
     def direct_capsule(self, block: int, owner: int) -> bool:
         """Check direct shape links, conservatively rejecting possible container links."""
         rigid = ("bhkRigidBody", "bhkRigidBodyT")
@@ -106,7 +128,7 @@ class NifPatch:
                 # bhkWorldObject.shape is the first word and the only shape link.
                 if self.sizes[i] < 4 or self.raw.startswith(token, start):
                     return False
-            elif self.raw.find(token, start, start + self.sizes[i]) != -1:
+            elif self.raw.find(token, start, start + self.sizes[i]) != -1 and not self._unrelated_shape_match(i, block):
                 return False
         return True
 

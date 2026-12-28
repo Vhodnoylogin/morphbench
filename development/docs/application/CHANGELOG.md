@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.1]
+
+- **Havok.** Fixed saves that failed on some skeletons when an unrelated
+  number matched a capsule's block index. Editing a supported, unshared
+  capsule now preserves the rest of the NIF byte for byte.
+- **CBPC.** An explicit `NPC Root [Root]` entry in `[ColliderNodes]`
+  represents the ground. Its values remain editable without drawing
+  a sphere at the root. This rule does not affect `[AffectedNodes]`.
+- **FSMP.** The joint guide stays visible when the anchor's centre of mass
+  has a translation. Rotated offsets still show a warning.
+- **FSMP export.** New per-vertex shapes omit `penetration`, which FSMP
+  4.1.1 reads on triangle shapes. Imported vertex settings are retained
+  and flagged so you can inspect them.
+- Keep Launcher v3. See [updating](docs/updating.md) and the
+  [SE and VR measurements](https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/src/test/game/fixtures/creature-physics.md).
+
 ## [0.11.0]
 
 - Physics now groups Havok, CBPC and FSMP tools with independent layer toggles

@@ -63,7 +63,9 @@ format is structured. Do not perform in-place cross-layout updates.
 The [0.11.1 tag](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1)
 identifies the application source. Use `morphbench-0.11.1-win64.7z` for a fresh
 installation or `morphbench-application-0.11.1.zip` for the updater.
-For separate mod entries, pair the application with the original launcher.
+Attach the original Launcher ZIP to every GitHub application release, even
+when its version stays the same. Users with a compatible Launcher can update
+only the Application.
 
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   supplies the unchanged native package as `morphbench-launcher-v3-win64.zip`, tagged at the exact native
@@ -80,8 +82,23 @@ Run the following commands there with an unused output filename.
 ```
 
 Extract the 7z separately and compare every path and SHA-256 against the
-staged tree. Include checksums and the matching Nifly source in the release.
-Keep the Application and Launcher downloads separate on Nexus.
+staged tree. Place the tested 7z and `morphbench-nifly-corresponding-source.zip`
+in the release directory. From the repository root, set `$app` to the tested
+Application ZIP, `$launcher` to the exact download pinned in `runtime-lock.json`
+and `$out` to that directory. Use the original ZIP even if the older download
+has "runtime" in its name. A rebuilt archive can have a different hash.
+
+```powershell
+$assets = @(python development/tools/release-build/release.py --package github --application-from "$app" --runtime-from "$launcher" --out "$out")
+if ($LASTEXITCODE -ne 0 -or $assets.Count -ne 5) { throw 'Incomplete GitHub release' }
+```
+
+The command checks the split packages, the pinned Launcher and Nifly hashes,
+and the 7z signature. It stages the two ZIPs and `SHA256SUMS.txt`, then returns
+the five upload paths. Add `--list` for a preview without writing files.
+Use only these five paths for the GitHub release and compare their hashes after
+upload. On Nexus, keep the two downloads separate and leave an unchanged
+Launcher in place.
 
 ## Deliberately create a new Runtime
 

@@ -238,10 +238,67 @@ class TestCombinedRelease(unittest.TestCase):
                 package.writestr("root/Morphbench/" + name, data)
             package.writestr("root/Morphbench/plugins/", b"")
 
-    def run_release(self, *args):
-        with contextlib.redirect_stdout(Output()), contextlib.redirect_stderr(io.StringIO()):
-            return release.main(["--package", "combined", "--application-from", str(self.app_zip),
-                                 "--runtime-from", str(self.runtime_zip), "--out", str(self.out), *args])
+    def run_release(self, *args, package="combined"):
+        with contextlib.redirect_stdout(Output()) as output, contextlib.redirect_stderr(io.StringIO()):
+            result = release.main(["--package", package, "--application-from", str(self.app_zip),
+                                   "--runtime-from", str(self.runtime_zip), "--out", str(self.out), *args])
+        self.paths = output.getvalue().splitlines()
+        return result
+
+    def prepare_github(self):
+        self.out.mkdir()
+        self.full = self.out / "morphbench-0.8.7-win64.7z"
+        self.full.write_bytes(b"7z\xbc\xaf'\x1c" + b"tested archive")
+        self.source = self.out / "morphbench-nifly-corresponding-source.zip"
+        self.source.write_bytes(b"corresponding source")
+        self.launcher = self.out / "morphbench-launcher-v3-win64.zip"
+        self.sums = self.out / "SHA256SUMS.txt"
+        pin = {"id": self.runtime["id"], "archiveSha256": hashlib.sha256(self.runtime_zip.read_bytes()).hexdigest(),
+               "correspondingNativeSource": {"sha256": hashlib.sha256(self.source.read_bytes()).hexdigest()}}
+        (self.folder / "runtime-lock.json").write_text(json.dumps(pin), encoding="utf-8")
+
+    def test_github_includes_original_launcher_and_only_four_archives_in_sums(self):
+        self.prepare_github()
+        (self.out / "private.zip").write_bytes(b"unrelated")
+        self.assertEqual(self.run_release("--list", package="github"), 0)
+        preview = self.paths
+        self.assertEqual(len(preview), 5)
+        self.assertEqual(set(self.out.iterdir()), {self.full, self.source, self.out / "private.zip"})
+        self.assertEqual(self.run_release(package="github"), 0)
+        self.assertEqual(self.paths, preview)
+        app = self.out / "morphbench-application-0.8.7.zip"
+        outputs = [self.full, app, self.launcher, self.source]
+        self.assertEqual(list(map(Path, self.paths)), [*outputs, self.sums])
+        self.assertEqual(self.launcher.read_bytes(), self.runtime_zip.read_bytes())
+        self.assertEqual(app.read_bytes(), self.app_zip.read_bytes())
+        expected = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in outputs)
+        self.assertEqual(self.sums.read_bytes(), expected.encode("ascii"))
+        self.assertEqual(self.run_release(package="github"), 0)
+
+    def test_github_rejects_repacked_launcher_even_with_the_same_payload(self):
+        self.prepare_github()
+        with zipfile.ZipFile(self.runtime_zip, "a") as package:
+            package.comment = b"rebuilt"
+        self.assertEqual(self.run_release(), 0)  # All inventory entries still match.
+        with self.assertRaises(SystemExit):
+            self.run_release(package="github")
+        self.assertFalse(self.launcher.exists())
+        self.assertFalse(self.sums.exists())
+
+    def test_github_checks_inputs_and_conflicts_before_writing(self):
+        self.prepare_github()
+        for file in (self.full, self.source, self.launcher, self.sums):
+            with self.subTest(file=file.name):
+                original = file.read_bytes() if file.exists() else None
+                file.write_bytes(b"keep")
+                before = {f: f.read_bytes() for f in self.out.iterdir()}
+                with self.assertRaises(SystemExit):
+                    self.run_release(package="github")
+                self.assertEqual({f: f.read_bytes() for f in self.out.iterdir()}, before)
+                if original is None:
+                    file.unlink()
+                else:
+                    file.write_bytes(original)
 
     def test_combines_exact_payloads_and_raw_manifests_with_application_owned_overlay(self):
         self.assertEqual(self.run_release(), 0)

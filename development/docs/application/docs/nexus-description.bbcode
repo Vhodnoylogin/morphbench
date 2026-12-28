@@ -1,167 +1,44 @@
-[b]First installation: download both Main files, Application and Launcher.[/b] Later updates usually need only Application. [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Root Builder[/url] is optional for MO2 installation.
-[b]Для первой установки скачайте оба Main-файла: Application и Launcher.[/b] Для последующих обновлений обычно достаточно Application. Root Builder необязателен и нужен только для установки через MO2 в корень игры.
+[center][size=5][b]MorphBench[/b][/size]
+[size=3]Inspect morphs and edit physics for Skyrim SE and VR[/size][/center]
 
-[center][size=5][color=#D0B17A][b]Inspect the mesh before you start the game[/b][/color][/size][/center]
+Open a NIF, move a TRI slider and see whether the collision capsules still fit. Select a bone, adjust its capsule and export a copy of the skeleton. Keep the model on screen while you compare the Havok, CBPC and FSMP layers.
 
-Open a Skyrim mesh, adjust its named morphs, and inspect the result before starting the game. Morphbench measures surface stretching, mesh bounds and skeleton collision capsules, with an interactive browser viewer and commands for repeatable checks.
+[b]First installation on Windows x64[/b] — get [b]Morphbench Application[/b] and [b]Morphbench Launcher[/b] v3. If you already use Launcher v3, download only Application. A [url=https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1]single 7z with both parts[/url] is also available. Python and the required libraries are included.
 
-[b]BodySlide builds the body; Morphbench checks it.[/b]
-
-[size=4][color=#D0B17A][b]Workspaces[/b][/color][/size]
+[size=4][b]What you can check[/b][/size]
 [list]
-[*][b]Morphs:[/b] preview sliders and inspect how the mesh changes.[/*]
-[*][b]Colliders:[/b] select a capsule with Alt + click, move it with Shift + left-drag, adjust its endpoints and radius, and export a new skeleton NIF.[/*]
-[*]The same capsule editor handles supported PPB settings. Connect a record under [b]Source and saving[/b], edit it, and export the TXT. Existing text, comments and formatting are preserved.[/*]
-[*]Save edit recipes and extend the workbench with separately installed browser plugins.[/*]
+[*][b]Morphs[/b] — search named sliders, combine values, compare shapes and inspect how the surface stretches. Save your settings as a preset.[/*]
+[*][b]Havok[/b] — inspect the skeleton on the mesh. Edit both ends and the radius of a supported capsule and save a new skeleton NIF. Use the matching skeleton HKX when available.[/*]
+[*][b]CBPC[/b] — inspect spheres and capsules at different actor weights. Edit offsets and radii, then export TXT with its existing comments.[/*]
+[*][b]FSMP[/b] — check supported joint origins and motion limits. Use the HKX animation reference for joint setup while the mesh stays in its NIF pose. Export XML.[/*]
+[*][b]Physics workspace[/b] — toggle any combination of the three layers. Save all edits as JSON to resume on the same source files. Export each format separately for the game.[/*]
+[*][b]Plugins[/b] — add workspaces from trusted local plugins. The [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/addons.md]SDK guide[/url] covers paired previews, selected vertices, skeleton matrices and PNG capture.[/*]
 [/list]
-[b]PPB is optional and its runtime plugin is Skyrim VR-only.[/b] Morphbench edits supported settings outside the game; this does not simulate or validate PPB's runtime auto-fit, mirroring or contacts. Physics is disabled; Body Slots has no built-in tab and is intended for a separate plugin.
 
-[url=https://github.com/Vhodnoylogin/morphbench/tree/v0.8.8]0.8.8 source and documentation[/url]
+[size=4][b]What changed in 0.11.1[/b][/size]
+The Havok editor can now save affected capsules on wolf skeletons. A number in a joint or material could previously be mistaken for a second link to the same capsule. CBPC ground references no longer add a stray sphere. FSMP joint guides stay visible with a translated centre of mass. New vertex shapes omit a setting FSMP ignores, while imported settings are preserved with a warning.
 
+[b]Reading the preview[/b]
+The editor shows the geometry and settings in your files. A joint can move past its limit during a physics step. FSMP can use a mesh surface for contact even when a bone has a sphere of its own. The game and its installed physics plugins determine motion, registration and contact. See the [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/src/test/game/fixtures/creature-physics.md]SE and VR test report[/url] for the wolf and werewolf comparisons, including the test skeleton used to bind FSMP on the wolf.
 
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]What you can do[/b][/color][/size]
-[list]
-[*]Open NIF meshes and their TRI/TRIP morphs. Search by filename or path in the left sidebar; inspect parts, bones and sliders.[/*]
-[*]Preview individual morphs or combinations, and colour the mesh by bone influence, morph displacement or surface strain.[/*]
-[*]Find empty or missing sliders, stretched seams and cover layers that do not follow the underlying surface.[/*]
-[*]Check whether the bounding spheres stored in a NIF contain the morphed geometry. Write corrected bounds to a new NIF.[/*]
-[*]Display skeleton collision capsules, measure their coverage, and fit capsules to selected geometry. Write the result to a new skeleton NIF.[/*]
-[*]Use skeleton HKX ragdoll transforms to position capsule bodies; select the matching NIF and HKX when comparing a custom skeleton.[/*]
-[*]Save PNG views or a self-contained interactive HTML viewer.[/*]
-[*]Automate checks through the command line, JSON output and a local HTTP API.[/*]
-[/list]
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]Install and start[/b][/color][/size]
-
-[b]Upgrading to Launcher v3:[/b] install the new Application first, then replace Launcher. Keep your settings and plugins. Existing Launcher v1/v2 installations can update Application before changing Launcher.
-
-[b]First upgrade from Application 0.8.5 / Launcher v1:[/b] use the [b]newly extracted 0.8.8 updater[/b] with [b]--target[/b] before replacing the launcher folder with v3. The old updater cannot read the new schema. Settings and plugins are preserved. [url=https://github.com/Vhodnoylogin/morphbench/blob/2d7fe1d573a0a3c762e47004ba40da7530bc2a92/src/main/docs/install-layout.md]Exact upgrade steps[/url].
-
-
-[b]First installation needs TWO Main downloads:[/b]
+[size=4][b]Install and update[/b][/size]
 [list=1]
-[*][b]Morphbench Application[/b] — the workbench: model viewer, morphs, collider editing and plugins.[/*]
-[*][b]Morphbench Launcher[/b] — starts the workbench and includes Python and its supporting libraries.[/*]
+[*]For a manual installation, open [b]root[/b] in each ZIP. Copy the two [b]Morphbench[/b] folders to the same writable location outside Data. Copy Launcher first, then Application. With the full 7z, copy the single Morphbench folder.[/*]
+[*]Start [b]Morphbench/launcher/morphbench.exe[/b]. To see virtual Data, register this executable in Mod Organizer 2 and start it from the desired profile.[/*]
+[*]For a managed deployment, install the two ZIPs as separate enabled mods and keep [b]root/Morphbench[/b]. Place Application below Launcher in the left pane. Use [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Root Builder[/url] to deploy them and register the executable in the game root. An external installation does not need Root Builder.[/*]
 [/list]
-Use Manual download or Mod manager download. No separate Python or Blender installation is needed.
+[b]Updating from 0.9.x or 0.10.0[/b] — close the launcher and server. For a manual installation, extract the new Application ZIP elsewhere and run [b]its[/b] app/update.py against the old installation. For separate MO2 mods, back up settings and plugins, update the persistent Application mod and rebuild the deployment. [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/updating.md]Step-by-step update instructions[/url]
 
-[b]Manual installation[/b]
-Open each ZIP and copy the [b]Morphbench folder inside root[/b] into the SAME writable tools folder or game root. Merge the folders. The result must be:
-[code]Morphbench/
-  launcher/morphbench.exe
-  app/mb.py
-  plugins/
-  application-manifest.json[/code]
-Run [b]Morphbench/launcher/morphbench.exe[/b]. Do not copy the literal root folder into the game and do not install the tool under Data.
+[center][size=4][b]Кратко по-русски[/b][/size][/center]
+Откройте меш NIF и файл морфов TRI. На вкладке Physics можно одновременно видеть капсулы Havok, области контакта CBPC и направляющие суставов FSMP. Для рамок FSMP выберите соответствующий skeleton.hkx. Модель сохранит исходную позу NIF. Сохраните рабочую область в JSON для продолжения работы. В игру передаются отдельные NIF, TXT и XML.
 
-[b]Installation through MO2 — optional Root Builder[/b]
-[list=1]
-[*]Install [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Kezyma's Root Builder[/url] as an MO2 plugin.[/*]
-[*]Install both Morphbench ZIPs as separate enabled mods, preserving root/Morphbench. Put Application below Launcher in the left pane (higher priority).[/*]
-[*]Build the root deployment. Register [b]&lt;game&gt;/Morphbench/launcher/morphbench.exe[/b] as the executable in MO2.[/*]
-[*]Run from MO2 to see the merged Data of the selected profile. The launcher also supports locating Application when started from its physical mod-source folder.[/*]
-[/list]
-Root Builder is optional; external/manual installations work through MO2 too. Root Builder 5.1.1 may drop arguments when redirecting a source-mod executable, so use the deployed game-root executable when passing --start or --root.
+В 0.11.1 исправлены сохранение капсул на скелете волка, показ опоры земли CBPC и отображение суставов FSMP при смещении центра масс. Параметр penetration больше не добавляется в новые оболочки по вершинам. При импорте он сохраняется с предупреждением.
 
-[b]Why two downloads?[/b]
-Application contains the part of Morphbench that changes most often. Launcher contains the EXE, Python and supporting libraries. Keeping them separate lets us update the workbench without uploading the same EXE again and repeating its quarantine review. Download both once, then update Application as needed. Launcher has its own version and only needs replacing when a release calls for it. Its new minimal entry point leaves the window, settings and startup behavior in Application, so those parts can be fixed without replacing the EXE. Nexus still checks uploaded files; a changed Launcher needs its own review.
+Для первой установки нужны оба основных файла. Скопируйте из root папку Morphbench сначала из Launcher, затем из Application в одно доступное для записи место вне Data. Запустите [b]launcher/morphbench.exe[/b]. Если Launcher v3 уже установлен, обновите только Application. При переходе с 0.9.x или 0.10.0 используйте скрипт обновления из нового ZIP.
+[url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/quickstart.ru.md]Начало работы[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/updating.ru.md]Обновление[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/workspace.ru.md]Редактор физики[/url]
 
-[b]Updates and migration[/b]
-Close the server and launcher before updating. From the Morphbench folder:
-[code].\launcher\python\python.exe .\app\update.py --check --package "C:\Downloads\morphbench-application-0.8.8.zip" --json
-.\launcher\python\python.exe .\app\update.py --package "C:\Downloads\morphbench-application-0.8.8.zip" --json[/code]
-The updater preserves settings, plugins and native Runtime. With Root Builder, sync settings/plugins to persistent MO2 storage and update the Application mod source before rebuilding; do not update a temporary deployment.
+[size=4][b]Credits and source[/b][/size]
+MorphBench by Vhodnoylogin, with development and writing assistance from Codex (OpenAI). PyNifly and Nifly by BadDogSkyrim and contributors. Thanks to the developers of Python, NumPy and Pillow. Dependency licences and notices ship with Launcher.
+[url=https://github.com/Vhodnoylogin/morphbench/tree/v0.11.1]Source code[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/LICENSE]GNU GPL v3[/url] · [url=https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.1/morphbench-nifly-corresponding-source.zip]Nifly source[/url]
 
-To migrate from the flat 0.8.0 layout, extract both new packages into a [b]new folder[/b]. Copy morphbench.json into app, launcher state into launcher, and the whole previous plugin directory including its registry/generations into plugins. Keep the old installation until verified. Cross-layout in-place updates are refused. Existing flat installations keep working and can use an explicitly flat Application build.
-
-[url=https://github.com/Vhodnoylogin/morphbench/blob/2d7fe1d573a0a3c762e47004ba40da7530bc2a92/src/main/docs/updating.md]Full installation, update and recovery instructions[/url] | [url=https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.8.8]GitHub downloads and SHA-256[/url]
-
-[b]Command-line use[/b]
-[spoiler]
-From Morphbench:
-[code]launcher\python\python.exe app\mb.py summary "path\to\body_1.nif" --json
-launcher\python\python.exe app\mb.py web "path\to\body_1.nif" --out preview.html[/code]
-The documented local HTTP API provides the same operations for automation.
-[/spoiler]
-
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]Requirements and compatibility[/b][/color][/size]
-[list]
-[*]Windows x64 and a browser for the interactive viewer.[/*]
-[*]Both Main downloads are needed for a first installation. Package compatibility is listed in Requirements, with details in the linked installation guide.[/*]
-[*]Your own NIF mesh. A matching TRI/TRIP file is needed for morph checks; a skeleton NIF is needed for capsule checks, and its matching skeleton HKX supplies ragdoll placement.[/*]
-[*]MO2 is needed only when browsing its virtual merged Data folder.[/*]
-[*]File analysis works with compatible Skyrim SE/AE and VR assets outside the game and does not require Skyrim or SKSE to be running. The 0.8.0 static capsule diagnostic was visually compared in Skyrim Special Edition.[/*]
-[*]PLANCK, HIGGS and Collision Visualizer are useful for a Skyrim VR game comparison; they are not dependencies of Morphbench itself.[/*]
-[/list]
-Meshes without morph files are supported. If a body is absent from the default mesh list, enable the option to show meshes without morphs. With the HTTP API, use all=1 on both catalogue and payload requests.
-
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]What the results mean[/b][/color][/size]
-Morphbench measures the selected files. Strain highlights stretching; bounds checks find geometry beyond the stored spheres; capsule checks show coverage in the selected skeleton's frame. These results help locate file problems, but game animation, culling and physical contacts still need an in-game check.
-
-The human diagnostic comparison for 0.8.0 used a left-thigh capsule with three times the control radius. Front, rear and rear-quarter game images agreed qualitatively with the tool. The exact radius ratio and unchanged neighbouring capsule values were checked in the files. This is a specific static fixture comparison, not a numerical solver/contact test or a claim that every body and pose has been tested.
-
-Bounds and capsule fitting write [b]new files[/b]. The tool refuses to overwrite an existing output. Install a generated result as a separate patch mod in MO2, then verify it in game.
-
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]Help and documentation[/b][/color][/size]
-Application includes English and Russian documentation: quick start, viewer controls, commands, HTTP API and an explanation of the measurements. The interface supports English and Russian.
-
-[url=https://github.com/Vhodnoylogin/morphbench]Source code and issue tracker[/url]
-When reporting a problem, include the tool version, the command or steps, the error message, and whether Morphbench was launched through MO2. Share third-party meshes only when their author permits redistribution.
-
-
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]Create your own plugins[/b][/color][/size]
-Morphbench supports independent [b]browser plugins[/b]. Authors can create a local HTML/JavaScript/CSS package with an addon.json manifest and distribute it as a separate ZIP or Nexus mod. New compatible folders and ZIPs placed directly in [b]Morphbench/plugins[/b] are discovered and enabled automatically. The separate [b]Plugins[/b] menu can load a folder/ZIP by path, refresh discovery, and enable or disable registered plugins. A manual disable is preserved across restarts and compatible Application updates. Each plugin has a colour shared by its workspace tab and menu entry; model selection remains on the left during plugin previews.
-[list]
-[*]Add your own inspector tabs, controls and analysis tools using the documented API v1.[/*]
-[*]Open independent model previews with isolated morph state and cameras, and link their viewing orientation.[/*]
-[*]Prepare JSON/XML downloads and use an embedded WebAssembly calculation kernel inside the plugin sandbox.[/*]
-[/list]
-These are browser plugins, with no Python imports, native plugin loading, backend hooks or arbitrary filesystem/network access. Check host capabilities before using newer API features. The CLAW plugin is developed and distributed separately; it is not included in either Morphbench package.
-[url=https://github.com/Vhodnoylogin/morphbench/blob/v0.8.8/src/main/docs/addons.md]Plugin authoring guide, manifest and SDK examples[/url] | [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.8.8/src/main/docs/addon-wasm.md]Embedded WebAssembly guide[/url]
-
-[size=4][color=#D0B17A][b]Инструкция на русском[/b][/color][/size]
-[spoiler]
-Morphbench открывает меши NIF и морфы TRI/TRIP, показывает влияние костей, растяжение поверхности, границы меша и капсулы коллизий скелета. Можно сохранить PNG или автономный HTML и повторить действия через CLI или локальный HTTP API.
-
-[b]Режимы работы[/b]
-Режимы «Морфы» и «Коллайдеры» используют общий список моделей слева и инспектор. Поиск фильтрует меши по части имени или пути; Enter открывает единственное совпадение. Alt + щелчок выбирает капсулу; Shift + перетаскивание или центральная ручка перемещает её. Концы и радиус редактируются числами. Результат сохраняется в новый NIF или рецепт правок. Настройки PPB подключаются в блоке «Источник и сохранение» и редактируются через ту же капсулу; отдельной вкладки PPB нет. Поддерживается выгрузка изменённого TXT с сохранением оформления. PPB необязателен, его игровой плагин работает только в VR; автоподгонка и контакты в Morphbench не моделируются. Физика отключена; встроенной вкладки Body Slots нет, её интерфейс станет отдельным плагином.
-
-[b]Установка 0.8.8[/b]
-Скачайте оба Main-файла: Application 0.8.8 и Morphbench Launcher. При ручной установке объедините папки Morphbench изнутри root в одном каталоге инструментов либо в корне игры. Запускайте Morphbench/launcher/morphbench.exe. Саму папку root переносить в игру не нужно; в Data инструмент не устанавливается.
-
-[b]Установка через MO2[/b]
-Необязательный [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Root Builder[/url] разворачивает содержимое root в корень игры. Установите оба архива отдельными активными модами, сохранив root/Morphbench; Application должен быть ниже Launcher в левой панели. Выполните Build и добавьте в MO2 исполняемый файл из корня игры: Morphbench/launcher/morphbench.exe. Запуск через MO2 даёт доступ к объединённой Data профиля. При ручной внешней установке Root Builder не нужен.
-
-[b]Обновления[/b]
-Приложение и его интерфейс лежат в app, EXE и Python — в launcher, плагины — в plugins. Благодаря разделению при обычном обновлении достаточно скачать Application: не нужно повторно заливать тот же EXE и заново проходить его карантинную проверку. У Launcher своя версия; обновлять его нужно только по указанию в конкретном выпуске. Nexus продолжает проверять загружаемые файлы, а изменённый Launcher требует отдельной проверки.
-Перед обновлением закройте сервер и ланчер. Updater сохраняет настройки и плагины. Для Root Builder сначала синхронизируйте данные в постоянное хранилище MO2, обновляйте исходный мод Application и заново выполняйте Build. Из плоской установки 0.8.0 переходите в новую папку с явным копированием настроек и полного реестра плагинов; старая структура продолжает работать.
-Плагин CLAW будет отдельным модом и не входит в эти архивы. Физика остаётся отключённой, встроенной вкладки Body Slots нет.
-
-[b]Создание собственных плагинов[/b]
-Morphbench поддерживает независимые браузерные плагины. Создайте пакет с addon.json и локальными HTML/JavaScript/CSS и распространяйте его отдельным ZIP или модом Nexus. Новые совместимые папки и ZIP непосредственно в Morphbench/plugins находятся и включаются автоматически. Отдельное меню «Плагины» загружает папку/ZIP по пути, обновляет список и позволяет выключать и включать плагины. Ручное выключение сохраняется при перезапуске и совместимом обновлении Application. Цвет связывает вкладку плагина с его записью в меню; выбор моделей остаётся слева и при превью плагинов.
-API v1 позволяет добавлять свои вкладки и инструменты анализа, открывать независимые превью моделей с собственными морфами и камерами, связывать ракурсы, готовить выгрузку JSON/XML и использовать встроенный WebAssembly. Это браузерное расширение в песочнице, без импорта Python, загрузки нативных DLL и произвольного доступа к сети или файловой системе. Плагин CLAW распространяется отдельно.
-[url=https://github.com/Vhodnoylogin/morphbench/blob/v0.8.8/src/main/docs/addons.ru.md]Документация автора плагинов и примеры SDK[/url] | [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.8.8/src/main/docs/addon-wasm.ru.md]Руководство по WebAssembly[/url]
-
-[b]Файлы для проверки[/b]
-Для морфов нужен соответствующий TRI/TRIP; для капсул — skeleton.nif и соответствующий skeleton.hkx, который задаёт положение тел ragdoll. Для обычного просмотра подходит NIF без морфов: включите показ мешей без морфов. В HTTP-запросах используйте all=1 и для каталога, и для payload.
-
-[b]Оценка результата[/b]
-Растяжение, границы и охват капсулами относятся к выбранным файлам. Анимацию, отсечение и физические контакты проверяйте в игре. Для 0.8.0 положение диагностической капсулы левого бедра с утроенным радиусом визуально совпало с Morphbench на снимках Skyrim SE спереди, сзади и с заднего бокового ракурса. Точный коэффициент ×3 и неизменность соседних капсул проверены в файлах. Численные данные игрового решателя и контакты этим сравнением не проверялись.
-
-[b]Сохранение изменений[/b]
-Исправление границ и подгонка капсул создают новые NIF. Перезапись существующего файла отклоняется. Установите результат отдельным патч-модом MO2 и проверьте его в игре.
-
-В архиве есть подробные инструкции на русском и английском. PLANCK, HIGGS и Collision Visualizer нужны только для соответствующего игрового сравнения Skyrim VR, а не для работы Morphbench.[/spoiler]
-
-[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center]
-[size=4][color=#D0B17A][b]Credits and permissions[/b][/color][/size]
-Morphbench: Vhodnoylogin, with development assistance from Codex. PyNifly: BadDogSkyrim and contributors. Python, NumPy and Pillow: their respective developers and contributors. Full dependency credits and licences are included in Runtime as RUNTIME-THIRD-PARTY.md, runtime-dependencies.json and the bundled licence files.
-
-Morphbench is distributed under GNU GPL version 3. Use, modify and redistribute it under that licence, preserving notices and providing the required source. These permissions apply to Morphbench; third-party meshes and game assets retain their own permissions.
-
-Development uses AI-generated code, and this page description was prepared with AI assistance. Public source history and reproducible checks are available in the repository. The cover is AI-generated conceptual artwork; the interface screenshots are actual tool captures. Screenshots show HIMBO's NeverNude male body with boxers and a male CLAW werewolf, with XP32 skeletons. Fur layers and intimate geometry are hidden in the werewolf views for clarity. These model and skeleton assets are illustrations only and are not included in the download.
+The existing concept cover is AI-generated. The 0.11.1 screenshots show the running application. Game assets, example models, third-party plugins and physics engines are not included. Their original permissions apply.

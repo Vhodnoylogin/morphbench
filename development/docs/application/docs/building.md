@@ -1,6 +1,6 @@
 # Building and releasing Morphbench
 
-Application 0.11.0 includes morph search, plugin workspaces and the Physics editor.
+Application 0.11.1 includes morph search, plugin workspaces and the Physics editor.
 It reuses Launcher v3 unchanged. VRIF Player Slots ships as a separate plugin.
 Keep published Runtime inventories unchanged. Exclude test meshes and skeletons
 from user packages. Record browser and package validation separately.
@@ -49,7 +49,7 @@ extract `root/Morphbench/launcher`. Do not modify its inventoried files. Package
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 3 --out <output>
-python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.11.0 --out <output>
+python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.11.1 --out <output>
 ```
 
 The builder checks Runtime ID, content hash and Python version against the source pin.
@@ -60,9 +60,9 @@ format is structured. Do not perform in-place cross-layout updates.
 
 ## GitHub packages
 
-The [0.11.0 tag](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.0)
-identifies the application source. Use `morphbench-0.11.0-win64.7z` for a fresh
-installation or `morphbench-application-0.11.0.zip` for the updater.
+The [0.11.1 tag](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1)
+identifies the application source. Use `morphbench-0.11.1-win64.7z` for a fresh
+installation or `morphbench-application-0.11.1.zip` for the updater.
 For separate mod entries, pair the application with the original launcher.
 
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
@@ -75,8 +75,8 @@ Run the following commands there with an unused output filename.
 
 
 ```powershell
-7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.11.0-win64.7z root
-7z t ../morphbench-0.11.0-win64.7z
+7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.11.1-win64.7z root
+7z t ../morphbench-0.11.1-win64.7z
 ```
 
 Extract the 7z separately and compare every path and SHA-256 against the

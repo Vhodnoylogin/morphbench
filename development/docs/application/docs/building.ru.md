@@ -1,6 +1,6 @@
 # Сборка и выпуск Morphbench
 
-Application 0.11.0 включает поиск морфов, рабочие вкладки плагинов и редактор Физики.
+Application 0.11.1 включает поиск морфов, рабочие вкладки плагинов и редактор Физики.
 Версия Launcher v3 сохранена. VRIF Player Slots поставляется отдельным плагином.
 Сохраняйте неизменными перечни выпущенных Runtime. В пользовательский архив
 не входят тестовые меши и скелеты. Проверку браузера и пакета описывайте отдельно.
@@ -49,7 +49,7 @@ Application схемы 2 проверяет API/ABI: совместимый бу
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <распакованный-launcher> --runtime-version 3 --out <результат>
-python development/tools/release-build/release.py --package application --runtime <распакованный-launcher>/runtime-manifest.json --version 0.11.0 --out <результат>
+python development/tools/release-build/release.py --package application --runtime <распакованный-launcher>/runtime-manifest.json --version 0.11.1 --out <результат>
 ```
 
 Сборщик сравнивает ID, contentHash и Python с закреплением исходников. Оба архива имеют
@@ -60,9 +60,9 @@ python development/tools/release-build/release.py --package application --runtim
 На GitHub публикуйте проверенные структурированные компоненты отдельными релизами:
 ## Пакеты GitHub
 
-В релизе [0.11.0](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.0)
+В релизе [0.11.1](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1)
 тег указывает на проверенный коммит приложения. Для установки поставляется
-`morphbench-0.11.0-win64.7z`, для обновления `morphbench-application-0.11.0.zip`.
+`morphbench-0.11.1-win64.7z`, для обновления `morphbench-application-0.11.1.zip`.
 Для разделённой установки доступен исходный пакет лаунчера.
 
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
@@ -76,8 +76,8 @@ python development/tools/release-build/release.py --package application --runtim
 
 
 ```powershell
-7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.11.0-win64.7z root
-7z t ../morphbench-0.11.0-win64.7z
+7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.11.1-win64.7z root
+7z t ../morphbench-0.11.1-win64.7z
 ```
 
 Извлеките 7z отдельно и сравните пути и SHA-256 каждого файла с исходным

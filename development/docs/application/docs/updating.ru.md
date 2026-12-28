@@ -75,7 +75,7 @@ Application в отдельную временную папку и запуст�
 
 ```powershell
 $update = "D:\Temp\MB\root\Morphbench\app\update.py"
-$package = "D:\Temp\morphbench-application-0.11.0.zip"
+$package = "D:\Temp\morphbench-application-0.11.1.zip"
 .\launcher\python\python.exe $update --target . --package $package --check --json
 .\launcher\python\python.exe $update --target . --package $package --json
 ```
@@ -91,8 +91,8 @@ $package = "D:\Temp\morphbench-application-0.11.0.zip"
 
 ```powershell
 .\launcher\python\python.exe .\launcher\mb.py serve --stop
-.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.0.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.0.zip>" --json
+.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.1.zip>" --json
+.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.1.zip>" --json
 ```
 
 `--check` проверяет без применения изменений; может создавать/использовать блокировку.
@@ -139,8 +139,8 @@ $package = "D:\Temp\morphbench-application-0.11.0.zip"
 Такая установка поддерживается и принимает **плоские** пакеты Application:
 
 ```powershell
-.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.0.zip>" --json
-.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.0.zip>" --json
+.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.1.zip>" --json
+.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.1.zip>" --json
 ```
 
 Обновление между структурами запрещено. Для переноса плоской раздельной установки или прежнего полного архива:

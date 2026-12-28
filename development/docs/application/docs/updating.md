@@ -73,7 +73,7 @@ Run the second updater command only after the check returns `ok=true`.
 
 ```powershell
 $update = "D:\Temp\MB\root\Morphbench\app\update.py"
-$package = "D:\Temp\morphbench-application-0.11.0.zip"
+$package = "D:\Temp\morphbench-application-0.11.1.zip"
 .\launcher\python\python.exe $update --target . --package $package --check --json
 .\launcher\python\python.exe $update --target . --package $package --json
 ```
@@ -89,8 +89,8 @@ close the launcher. From `Morphbench`, stop/check/update with:
 
 ```powershell
 .\launcher\python\python.exe .\launcher\mb.py serve --stop
-.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.0.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.0.zip>" --json
+.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.1.zip>" --json
+.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.1.zip>" --json
 ```
 
 `--check` verifies without applying changes; it may create/use the install lock. Review
@@ -137,8 +137,8 @@ Published 0.8.0 installations keep EXE, `mb.py`, `python`, `vendor`, settings an
 beside one another. They remain supported and accept **flat** Application snapshots:
 
 ```powershell
-.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.0.zip>" --json
-.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.0.zip>" --json
+.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.1.zip>" --json
+.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.1.zip>" --json
 ```
 
 Cross-layout updates are refused. To migrate a flat split installation or a legacy full archive:

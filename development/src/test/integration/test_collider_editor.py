@@ -400,6 +400,20 @@ class TestColliderEditorSave(unittest.TestCase):
         self.assertFalse(layout.direct_capsule(block, owner))
         self.assertFalse(layout.direct_capsule(block, other))
 
+    def test_rigid_body_data_is_not_a_second_shape_link(self):
+        layout = NifPatch(self.path)
+        block = self.bench.rig.body("A").capsules[0].block
+        owner, other = sorted((i for i, name in enumerate(layout.types) if name == "bhkRigidBody"),
+                              key=lambda i: not layout.direct_capsule(block, i))
+        # The wolf repeats a shape ID in other bodies at byte offsets 236 and 240.
+        offset = layout.offsets[other]
+        self.assertGreaterEqual(layout.sizes[other], 240)
+        struct.pack_into("<I", layout.raw, offset + 236, block)
+        self.assertTrue(layout.direct_capsule(block, owner))
+        # An unrecognised shape container could own the same child at this offset.
+        layout.types[other] = "bhkListShape"
+        self.assertFalse(layout.direct_capsule(block, owner))
+
     def test_direct_capsule_retains_raw_radii_on_an_endpoint_edit(self):
         source = self._flat_source()
         nif = self.pynifly.NifFile(str(source))

@@ -89,16 +89,26 @@ class NifPatch:
         return block in self.offsets
 
     def direct_capsule(self, block: int, owner: int) -> bool:
-        """Prove one direct Havok owner. Ambiguous byte matches use the native path."""
+        """Check direct shape links, conservatively rejecting possible container links."""
+        rigid = ("bhkRigidBody", "bhkRigidBodyT")
         if (not self.has_block(block) or self.types[block] != "bhkCapsuleShape"
                 or self.sizes[block] != 48 or not self.has_block(owner)
-                or self.types[owner] not in ("bhkRigidBody", "bhkRigidBodyT")):
+                or self.types[owner] not in rigid or self.sizes[owner] < 4):
             return False
         token = struct.pack("<I", block)
         if not self.raw.startswith(token, self.offsets[owner]):
             return False
-        return sum(self.raw.count(token, self.offsets[i], self.offsets[i] + self.sizes[i])
-                   for i, kind in enumerate(self.types) if kind.startswith("bhk")) == 1
+        for i, kind in enumerate(self.types):
+            if i == owner or not kind.startswith("bhk") or kind == "bhkCapsuleShape":
+                continue
+            start = self.offsets[i]
+            if kind in rigid:
+                # bhkWorldObject.shape is the first word and the only shape link.
+                if self.sizes[i] < 4 or self.raw.startswith(token, start):
+                    return False
+            elif self.raw.find(token, start, start + self.sizes[i]) != -1:
+                return False
+        return True
 
     def write_capsule(self, block, props):
         """Only for a checked direct capsule. Keep opaque bytes 8..15 intact."""

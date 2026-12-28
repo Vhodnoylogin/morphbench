@@ -140,6 +140,12 @@ declared on a bone is a separate setting. FSMP reads `penetration` for
 `per-triangle-shape` only. Imported vertex shapes keep this field with
 a warning. New vertex shapes omit it.
 
+For example, a vertex with a single weight of 1, `margin=0.8`,
+`margin-multiplier=0.5` and a bone scale of 1.2 has a radius of 0.48 game
+units. When comparing two such surfaces, use the sum of both radii.
+The position at collision detection depends on the pose and velocity at
+that physics substep. The final pose of the frame can give a different gap.
+
 When switching models in the same browser tab, the open FSMP XML, CBPC TXT and applied
 edits follow the session. If the new NIF differs, the panel identifies the
 model that was open at import. The ranges still preview the open document.
@@ -255,6 +261,11 @@ CBPC reserves `NPC Root [Root]` in `[ColliderNodes]` for the ground reference.
 The editor keeps its local numbers editable and omits the world collider.
 This rule requires an explicit collider declaration. It does not apply to an
 `[AffectedNodes]` entry or an isolated geometry snippet.
+
+For an offset player sphere on `NPC` in the tested Skyrim VR setup, use
+the third-person transform for comparison. The two player roots can
+share an origin and have different rotations. Check a point away from
+the origin. Verify the transform separately for hands and custom nodes.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response

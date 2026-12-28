@@ -1,44 +1,37 @@
-[center][size=5][b]MorphBench[/b][/size]
-[size=3]Inspect morphs and edit physics for Skyrim SE and VR[/size][/center]
+[size=4][color=#D0B17A][b]MorphBench — Morphs and physics for Skyrim SE and VR[/b][/color][/size]
 
-Open a NIF, move a TRI slider and see whether the collision capsules still fit. Select a bone, adjust its capsule and export a copy of the skeleton. Keep the model on screen while you compare the Havok, CBPC and FSMP layers.
+You’ve widened a character’s shoulders in BodySlide. Do the collision capsules still fit? Open the mesh, its TRI file and the skeleton in MorphBench. Move a slider, turn the model and check the fit from any angle. You can adjust the capsules and save a copy of the skeleton before you start the game.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]What changed in 0.11.1[/b][/color][/size]
+Look at the wolf’s front leg in the gallery. We moved both ends of the capsule and set its radius to 5.1 game units. You can now save that edit and reopen the skeleton. Earlier versions could refuse to save five of the wolf’s capsules.
 
-[b]First installation on Windows x64[/b] — get [b]Morphbench Application[/b] and [b]Morphbench Launcher[/b] v3. If you already use Launcher v3, download only Application. A [url=https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1]single 7z with both parts[/url] is also available. Python and the required libraries are included.
+In [b]CBPC[/b], the ground reference no longer appears as an extra sphere. [b]FSMP[/b] joint guides stay visible when the centre of mass is offset. New per-vertex shapes omit the [b]penetration[/b] setting that FSMP ignores. If your XML already contains it, the editor keeps it and shows a warning.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Working with morphs[/b][/color][/size]
+Open [b]Morphs[/b] to search for sliders by name, combine several changes and see where the surface stretches. Save the values as a preset. When you reopen it, MorphBench checks that the model and TRI file match.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Three physics layers on one model[/b][/color][/size]
+Open [b]Physics[/b] and choose a tab to edit. The visibility controls let you keep the other two layers on screen. In the hand screenshot you can see all three at once.
 
-[size=4][b]What you can check[/b][/size]
-[list]
-[*][b]Morphs[/b] — search named sliders, combine values, compare shapes and inspect how the surface stretches. Save your settings as a preset.[/*]
-[*][b]Havok[/b] — inspect the skeleton on the mesh. Edit both ends and the radius of a supported capsule and save a new skeleton NIF. Use the matching skeleton HKX when available.[/*]
-[*][b]CBPC[/b] — inspect spheres and capsules at different actor weights. Edit offsets and radii, then export TXT with its existing comments.[/*]
-[*][b]FSMP[/b] — check supported joint origins and motion limits. Use the HKX animation reference for joint setup while the mesh stays in its NIF pose. Export XML.[/*]
-[*][b]Physics workspace[/b] — toggle any combination of the three layers. Save all edits as JSON to resume on the same source files. Export each format separately for the game.[/*]
-[*][b]Plugins[/b] — add workspaces from trusted local plugins. The [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/addons.md]SDK guide[/url] covers paired previews, selected vertices, skeleton matrices and PNG capture.[/*]
-[/list]
+[b]Havok[/b] — Select a blue capsule on the skeleton. Move either end, adjust the radius and export the edited skeleton as a new NIF.
 
-[size=4][b]What changed in 0.11.1[/b][/size]
-The Havok editor can now save affected capsules on wolf skeletons. A number in a joint or material could previously be mistaken for a second link to the same capsule. CBPC ground references no longer add a stray sphere. FSMP joint guides stay visible with a translated centre of mass. New vertex shapes omit a setting FSMP ignores, while imported settings are preserved with a warning.
+[b]CBPC[/b] — Check the pink spheres and capsules at different character weights. Adjust offsets and radii, then export a TXT file with the original comments.
 
-[b]Reading the preview[/b]
-The editor shows the geometry and settings in your files. A joint can move past its limit during a physics step. FSMP can use a mesh surface for contact even when a bone has a sphere of its own. The game and its installed physics plugins determine motion, registration and contact. See the [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/src/test/game/fixtures/creature-physics.md]SE and VR test report[/url] for the wolf and werewolf comparisons, including the test skeleton used to bind FSMP on the wolf.
+[b]FSMP[/b] — Green crosses mark the joint origins. Load the matching [b]skeleton.hkx[/b] to check joint placement and motion limits against the animation reference pose. The model keeps its NIF pose. Export the changes as XML.
 
-[size=4][b]Install and update[/b][/size]
-[list=1]
-[*]For a manual installation, open [b]root[/b] in each ZIP. Copy the two [b]Morphbench[/b] folders to the same writable location outside Data. Copy Launcher first, then Application. With the full 7z, copy the single Morphbench folder.[/*]
-[*]Start [b]Morphbench/launcher/morphbench.exe[/b]. To see virtual Data, register this executable in Mod Organizer 2 and start it from the desired profile.[/*]
-[*]For a managed deployment, install the two ZIPs as separate enabled mods and keep [b]root/Morphbench[/b]. Place Application below Launcher in the left pane. Use [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Root Builder[/url] to deploy them and register the executable in the game root. An external installation does not need Root Builder.[/*]
-[/list]
-[b]Updating from 0.9.x or 0.10.0[/b] — close the launcher and server. For a manual installation, extract the new Application ZIP elsewhere and run [b]its[/b] app/update.py against the old installation. For separate MO2 mods, back up settings and plugins, update the persistent Application mod and rebuild the deployment. [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/updating.md]Step-by-step update instructions[/url]
+Use [b]Save all · JSON[/b] to continue editing later with the same source files. For the game, export the NIF, TXT or XML for each layer you changed.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Reading the preview[/b][/color][/size]
+The preview shows the shapes and settings in your files. In the game, a joint can briefly move past its limit. FSMP can also use the mesh surface for contact even when the bone has a sphere. The installed physics plugins determine which contacts occur.
 
-[center][size=4][b]Кратко по-русски[/b][/size][/center]
-Откройте меш NIF и файл морфов TRI. На вкладке Physics можно одновременно видеть капсулы Havok, области контакта CBPC и направляющие суставов FSMP. Для рамок FSMP выберите соответствующий skeleton.hkx. Модель сохранит исходную позу NIF. Сохраните рабочую область в JSON для продолжения работы. В игру передаются отдельные NIF, TXT и XML.
+The [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/src/test/game/fixtures/creature-physics.md]SE and VR test report (in Russian)[/url] compares edits with in-game measurements on a wolf and a werewolf. The wolf used a custom test skeleton for FSMP.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Requirements[/b][/color][/size]
+MorphBench runs on [b]Windows x64[/b] with an English or Russian interface. For a first install, get [b]Morphbench Launcher v3[/b] and [b]Morphbench Application[/b] from the Files tab, or download the [url=https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.11.1]complete 7z from GitHub[/url]. Launcher includes Python and the required libraries.
 
-В 0.11.1 исправлены сохранение капсул на скелете волка, показ опоры земли CBPC и отображение суставов FSMP при смещении центра масс. Параметр penetration больше не добавляется в новые оболочки по вершинам. При импорте он сохраняется с предупреждением.
+[b]Already using Launcher v3?[/b] Download only Application.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Installation and updates[/b][/color][/size]
+[b]Manual installation[/b] — Open [b]root[/b] in each ZIP. Copy the Morphbench folder from Launcher first, then merge the one from Application into it. Choose a writable location outside Data. With the full 7z, copy the single Morphbench folder from root.
 
-Для первой установки нужны оба основных файла. Скопируйте из root папку Morphbench сначала из Launcher, затем из Application в одно доступное для записи место вне Data. Запустите [b]launcher/morphbench.exe[/b]. Если Launcher v3 уже установлен, обновите только Application. При переходе с 0.9.x или 0.10.0 используйте скрипт обновления из нового ZIP.
-[url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/quickstart.ru.md]Начало работы[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/updating.ru.md]Обновление[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/workspace.ru.md]Редактор физики[/url]
+[b]Mod Organizer 2[/b] — Register [b]Morphbench/launcher/morphbench.exe[/b] and start it from the profile whose virtual Data folder you want to inspect. This also works with a manual installation.
 
-[size=4][b]Credits and source[/b][/size]
-MorphBench by Vhodnoylogin, with development and writing assistance from Codex (OpenAI). PyNifly and Nifly by BadDogSkyrim and contributors. Thanks to the developers of Python, NumPy and Pillow. Dependency licences and notices ship with Launcher.
-[url=https://github.com/Vhodnoylogin/morphbench/tree/v0.11.1]Source code[/url] · [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/LICENSE]GNU GPL v3[/url] · [url=https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.1/morphbench-nifly-corresponding-source.zip]Nifly source[/url]
+[b]Root Builder[/b] — If you prefer to manage both ZIPs as mods, keep their [b]root/Morphbench[/b] folders. Enable both mods and put Application below Launcher in the left pane. Deploy with [url=https://www.nexusmods.com/skyrimspecialedition/mods/31720]Root Builder[/url] and register the executable in the game root.
 
-The existing concept cover is AI-generated. The 0.11.1 screenshots show the running application. Game assets, example models, third-party plugins and physics engines are not included. Their original permissions apply.
+[b]Updating from 0.9.x, 0.10.0, RC1 or RC2[/b] — Close the launcher and stop the server. For a manual installation, extract Application to a separate folder and run [b]app/update.py from the new ZIP[/b] against your existing installation. With Root Builder, back up your settings and plugins, update the Application mod and rebuild the deployment.
+
+[url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/quickstart.md]Getting started[/url]  •  [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/updating.md]Update guide[/url]  •  [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/workspace.md]Physics editor[/url][center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]For modders[/b][/color][/size]
+Load a trusted local plugin to add a workspace. The [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/development/docs/application/docs/addons.md]plugin SDK guide[/url] shows how to link two previews, read skeleton matrices, compare selected vertices and capture a PNG.[center][img width=600,height=100]https://staticdelivery.nexusmods.com/mods/1704/images/194796/194796-1791664990-433961669.png[/img][/center][size=4][color=#D0B17A][b]Credits & source[/b][/color][/size]
+MorphBench by [b]Vhodnoylogin[/b]. Thanks to BadDogSkyrim and the contributors to PyNifly and Nifly, and to the developers of Python, NumPy and Pillow. Launcher includes dependency licences and notices.
+
+Codex (OpenAI) assisted with development and writing, including AI-generated code. The concept cover is AI-generated. The screenshots show MorphBench running with the Skyrim wolf, HIMBO hands, a CLAW werewolf and XP32 skeletons. The download excludes game assets, example models, third-party plugins and physics engines. Their original permissions apply.
+
+[url=https://github.com/Vhodnoylogin/morphbench/tree/v0.11.1]Source code[/url]  •  [url=https://github.com/Vhodnoylogin/morphbench/blob/v0.11.1/LICENSE]GNU GPL v3[/url]  •  [url=https://github.com/Vhodnoylogin/morphbench/releases/download/v0.11.1/morphbench-nifly-corresponding-source.zip]Nifly source[/url]

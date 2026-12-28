@@ -236,8 +236,13 @@ class ContactBoundaryTests(unittest.TestCase):
                 self.assertEqual(series[::-1], radius_series(species, edition, scale, True))
                 gaps = [(x - r)*scale - 3.25 for x, _, _, r in series]
                 self.assertTrue(all(a < b for a, b in zip(gaps, gaps[1:])))
-                self.assertLess(gaps[0], -.05)
-                self.assertGreater(gaps[-1], .05)
+                # At both extrema of the observed offsets there must be a receiver
+                # on each side. In SE the original +/-0.06 scan was entirely inside.
+                offsets = (-.103, -.091) if edition == "se" else (
+                    (.041, .741) if species == "wolf" else (-.007, .004))
+                for shift in offsets:
+                    self.assertLess(gaps[0] + shift, -.05)
+                    self.assertGreater(gaps[-1] + shift, .05)
 
     def test_sphere_applies_world_scale_once_and_rejects_mirrors(self):
         world = dict(rotationRowMajor=[0, -1, 0, 1, 0, 0, 0, 0, 1], translation=[5, 2, 3], scale=1.25)

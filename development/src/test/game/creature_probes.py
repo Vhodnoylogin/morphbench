@@ -184,10 +184,15 @@ def add_ancestor(nif, dll):
 
 
 def radius_series(species, edition, scale, swapped):
-    """Vary only radius at the same location. Use a wider range for the VR wolf's idle movement."""
-    gaps = (-.060, -.018, -.012, -.008, -.004, 0., .004, .008, .012, .018, .060)
-    if (edition, species) == ("vr", "wolf"):
-        gaps = (-.5, -.30, -.22, -.14, -.08, -.055, -.03, -.005, .02, .05, .5)
+    """Vary only radius. Keep controls beyond the measured spawn and idle offsets."""
+    if edition == "se":
+        # At the nominal centre the measured signed gap in QASmoke is about -0.10 GU.
+        gaps = (-.20, .080, .090, .094, .098, .100, .102, .106, .110, .120, .30)
+    elif species == "wolf":
+        # The VR wolf can move over 0.73 GU between otherwise identical starts.
+        gaps = (-1.5, -.50, -.30, -.22, -.14, -.08, -.055, -.03, -.005, .05, 1.5)
+    else:
+        gaps = (-.060, -.018, -.012, -.008, -.004, 0., .004, .008, .012, .018, .060)
     x = round(3.25 / scale + 3.65, 6)
     return [(x, 0., 0., round(3.65 - gap / scale, 6)) for gap in (reversed(gaps) if swapped else gaps)]
 

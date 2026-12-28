@@ -15,7 +15,7 @@ GAME = common.HERE / "game"
 with patch.object(sys, "path", [str(GAME), *sys.path]):
     from engines import FingerSettings, RF11, RF12, constraint_scales, inspect_constraint, post_centres, setup_error
     from scenario import plan
-    from verify_creatures import check_geometry, morph_readback, observe_capsule, skin_sample, source_vertices
+    from verify_creatures import author, check_geometry, morph_readback, observe_capsule, skin_sample, source_vertices
     from verify_creature_cbpc import last_second, primitives, selected
     from verify_creature_fsmp import frame_errors, unprefix
     from verify_hands import finger_reference, finger_setup
@@ -39,6 +39,27 @@ class CreatureCapsuleTests(unittest.TestCase):
 
     def check(self):
         return observe_capsule(self.body, self.local, self.offset, 2.)
+
+    def test_export_control_requires_both_ends_and_radius_to_change(self):
+        previous = [0., 0., 0., 2., 0., 0., .5]
+        for keep in (slice(0, 3), slice(3, 6), slice(6, 7)):
+            values = [1., 0., 0., 4., 0., 0., .9]
+            values[keep] = previous[keep]
+            plan = {"skeleton": "original", "exports": {"paired": {"capsules": {"leg": values}}}}
+            with self.subTest(keep=keep), patch("verify_creatures.digest", return_value="original"), \
+                    patch("verify_creatures.MorphBench") as editor, \
+                    patch("verify_creatures.capsule_values", return_value={"leg": previous}):
+                with self.assertRaisesRegex(ValueError, "Weak negative control"):
+                    author(None, plan, "paired", None, None)
+                editor.return_value.collider_save.assert_not_called()
+
+    def test_export_rejects_unknown_variant_or_changed_skeleton_before_editing(self):
+        plan = {"skeleton": "original", "exports": {"paired": {}}}
+        with patch("verify_creatures.digest", return_value="different"), patch("verify_creatures.MorphBench") as editor:
+            for variant in ("missing", "paired"):
+                with self.assertRaisesRegex(ValueError, "Unexpected source"):
+                    author(None, plan, variant, None, None)
+            editor.assert_not_called()
 
     def test_uses_actor_scale_once_and_hkx_for_node_projection(self):
         result = self.check()

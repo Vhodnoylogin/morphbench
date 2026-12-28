@@ -3,6 +3,21 @@
     "filename": "wolf.nif",
     "mesh": "bbac3f95c7a86f53d44ff884d87ad154c9e1d6bef1441b3f4b18cb3b502b20b8",
     "skeleton": "e8cb5b9f1591c8c493e915796c6bed26c021e55f0c8da885646c8bf831a7e21b",
+    "exports": {
+      "paired": {
+        "sha256": "b7fc464b43cba4d1ab0524df78c65b6289a6759598baeeae246f64283da61e71",
+        "capsules": {
+          "Canine_Tail2": [-1, 0.5, 13, -1, 0.5, 4.25, 3.2],
+          "Canine_LFrontLeg1": [1.25, -0.75, 21.25, 1.25, -0.75, 4.25, 6.55]
+        }
+      },
+      "lower-leg": {
+        "sha256": "dc19688ae166143cba5e7cf7295680002b320c841a2c9421b791b72cff2f28be",
+        "capsules": {
+          "Canine_LFrontLeg2": [1.25, -0.75, 24.5, 1.25, -0.75, 2.75, 5.1]
+        }
+      }
+    },
     "archiveSkeletonVR": "4d7845a034776e577921632044534723dfada68f04e2a692e81eb1228d5bc481",
     "hkx": {
       "se": "5f3e2f015031131d9ef0b1f6f1d5abf9a1c780f516f3d03bb379443c5b34c636",
@@ -22,6 +37,15 @@
     "filename": "malebodywerewolf_1.nif",
     "mesh": "839ecec85a13dc8c111a67d28e2d0e5934184e31c511c773fc50d272a065ba12",
     "skeleton": "b64b614d06eb854512ef4a9d6b08777fe0f9580f47d495d20db16dabb9fc2dd0",
+    "exports": {
+      "paired": {
+        "sha256": "b05023ea96d16879f1790b206b25638411b9d9bbadac23a16ddfb21c0edcc85d",
+        "capsules": {
+          "NPC R Forearm [RLar]": [-2.25, 1, 27.75, -2.25, 1, 1.25, 5.9],
+          "TailBone03": [0.5, -0.25, 8.5, 0.5, -0.25, 1.5, 1.05]
+        }
+      }
+    },
     "hkx": {
       "se": "bfaadcd002baf5ceddb08fc7cc0f7c5a3f5414cc23c683633fe916fb376cc6b4",
       "vr": "a339e8e43d51604eeafbc118dface021e4593263182b46fddb16c979a5c08af4"

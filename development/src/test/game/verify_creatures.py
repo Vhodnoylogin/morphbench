@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -20,7 +21,11 @@ if __name__ == "__main__":
     parser.add_argument("--browser", type=Path, help="Check the editor in a private Chromium using Node 22+")
     parser.add_argument("--application", type=Path, default=HERE.parents[1] / "main/application")
     parser.add_argument("--managed", type=Path, help="Check a completed Autotest creature motion receipt")
+    parser.add_argument("--variant", choices=("paired", "lower-leg"), help="Rebuild a pinned export from original files")
+    parser.add_argument("--export", type=Path, help="Also save the verified NIF to a new file outside the game")
     args = parser.parse_args()
+    if args.export and (not args.variant or args.export.suffix.lower() != ".nif"):
+        parser.error("--export requires --variant and a new .nif path")
     sys.path[:0] = [str(args.application.resolve()), str(HERE)]
     import morphbench
     if not Path(morphbench.__file__).resolve().is_relative_to(args.application.resolve()):
@@ -392,18 +397,45 @@ def phases(rows):
             for code, group in groups.items()}
 
 
-def check(species, edition, inputs, tmp, browser=None, managed=None):
+def capsule_values(bench):
+    return {v["bone"]: [*v["p1"], *v["p2"], v["radius"]] for v in bench.collider_edit_state()["capsules"]}
+
+
+def author(config, fixture, variant, skeleton, tmp):
+    exports = fixture["exports"]
+    require(variant in exports and digest(skeleton) == fixture["skeleton"], "Unexpected source or export variant")
+    changes = exports["paired"]["capsules"] | exports[variant]["capsules"]
+    editor = MorphBench(config)
+    editor.open_skeleton(skeleton)
+    previous = capsule_values(editor)
+    for bone, values in changes.items():
+        delta = np.subtract(values, previous[bone])
+        require(np.linalg.norm(delta[:3]) > .4 and np.linalg.norm(delta[3:6]) > .4 and abs(delta[6]) > .2,
+                "Weak negative control for " + bone)
+        editor.collider_set(bone, 0, p1=values[:3], p2=values[3:6], radius=values[6])
+    target = tmp / "skeleton.nif"
+    editor.collider_save(target)
+    require(digest(skeleton) == fixture["skeleton"] and digest(target) == exports[variant]["sha256"],
+            "Unexpected edit or modified source")
+    shutil.copyfile(skeleton.with_suffix(".hkx"), target.with_suffix(".hkx"))
+    return target, previous | changes, changes
+
+
+def check(species, edition, inputs, tmp, browser=None, managed=None, variant=None, export=None):
     plan = json.loads(FIXTURES.read_bytes())
     fixture = dict(plan[species], plugin=plan["plugin"])
     mesh, skeleton, hkx = (inputs / name for name in (fixture["filename"], "skeleton.nif", "skeleton.hkx"))
     fingerprints = [fixture["mesh"], fixture["skeleton"], fixture["hkx"][edition]]
     actual = [digest(p) for p in (mesh, skeleton, hkx)]
-    if not managed and edition == "vr" and actual[1] == fixture.get("archiveSkeletonVR"):
+    if not managed and not variant and edition == "vr" and actual[1] == fixture.get("archiveSkeletonVR"):
         fingerprints[1] = fixture["archiveSkeletonVR"]
     require(actual == fingerprints, "Unexpected inputs or edition")
     config = Config(tmp / "settings.json")
     config.set("addonDirectory", str(tmp / "plugins"))
     config.set("collidersFollowParts", False)
+    if variant:
+        skeleton, planned, edits = author(config, fixture, variant, skeleton, tmp)
+        fixture["skeleton"] = fingerprints[1] = fixture["exports"][variant]["sha256"]
     bench = MorphBench(config)
     tri = inputs / fixture["triFile"] if managed and "triFile" in fixture else None
     if tri:
@@ -415,6 +447,13 @@ def check(species, edition, inputs, tmp, browser=None, managed=None):
             "Loaded inputs differ from fixture")
     expected, result = inspect_editor(bench, skeleton, fixture["count"])
     result["skeleton"] = fingerprints[1]
+    if variant:
+        actual = capsule_values(bench)
+        require(actual.keys() == planned.keys() and all(
+            np.allclose(values, actual[k], atol=.00001, rtol=0) for k, values in planned.items()),
+            "Reopened capsules differ from requested edits")
+        result["variant"] = variant
+        result["edited"] = edits
     if browser:
         result["browser"] = browser_check(bench, browser, tmp, expected)
     if managed:
@@ -422,6 +461,8 @@ def check(species, edition, inputs, tmp, browser=None, managed=None):
         errors = summarize(samples)
         result["game"] = dict(run=run, actor=actor, poses=counts, excluded=excluded,
                               phases=phases(samples), errors=errors, skin=skin)
+        if variant:
+            result["game"]["edited"] = {k: summarize([s for s in samples if s["bone"] == k]) for k in edits}
         if browser:
             peak = errors["mapped"]
             step = load_run(managed, edition, fixture) / f"step-{peak['step']:03}.json"
@@ -429,9 +470,14 @@ def check(species, edition, inputs, tmp, browser=None, managed=None):
             require(data["producerFrame"] == peak["frame"] and data["actor"]["form"] == actor[0]
                     and data["actor"]["runtimeHandle"] == actor[1], "Changed replay")
             result["game"]["posedBrowser"] = pose_check(bench, browser, tmp / "posed", data)
+    if export:
+        require(variant and export.suffix.lower() == ".nif", "Expected an export variant and NIF path")
+        with export.open("xb") as stream:
+            stream.write(skeleton.read_bytes())
     return dict(species=species, edition=edition, **result)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        print(json.dumps(check(args.species, args.edition, args.inputs, Path(folder), args.browser, args.managed), indent=2))
+        print(json.dumps(check(args.species, args.edition, args.inputs, Path(folder), args.browser, args.managed,
+                               args.variant, args.export), indent=2))

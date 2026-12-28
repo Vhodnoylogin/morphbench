@@ -1,4 +1,4 @@
-// Optional browser half of verify_hands.py. Node 22+, no third-party packages.
+// Browser checks for the hand and creature fixtures. Node 22+, no third-party packages.
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
@@ -125,7 +125,11 @@ async function points(weight = 100) {
   const [centre, half] = view.frame;
   const scale = Math.min(view.w, view.h) * view.fill / (2 * half) * view.zoom;
   const endpoints = Object.values(reference.capsules).flatMap(v => [v.slice(0,3), v.slice(3,6)]);
-  const layers = {havok:endpoints, fsmp:[reference.pivot], cbpc:reference.cbpc[weight]};
+  const layers = reference.contacts
+    ? {cbpc:reference.contacts.records.flatMap(([, ends]) => ends.map(p => p.slice(0,3)))}
+    : {havok:endpoints};
+  if (!reference.creature) Object.assign(layers, {fsmp:[reference.pivot], cbpc:reference.cbpc[weight]});
+  if (reference.fsmp) layers.fsmp = reference.fsmp.map(row => row.origin);
   for (const [name, expected] of Object.entries(layers)) {
     const actual = Array.from(view[name].matchAll(/M([^ ]+) ([^mhL ]+)/g), z => [+z[1], +z[2]]);
     if (name === 'havok') actual.push(...view.circles);
@@ -142,6 +146,98 @@ async function points(weight = 100) {
       metrics.points++;
     }
   }
+}
+
+// One simple capsule per body. Check the actual WebGL buffers in addition to SVG handles.
+async function creature() {
+  await send('Page.navigate', {url});
+  await until(() => page("document.readyState==='complete' && !!window.mb?.editorPanel"));
+  await draw("window.ep=mb.editorPanel;window.b=mb.bench;mb.workspace.modeButtons.get('physics').click();document.getElementById('workspace-tab-havok').click();if(!ep.layerBoxes.havok.checked)ep.layerBoxes.havok.click()");
+  if (reference.contacts) {
+    await draw("document.getElementById('workspace-tab-cbpc').click();if(!ep.layerBoxes.cbpc.checked)ep.layerBoxes.cbpc.click()");
+    assert.equal(await page('mb.panel.error.textContent'), '');
+    assert.equal(await page('b.physics_export("cbpc")'), reference.contacts.text);
+    const records = await page('ep.preview("cbpc").records.filter(r=>r.type==="contact").map(r=>[r.node,r.status,r.world_endpoints])');
+    assert.equal(records.length, reference.contacts.records.length);
+    for (const [i, [node, status, ends]] of records.entries()) {
+      const [bone, world] = reference.contacts.records[i];
+      assert.equal(node, bone);
+      assert.equal(status, 'resolved');
+      assert.equal(ends.length, world.length);
+      const expected = world.flat();
+      assert.equal(ends.flat().length, expected.length);
+      assert(ends.flat().every((v, j) => Number.isFinite(v) && Math.abs(v-expected[j]) < .00005));
+    }
+    return inspectViews('cbpc');
+  }
+  if (reference.fsmp) {
+    await draw("document.getElementById('workspace-tab-fsmp').click();if(!ep.layerBoxes.fsmp.checked)ep.layerBoxes.fsmp.click()");
+    const preview = await page("ep.preview('fsmp').records.map(r=>(r.attachment_setup || r).setup_node_joint_frames)");
+    assert.equal(preview.length, reference.fsmp.length);
+    metrics.jointFrames = 0;
+    for (const [i, joint] of preview.entries()) for (const side of ['a','b']) {
+      const expected = reference.fsmp[i].frames[side], actual = joint[side];
+      assert.equal(expected.body, actual.body);
+      const m = expected.matrix.flat(), v = actual.matrix.flat();
+      assert.equal(v.length,16);
+      assert(v.every((x,j) => Number.isFinite(x) && Math.abs(x-m[j]) < .00005));
+      metrics.jointFrames++;
+    }
+    await draw("document.getElementById('workspace-tab-havok').click()");
+  }
+  assert.equal(await page('mb.panel.error.textContent'), '');
+  const rows = await page(`(() => {
+    const gl = mb.renderer.gl, old = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const buffers = mb.renderer._colliderChunks(b).map(chunk => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mb.renderer.meshes.get(chunk.name).pos);
+      const a = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, a);
+      return [chunk.bone, [...a]];
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, old);
+    return {buffers, error:gl.getError()};
+  })()`);
+  assert.equal(rows.error, 0);
+  assert.deepEqual(rows.buffers.map(([name]) => name).sort(), Object.keys(reference.capsules).sort());
+  metrics.shellVertices = 0;
+  for (const [bone, data] of rows.buffers) {
+    const cap = reference.capsules[bone], r = cap[6];
+    const d = cap.slice(3,6).map((x,i) => x-cap[i]), length = Math.hypot(...d);
+    assert(length > 0 && r > 0 && data.length > 0 && data.length % 3 === 0);
+    const axis = d.map(x => x/length);
+    // Tip samples use the independently rotated local axis when the engine quantizes world positions.
+    const delta = reference.axes?.[bone] || d;
+    const direction = delta.map(x => x/Math.hypot(...delta));
+    const alongAxis = v => v.reduce((s,x,j) => s+x*direction[j], 0);
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < data.length; i += 3) {
+      const v = data.slice(i,i+3).map((x,j) => x-cap[j]);
+      const t = v.reduce((s,x,j) => s+x*axis[j], 0);
+      const tip = alongAxis(v);
+      low = Math.min(low,tip); high = Math.max(high,tip);
+      const along = Math.max(0,Math.min(t,length));
+      const radius = Math.hypot(...v.map((x,j) => x-along*axis[j]));
+      metrics.maxBufferGU = Math.max(metrics.maxBufferGU, Math.abs(radius-r));
+      metrics.shellVertices++;
+    }
+    metrics.maxBufferGU = Math.max(metrics.maxBufferGU, Math.abs(low+r), Math.abs(high-alongAxis(d)-r));
+    assert(metrics.maxBufferGU < (reference.axes ? .005 : .001), bone+' surface error '+metrics.maxBufferGU);
+  }
+  await inspectViews('havok');
+}
+
+async function inspectViews(layer) {
+  await points();
+  await draw("mb.invoke('orbit',47,29);mb.invoke('zoom',1.1);mb.invoke('pan',.1,-.2)");
+  await points();
+  await draw("mb.invoke('orbit',-118,-47)");
+  await points();
+  const toggle = () => draw(`ep.layerBoxes.${layer}.click()`);
+  await toggle();
+  if (layer === 'havok') assert(await page('!mb.renderer._colliderChunks(b).length'));
+  assert(await page(`!ep.overlay.querySelector("[data-physics=${layer}],[data-points=${layer}]")`));
+  await toggle();
+  await points();
 }
 
 async function physics() {
@@ -200,8 +296,11 @@ async function sdk() {
 
 try {
   await connect();
-  await physics();
-  metrics.sdk = await sdk();
+  if (reference.creature) await creature();
+  else {
+    await physics();
+    metrics.sdk = await sdk();
+  }
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(metrics));
 } finally {

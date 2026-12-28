@@ -13,14 +13,187 @@ from test_ragdoll import HkxCase, Packfile, quat_z, turn_z
 
 GAME = common.HERE / "game"
 with patch.object(sys, "path", [str(GAME), *sys.path]):
-    from engines import FingerSettings, RF11, RF12, inspect_constraint, post_centres, setup_error
+    from engines import FingerSettings, RF11, RF12, constraint_scales, inspect_constraint, post_centres, setup_error
     from scenario import plan
+    from verify_creatures import check_geometry, morph_readback, observe_capsule, skin_sample, source_vertices
+    from verify_creature_cbpc import last_second, primitives, selected
+    from verify_creature_fsmp import frame_errors, unprefix
     from verify_hands import finger_reference, finger_setup
     from verify_motion import HandMotion, check_stream, hand_gaps, pass_palette, topology
 
 
 def frame(x=0):
     return dict(translation=[x, 0, 0], rotation=np.eye(3).tolist(), scale=1)
+
+
+class CreatureCapsuleTests(unittest.TestCase):
+    def setUp(self):
+        self.local = dict(p1=[0, 0, 0], p2=[2, 0, 0], radius=.5)
+        self.offset = np.eye(4)
+        self.offset[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+        self.offset[0, 3] = 1
+        shape = dict(kind="capsule", space="world", status="available", radiusGameUnits=1,
+                     localA=[0, 0, 0], localB=[4, 0, 0], a=[5, 0, 0], b=[5, 4, 0])
+        self.body = dict(membership="cell_world", nodeWorld=dict(frame(3), scale=.4),
+                         bodyWorld=dict(frame(5), rotation=self.offset[:3, :3].tolist()), shape=shape)
+
+    def check(self):
+        return observe_capsule(self.body, self.local, self.offset, 2.)
+
+    def test_uses_actor_scale_once_and_hkx_for_node_projection(self):
+        result = self.check()
+        self.assertGreater(result.pop("nodeOnly"), 4.)
+        self.assertEqual(set(result.values()), {0.})
+
+    def test_body_motion_is_distinct_from_an_authored_shape_error(self):
+        self.body["bodyWorld"]["translation"][0] += 3.
+        self.body["shape"]["a"][0] += 3.
+        self.body["shape"]["b"][0] += 3.
+        result = self.check()
+        self.assertEqual((result["mapped"], result["rotate"], result["moveOrigin"]), (3., 3., 0.))
+        self.assertEqual((result["world"], result["local"]), (0., 0.))
+        check_geometry([result])
+        self.local["p2"][0] += 1.
+        result = self.check()
+        self.assertEqual((result["observed"], result["world"], result["local"]), (0., 2., 2.))
+
+        with self.assertRaises(ValueError):
+            check_geometry([result])
+
+    def test_wrong_radius_or_actor_scale_fails_even_on_a_good_body_pose(self):
+        with self.assertRaises(ValueError):
+            check_geometry([observe_capsule(self.body, self.local, self.offset, 1.)])
+        self.local["radius"] = 1.
+        with self.assertRaises(ValueError):
+            check_geometry([self.check()])
+        self.local["radius"] = float("nan")
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_rejects_world_coordinates_inconsistent_with_measurement(self):
+        self.body["shape"]["b"][0] += .1
+        with self.assertRaisesRegex(ValueError, "observer"):
+            check_geometry([self.check()])
+
+    def test_detached_never_reports_world_alignment(self):
+        self.body.update(membership="detached", bodyWorld=None)
+        shape = self.body["shape"]
+        shape.update(space="body_local", a=shape.pop("localA"), b=shape.pop("localB"))
+        self.assertEqual(self.check(), {"local": 0., "radius": 0.})
+        self.body["membership"] = "other_world"
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_rejects_indeterminate_poses(self):
+        for bad in (0, -1, np.nan):
+            with self.assertRaises(ValueError):
+                observe_capsule(self.body, self.local, self.offset, bad)
+        self.body["bodyWorld"]["rotation"][0][1] = 1
+        with self.assertRaises(ValueError):
+            self.check()
+    def test_only_initial_read_can_use_unchanged_vertices(self):
+        shape = SimpleNamespace(verts=np.array([[1., 0., 0.]]))
+        output = shape.verts + [0, .125, 0]
+        mesh = dict(vertices=[dict(cpuPosition=[1, 0, 0])])
+        self.assertIs(source_vertices(shape, output, mesh, [0], entry=True), shape.verts)
+        self.assertIs(source_vertices(shape, output, mesh, [0], entry=False), output)
+        mesh["vertices"][0]["cpuPosition"][1] = .25
+        self.assertIs(source_vertices(shape, output, mesh, [0], entry=True), output)
+
+    def test_both_morph_reads_must_cover_the_same_npc_and_all_body_channels(self):
+        before = dict(args=dict(function="GetBodyMorph", args=[dict(form="0xD000901"), "torso", "CLAW.Distribution"]))
+        after = copy.deepcopy(before)
+        steps = [before, dict(name="Push werewolf"), after]
+        before["name"], after["name"] = "start", "end"
+        reply = b'{"called":true,"returnedType":"float","returned":0.125}'
+        with patch("pathlib.Path.read_bytes", return_value=reply):
+            def check(keys=("torso",)):
+                return morph_readback(GAME, steps, keys, {"torso": .125})
+            self.assertEqual(check(), (0xD000901, 0))
+            with self.assertRaises(ValueError):
+                check(("torso", "chest"))
+            with self.assertRaises(ValueError):
+                morph_readback(GAME, steps, ("torso",), {"torso": .25})
+            after["args"]["args"][0]["form"] = "0xD000900"
+            with self.assertRaises(ValueError):
+                check()
+
+    def test_partial_blends_drop_the_vertex_not_just_the_missing_weight(self):
+        names = ["hip", "spine", "tail"]
+        verts = np.array([[2., 0., 0.], [4., 0., 0.]])
+        shape = SimpleNamespace(skin_to_bone={n: np.eye(4) for n in names})
+        def bone(index, x):
+            rows = np.eye(4)[:3]
+            rows[0, 3] = x
+            return dict(index=index, name=names[index], world=frame(x), nodeWorldMatches=True,
+                        skinToBone=frame(), skinToWorldRows=rows.ravel().tolist())
+        missing = dict(index=2, name=None, world=None, skinToWorldRows=None, skinToBone=frame())
+        mesh = dict(boneCount=3, transformCount=2, skinStatus="partial", bones=[bone(0, 2), bone(1, 6), missing],
+                    missingBoneNodes=[2], vertices=[dict(predictedWorld=[7., 0., 0.]), dict(predictedWorld=None)])
+        weights = np.array([[.25, .75, 0.], [.5, 0., .5]])
+        result = skin_sample(mesh, {}, shape, names, [0, 1], verts, weights)
+        self.assertEqual(result["forecast"].tolist(), [[7., 0., 0.]])
+        with self.assertRaises(ValueError):
+            skin_sample(mesh, {"hip": dict(nodeWorld=frame(3))}, shape, names, [0, 1], verts, weights)
+        weights[0] = [.25, .5, .25]
+        with self.assertRaises(ValueError):
+            skin_sample(mesh, {}, shape, names, [0, 1], verts, weights)
+
+
+class ContactInputTests(unittest.TestCase):
+    def test_held_delivery_has_a_full_second_after_the_ack_for_this_command(self):
+        command = dict(version=2, owner="test", command="left", sequence=2,
+                       publishedTickMs=2000, expiresTickMs=7000)
+        ack = dict(acknowledgedByDriver=True, errorRoles=0, rolesUpdated=7, expired=False, command="left",
+                   sequence=2, acknowledgedTickMs=2050, observedTickMs=2100, publication=command)
+        row = dict(windowEndNs=3_500_000_000, events=[dict(observedNs=t, stringArg="chest")
+                                                    for t in (2_500_000_000, 2_500_000_001, 3_500_000_000)])
+        self.assertEqual(last_second(ack, dict(command, sequence=1), row, 100), {"chest": 2})
+        for other in (dict(command, owner="other"), dict(command, sequence=3), dict(command, command="right")):
+            with self.assertRaises(ValueError):
+                last_second(ack, other, row, 100)
+        for bad in (dict(ack, observedTickMs=2400), dict(ack, rolesUpdated=0), dict(ack, expired=True)):
+            with self.assertRaises(ValueError):
+                last_second(bad, command, row, 100)
+        with self.assertRaises(ValueError):
+            last_second(ack, command, row, 2_500_000_000)
+
+    def test_rejects_ambiguous_radii_and_out_of_range_vertex_lists(self):
+        for line in ("0,1,2,3 & 4,5,6,7", "0,0,0,nan", "1,2,-1,0"):
+            with self.assertRaises(ValueError):
+                list(primitives("[Receiver]\n" + line))
+        self.assertEqual(selected("0,2-4", 5), [0, 2, 3, 4])
+        for ranges in ("2-1", "-1", "0-5", "0-1-2"):
+            with self.assertRaises(ValueError):
+                selected(ranges, 5)
+
+
+class CreatureJointTests(unittest.TestCase):
+    def test_centre_and_actor_scale_apply_before_comparing_solver_offsets(self):
+        node = np.eye(4)
+        node[1, 3] = -1.
+        shift = np.array([0., 1.32919884, 1.49439991])
+        local = frame()
+        local["translation"] = [0., -2.32920265, -1.49439991]
+        delta = frame_errors(local, node, shift, 1.)
+        self.assertLess(delta["offsetGU"], .000004)
+        self.assertAlmostEqual(delta["beforeCOM"], 2., places=5)
+        self.assertGreater(frame_errors(local, node, -shift, 1.)["offsetGU"], 3.99)
+        self.assertGreater(frame_errors(local, node, shift, 1.13)["offsetGU"], .3)
+        with self.assertRaises(ValueError):
+            frame_errors(local, node, [0., 0., np.nan], 1.)
+
+    def test_scale_powers_are_distinct_and_preserve_angular_limits(self):
+        factors = {k: (a, b) for k, a, b in constraint_scales(2)}
+        self.assertEqual(factors, dict(lower=(2, 1), upper=(2, 1), stiffness=(8, 32), damping=(1, 1)))
+        for scale in (0, -1, np.nan):
+            with self.assertRaises(ValueError):
+                constraint_scales(scale)
+
+    def test_only_strip_exact_engine_armor_prefix(self):
+        self.assertEqual(unprefix("hdtSSEPhysics_AutoRename_Armor_0000a00C CLAW Bone"), "CLAW Bone")
+        label = "prefix hdtSSEPhysics_AutoRename_Armor_0000a00C CLAW Bone"
+        self.assertEqual(unprefix(label), label)
 
 
 class FingerReferenceTests(HkxCase):

@@ -36,10 +36,10 @@ def pose_window(observed):
     return before
 
 
-def axis_angle(bones):
+def axis_angle(bones, nodes=("NPC Head [Head]", "NPC COM [COM ]")):
     """Compare COM-to-head directions independently of hand shapes and global translation."""
     def axis(field):
-        head, centre = (bones[node][field]["translation"] for node in ("NPC Head [Head]", "NPC COM [COM ]"))
+        head, centre = (bones[node][field]["translation"] for node in nodes)
         vector = [a - b for a, b in zip(head, centre, strict=True)]
         length = hypot(*vector)
         require(len(vector) == 3 and isfinite(length) and length > 0, "Invalid body axis")
@@ -49,9 +49,12 @@ def axis_angle(bones):
     return degrees(acos(max(-1, min(1, cosine))))
 
 
-def cbpc(reads):
+def cbpc(reads, *, actor=20, nodes=("NPC L Finger12 [LF12]",)):
     """Check cumulative delivery windows. No pose or solver timestamp is supplied."""
     require(len(reads) >= 3, "No fresh CBPC observations")
+    require(type(actor) is int and actor > 0 and not isinstance(nodes, str) and nodes
+            and all(isinstance(n, str) and n for n in nodes)
+            and all(r["actor"]["form"] == actor for r in reads), "Different CBPC target")
     start = reads[0]["cbpc"]["windowStartNs"]
     events, end = [], 0
     for i, data in enumerate(reads):
@@ -73,9 +76,9 @@ def cbpc(reads):
         for key, event in enumerate(current[len(events):], len(events) + 1):
             require(event["sequence"] == key and type(event["observedNs"]) is int
                     and start <= event["observedNs"] <= until
-                    and event["senderForm"] == data["actor"]["form"] == 20
+                    and event["senderForm"] == actor
                     and type(event["callbackFrame"]) is int and event["callbackFrame"] > 0
-                    and event["stringArg"] == "NPC L Finger12 [LF12]" and isfinite(event["numberArg"])
+                    and event["stringArg"] in nodes and isfinite(event["numberArg"])
                     and event["name"].startswith("CBPCPlayerCollision"), "Unattributed or stale CBPC event")
         events, end = current, until
     times = [e["observedNs"] for e in events]
@@ -156,6 +159,22 @@ def rigid_rotation(value):
     return r
 
 
+def constraint_scales(scale):
+    """Stock FSMP has separate scale powers for lengths, linear and angular springs."""
+    require(isfinite(scale) and scale > 0, "Invalid FSMP scale")
+    return (("lower", scale, 1), ("upper", scale, 1),
+            ("stiffness", scale**3, scale**5), ("damping", 1, 1))
+
+
+def turn_error(observed, expected):
+    """Compare rigid rotations in degrees after removing float32 drift."""
+    import numpy as np
+
+    relative = rigid_rotation(observed).T @ rigid_rotation(expected)
+    u, _, vt = np.linalg.svd(relative)
+    return degrees(acos(float(np.clip((np.trace(u @ vt) - 1) / 2, -1, 1))))
+
+
 def setup_error(joint, bodies, expected):
     """Measure engine frame offsets in each body's own local coordinates."""
     import numpy as np
@@ -176,10 +195,7 @@ def setup_error(joint, bodies, expected):
             require(frame["body"] == name and pose.shape == (4, 4) and np.isfinite(pose).all()
                     and np.array_equal(pose[3], [0, 0, 0, 1]), "Wrong reference frame")
             samples.append(dist(local, scale[0] * pose[:3, 3]))
-        # Compare the two rotations after removing float32 drift. Scaling applies to offsets only.
-        relative = rigid_rotation(actual["rotation"]).T @ rigid_rotation(pose[:3, :3])
-        u, _, vt = np.linalg.svd(relative)
-        turns.append(degrees(acos(float(np.clip((np.trace(u @ vt) - 1) / 2, -1, 1)))))
+        turns.append(turn_error(actual["rotation"], pose[:3, :3]))
     require(max(errors) < .005 and max(turns) < .15, "Disagreement with the HKX joint setup")
     return dict(setupGU=max(errors), rotationDegrees=max(turns), nifOnlyGU=max(without_hkx))
 
@@ -266,8 +282,7 @@ def inspect_constraint(frame, actor, settings=FingerSettings(), setup=None):
             and isclose(shape["radius"], settings.radius*scale, abs_tol=1e-5)
             and isclose(body["mass"], settings.mass*scale**3, abs_tol=1e-5), "Different RF12 mass or radius")
     require(joint["springEnabled"] == [True]*6, "Inactive RF11–RF12 springs")
-    for field, linear, angular in (("lower", scale, 1), ("upper", scale, 1),
-                                   ("stiffness", scale**3, scale**5), ("damping", 1, 1)):
+    for field, linear, angular in constraint_scales(scale):
         expected = [v * (linear if i < 3 else angular) for i, v in enumerate(getattr(settings, field))]
         require(all(isclose(a, b, abs_tol=1e-5) for a, b in zip(joint[field], expected, strict=True)),
                 f"Different joint {field}")

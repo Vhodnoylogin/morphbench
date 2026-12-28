@@ -89,3 +89,17 @@ but turning off penetration correction gave 0.031 and 0.035.
 The per-axis excess for the unmodified step was 0.767 and 0.642.
 The check covers these two starting states. It cannot predict motion of an
 arbitrary skinned body from an XML file alone.
+
+The same executable also replays the right P1 joint of a WerewolfBeast
+actor, SE 20261228-022147-b8c216, step 51, solver step 143. This two-body
+case uses the recorded PreStep transforms and velocities with the actor at
+unit scale. MorphBench supplied the node-local pivots from the skeleton,
+HKX reference and XML. Conversion to the rigid body's frame subtracts the
+XML centre of mass because this fixture has an identity centre basis.
+An isolated 1/60 s substep uses two empty shapes, no contact manifold and
+the observed spring parameters. The position error was 0.000273 game
+units. The Y limit was exceeded by 0.089125 game units in this replay and
+0.089264 in the game. Setting gravity to zero or dropping the centre of
+mass offset raised the position error to 0.18849 or 0.32269 respectively.
+See the [creature comparison](../../fixtures/creature-physics.md) for the
+frame and input checks.

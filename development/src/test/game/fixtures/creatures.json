@@ -1,0 +1,186 @@
+{
+  "wolf": {
+    "filename": "wolf.nif",
+    "mesh": "bbac3f95c7a86f53d44ff884d87ad154c9e1d6bef1441b3f4b18cb3b502b20b8",
+    "skeleton": "e8cb5b9f1591c8c493e915796c6bed26c021e55f0c8da885646c8bf831a7e21b",
+    "archiveSkeletonVR": "4d7845a034776e577921632044534723dfada68f04e2a692e81eb1228d5bc481",
+    "hkx": {
+      "se": "5f3e2f015031131d9ef0b1f6f1d5abf9a1c780f516f3d03bb379443c5b34c636",
+      "vr": "5f3e2f015031131d9ef0b1f6f1d5abf9a1c780f516f3d03bb379443c5b34c636"
+    },
+    "count": 22,
+    "localId": 2304,
+    "shape": "WolfREDUCED",
+    "folder": "Meshes/Actors/Canine/Character Assets Wolf/",
+    "vertexSamples": 88,
+    "axis": [
+      "Canine_Head",
+      "Canine_COM"
+    ]
+  },
+  "werewolf": {
+    "filename": "malebodywerewolf_1.nif",
+    "mesh": "839ecec85a13dc8c111a67d28e2d0e5934184e31c511c773fc50d272a065ba12",
+    "skeleton": "b64b614d06eb854512ef4a9d6b08777fe0f9580f47d495d20db16dabb9fc2dd0",
+    "hkx": {
+      "se": "bfaadcd002baf5ceddb08fc7cc0f7c5a3f5414cc23c683633fe916fb376cc6b4",
+      "vr": "a339e8e43d51604eeafbc118dface021e4593263182b46fddb16c979a5c08af4"
+    },
+    "count": 23,
+    "localId": 2305,
+    "shape": "body",
+    "folder": "Meshes/Actors/WerewolfBeast/Character Assets/",
+    "tri": "9a21d7d902ad022a2d7b90fc751005882a04601cfb0e6c341e19ce2e43e6ce15",
+    "triFile": "malebodywerewolf.tri",
+    "morphs": {
+      "CLAWTorsoGirth": 0.125
+    },
+    "vertexSamples": 112,
+    "axis": [
+      "NPC Head [Head]",
+      "NPC COM [COM ]"
+    ]
+  },
+  "plugin": {
+    "se": "074deb851fce4366a512b3dd8ee449b1add6776e1119c9f105991f9ab0e324d3",
+    "vr": "ed3e6e360b2b3c26d3ebf67e7a8f85a4afcf356b5b03cec98bd9d12559e5446f"
+  },
+  "fsmp": {
+    "female": {
+      "meshPath": "Meshes/Actors/WerewolfBeast/CLAW/Gravity/femalebodywerewolf_1.nif",
+      "mesh": "277495f362a3e4b4da907f4a2f61ff60a779aa20312e10405156b47582b2b12e",
+      "xmlPath": "SKSE/Plugins/hdtSkinnedMeshConfigs/CLAW/CLAWAnatomyFemale.xml",
+      "xml": "2861b4584e2889348aff625c59eb0a88be84b36c90ee01b2d33f9ed0c5629a40"
+    },
+    "male": {
+      "meshPath": "Meshes/Actors/WerewolfBeast/CLAW/Gravity/malebodywerewolf_1.nif",
+      "mesh": "767d7646a13600987b34e0d33e37a5b1cbd7db7feba1b6b10490184ee37f0fb5",
+      "xmlPath": "SKSE/Plugins/hdtSkinnedMeshConfigs/CLAW/CLAWAbdomenTrial.xml",
+      "xml": "7ebc28b4992d2876e977a4a286e0b84cede4ead7d572f29d6e7b8cda760d1998"
+    }
+  },
+  "provider": {
+    "SKSE/Plugins/AutotestFSMP.dll": "8278529afeff3d169682b90dba85e569f051216d9cad5f54bc0bbc819d821edd",
+    "SKSE/Plugins/hdtsmp64.dll": "5290e2a8c3ddc4c13fecfd08234ff455f50c6a9ca42dcd381cde158631446672"
+  },
+  "cbpc": {
+    "skeleton": "8b0b8ee60ffee2b8430dc8e4d15c4ab7057c832f53b84e06ce4b71ddf0982dbf",
+    "support": "6ed87cc8d26888aaea09f111a79b998b7bd0dcef236abd0f72e2190293f22965",
+    "control": {
+      "steps": "2bcabe79ae0928763ecd7ae306c7c743aa228bbaa128d249c0a04a94ecdb611d",
+      "verifiedFiles": "1c632b9108cc03430323e39ca459c01cc1250bedb6ada55829c60d9d9bed0b4c",
+      "distribution": {
+        "trace": "fa2ff14c9f9a2314df2f5c308444586ddb77f526b3c1a31b85b557766d94451d",
+        "stock": "f3d583119dce1079b72909d5c47b99c291d07ff926e62f815555aeda0e527dc5"
+      },
+      "held": {
+        "12 held events": "CLAWContactChestReceiver",
+        "8 held events": "CLAWContactSpine1Receiver",
+        "112 held events": "CLAWContactTailBone03Receiver"
+      }
+    },
+    "placements": [
+      {
+        "run": "20261228-030304-c8ddbd",
+        "slot": 12,
+        "node": "CLAWContactChestReceiver",
+        "hand": "left",
+        "token": 4,
+        "sampleUs": 18313993261,
+        "matrix": [[-1.1013025, 0.0449688882, 0.249019042, 5739.83203], [-0.223351315, -0.695429444, -0.862201869, -17433.0098], [0.118940599, -0.889525592, 0.686656535, 4597.79297]],
+        "scale": 1.13,
+        "local": [1.0484189987182617, -13.841883659362793, 2.2072134017944336, 0.6186387538909912, -10.594693183898926, 26.296491622924805, 10.344572067260742],
+        "centre": [5740.987, -17441.527, 4638.775],
+        "wandRadius": 3.0,
+        "minGapGU": 1.0009194669387398
+      },
+      {
+        "run": "20261228-030304-c8ddbd",
+        "slot": 0,
+        "node": "CLAWContactPelvisReceiver",
+        "hand": "left",
+        "token": 9,
+        "sampleUs": 18320768867,
+        "matrix": [[-1.11852968, 0.131104946, 0.0927509964, 5736.94824], [-0.154568598, -1.05597591, -0.37138018, -17421.0254], [0.0435867421, -0.380297542, 1.06319046, 4570.63477]],
+        "scale": 1.13,
+        "local": [-1.8358190059661865, -6.777519226074219, -10.835548400878906, -1.2335002422332764, -11.393936157226562, -5.10890007019043, 11.449272155761719],
+        "centre": [5735.8115, -17408.615, 4586.9014],
+        "wandRadius": 3.0,
+        "minGapGU": 1.5736330289157952
+      },
+      {
+        "run": "20261228-030304-c8ddbd",
+        "slot": 112,
+        "node": "CLAWContactTailBone03Receiver",
+        "hand": "right",
+        "token": 16,
+        "sampleUs": 18329804045,
+        "matrix": [[-1.09681952, -0.2556099, -0.0924699008, 5732.85205], [-0.271745682, 1.02202308, 0.398150474, -17401.1914], [-0.00642908877, 0.40869692, -1.05348289, 4549.35156]],
+        "scale": 1.13,
+        "local": [0.033001624047756195, 1.341227650642395, 1.7784936428070068, 0.08466926217079163, 2.1557624340057373, 4.11452054977417, 5.684968948364258],
+        "centre": [5734.1396, -17397.695, 4567.028],
+        "wandRadius": 3.0,
+        "minGapGU": 9.719331942671694
+      },
+      {
+        "run": "20261228-031121-2e6ef4",
+        "slot": 12,
+        "node": "CLAWContactChestReceiver",
+        "hand": "left",
+        "token": 8,
+        "sampleUs": 18823343443,
+        "matrix": [[-1.10458469, -0.000811993901, 0.238310575, 5742.04297], [-0.195557371, -0.642715752, -0.90861094, -17433.0449], [0.136197969, -0.929416955, 0.628119528, 4595.24463]],
+        "scale": 1.13,
+        "local": [0.9856360554695129, -13.871156692504883, 2.078533411026001, 0.9227597713470459, -10.51638126373291, 27.195951461791992, 10.376960754394531],
+        "centre": [5743.474, -17438.904, 4615.216],
+        "wandRadius": 3.0,
+        "minGapGU": -13.530522510405245
+      },
+      {
+        "run": "20261228-031121-2e6ef4",
+        "slot": 8,
+        "node": "CLAWContactSpine1Receiver",
+        "hand": "right",
+        "token": 11,
+        "sampleUs": 18827593405,
+        "matrix": [[-1.11027873, 0.101606838, 0.184002921, 5738.2749], [-0.192924812, -0.885263503, -0.675269127, -17425.9414], [0.0834328458, -0.694898903, 0.887160957, 4587.0752]],
+        "scale": 1.13,
+        "local": [-8.006143569946289, -9.514659881591797, 5.244541168212891, -15.21812915802002, 4.645741939544678, 3.283870220184326, 8.484256744384766],
+        "centre": [5753.155, -17425.367, 4590.028],
+        "wandRadius": 3.0,
+        "minGapGU": -12.161672910450497
+      },
+      {
+        "run": "20261228-031121-2e6ef4",
+        "slot": 112,
+        "node": "CLAWContactTailBone03Receiver",
+        "hand": "right",
+        "token": 18,
+        "sampleUs": 18836409150,
+        "matrix": [[-1.0957185, -0.257188946, -0.100770563, 5733.31299], [-0.276181012, 1.02747381, 0.380686879, -17400.0645], [0.00498284819, 0.39376694, -1.05916178, 4545.06836]],
+        "scale": 1.13,
+        "local": [0.04378713667392731, 1.3408678770065308, 1.7741661071777344, 0.039273422211408615, 2.145103931427002, 4.085434913635254, 5.684359073638916],
+        "centre": [5732.248, -17397.703, 4544.0776],
+        "wandRadius": 3.0,
+        "minGapGU": -8.733512651106011
+      }
+    ],
+    "profiles": {
+      "world-male": 120,
+      "world-female": 128,
+      "player-male": 95,
+      "player-female": 108
+    },
+    "cases": [
+      "neutral",
+      "middle",
+      "heavy",
+      "muzzle",
+      "ears",
+      "tail",
+      "torso",
+      "mixed",
+      "return"
+    ]
+  }
+}

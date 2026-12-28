@@ -13,6 +13,7 @@ import common
 from game.engines import axis_angle, cbpc, cbpc_coverage, cbpc_probe_window, pose_window
 from morphbench.colliders import ColliderSet
 from morphbench.common.frames import node_matrix
+from morphbench.physics.workspace import PhysicsWorkspace
 from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
@@ -97,6 +98,20 @@ class CBPCWindowTests(unittest.TestCase):
             with self.subTest(samples=samples), self.assertRaises(ValueError):
                 cbpc_probe_window(samples, events, **target)
 
+    def test_custom_cbpc_target_preserves_actor_and_exact_node_checks(self):
+        event = dict(self.event, senderForm=0x0D000901, stringArg="CLAWContactPelvisReceiver")
+        reads = [self.sample(10), self.sample(20, event), self.sample(30, event)]
+        for row in reads:
+            row["actor"] = {"form": event["senderForm"]}
+        target = dict(actor=event["senderForm"], nodes={event["stringArg"], "CLAWContactSpineReceiver"})
+        self.assertEqual(cbpc(reads, **target)["events"], 1)
+        for options in ({}, dict(target, nodes={"Pelvis"}), dict(target, nodes=event["stringArg"])):
+            with self.assertRaises(ValueError):
+                cbpc(reads, **options)
+        reads[0]["actor"] = {"form": 20}
+        with self.assertRaises(ValueError):
+            cbpc(reads, **target)
+
     def test_cumulative_delivery_times_survive_later_silence(self):
         first = self.event
         second = dict(first, sequence=2, observedNs=18)
@@ -137,6 +152,31 @@ class CBPCGeometryTests(unittest.TestCase):
     # Translation and scale are already baked into the receiver rows.
     frame = [[0, -2, 0, 5], [2.0001, 0, 0, 6], [0, 0, 2, 7]]
     capsule = [1, 0, 0, 1, 0, 2, 3]
+
+    def test_werewolf_vr_poses_distinguish_missed_and_intersected_capsules(self):
+        cases = json.loads((common.HERE / "game/fixtures/creatures.json").read_bytes())["cbpc"]["placements"]
+        self.assertEqual(len(cases), 6)
+        for case in cases:
+            with self.subTest(run=case["run"], slot=case["slot"]):
+                node, local = case["node"], case["local"]
+                points = [case["centre"]]
+
+                def endpoint(i):
+                    return ",".join(str(x) for x in [*local[i:i+3], local[6]])
+
+                text = f"[AffectedNodes]\n{node}\n[{node}]\n{endpoint(0)} & {endpoint(3)}\n"
+                editor = PhysicsWorkspace(parse_document("cbpc", text))
+                receiver = np.vstack([case["matrix"], [0., 0., 0., 1.]])
+                row, = editor.envelopes({node: receiver.tolist()}, weight=100.)["records"]
+                self.assertEqual(row["status"], "resolved")
+                a, b = row["world_endpoints"]
+                self.assertEqual(a[3], b[3])
+                world = [*a[:3], *b[:3], a[3]]
+                from_editor = cbpc_coverage(points, world, np.eye(4)[:3], world_scale=1.)
+                measured = cbpc_coverage(points, local, case["matrix"], world_scale=case["scale"])
+                for value in (measured, from_editor):
+                    gap = value["worldMaxGap"] - case["wandRadius"]
+                    self.assertAlmostEqual(gap, case["minGapGU"], delta=.00005)
 
     def test_separate_runtime_scale_and_already_scaled_endpoints(self):
         points = [[5, 8.0001, 7], [11, 8.0001, 9], [5, 8.0001, 17]]

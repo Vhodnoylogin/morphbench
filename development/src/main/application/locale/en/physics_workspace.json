@@ -22,6 +22,7 @@
   "physicsw.bodyOffset": "The anchor's center-of-mass transform includes a rotation or cannot be resolved. Only the limit table is available.",
   "physicsw.nominal": "Nominal configured limits at supplied rest node frames. The source reference flag does not identify the effective provider projection. This is no solver or motion prediction; angular arcs are visual glyphs in radians.",
   "physicsw.lastWins": "Repeated limit or frame tags use the last source occurrence.",
+  "physicsw.vertexPenetration": "FSMP 4.1.1 ignores penetration on the per-vertex shape {name}. Adjust margin to change its collision boundary. The original field stays in the XML.",
   "physicsw.unsupportedFrame": "This joint frame uses unsupported semantics; world geometry is withheld.",
   "physicsw.unsupportedConstraint": "A range preview is unavailable for this constraint type or XML location. Its numeric settings are preserved.",
   "physicsw.file": "File settings",

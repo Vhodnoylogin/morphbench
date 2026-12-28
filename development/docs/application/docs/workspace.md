@@ -133,6 +133,13 @@ The FSMP tab shows explicit FSMP XML links attached to the loaded NIF scene.
 They remain visible before an XML is imported. Open a preview document explicitly.
 The viewer compares the imported filename with the names in the links. Windows
 or MO2 path resolution and runtime binding require separate verification.
+
+For a `per-vertex-shape` in FSMP 4.1.1, adjust `margin` and the bone's
+`margin-multiplier` to change the contact surface. The radius of a sphere
+declared on a bone is a separate setting. FSMP reads `penetration` for
+`per-triangle-shape` only. Imported vertex shapes keep this field with
+a warning. New vertex shapes omit it.
+
 When switching models in the same browser tab, the open FSMP XML, CBPC TXT and applied
 edits follow the session. If the new NIF differs, the panel identifies the
 model that was open at import. The ranges still preview the open document.

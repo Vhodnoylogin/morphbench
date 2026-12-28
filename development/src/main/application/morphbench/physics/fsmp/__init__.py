@@ -7,13 +7,10 @@ is driven by the animation - it is the anchor everything else swings from; on 3B
 `Breast00`, on a furry tail it is the first link. How many leading links to hold still is
 `smpStaticLinks`; at zero the anchor is the chain's parent in the skeleton.
 
-Collisions in SMP come FROM THE MESH, not from capsules on bones: `<per-vertex-shape>` and
-`<per-triangle-shape>` name A PART OF THE MESH, and SMP builds the shape from its vertices
-itself. Fitted capsules are therefore not carried over here - only the names of the parts the
-skin of the chain lies on, with the margin and the penetration from the settings. The file is
-hooked to a part through `defaultBBPs.xml` (`<map shape="part" file="..."/>`) or by an
-`HDT Skinned Mesh Physics Object` string inside the NIF - that is done by hand, the workbench
-does not edit other people's files.
+FSMP builds the surface of a named mesh part from its vertices or triangles.
+This generator writes per-vertex shapes with a margin. FSMP 4.1.1 only reads
+penetration for triangle shapes. Assign XML through `defaultBBPs.xml` or an
+`HDT Skinned Mesh Physics Object` string inside the NIF.
 
 Generated files use `chain_capsules(engine="smp")`, the selected chains and
 the `smp*` settings. Imported files retain their numeric source spans.
@@ -104,7 +101,6 @@ def shape_lines(part: str, cfg) -> list[str]:
     return [
         '%s<per-vertex-shape name="%s">' % (_TAB, _attr(part)),
         "%s<margin>%g</margin>" % (d, float(cfg["smpMargin"])),
-        "%s<penetration>%g</penetration>" % (d, float(cfg["smpPenetration"])),
         "%s<tag>%s</tag>" % (d, escape(part)),
         "%s<no-collide-with-tag>%s</no-collide-with-tag>" % (d, escape(part)),
         "%s</per-vertex-shape>" % _TAB,
@@ -298,6 +294,10 @@ def _xml(text, result, group, field):
                     extra["fsmpMesh"] = {tag: [(child.text or "").strip() for child in element.findall(tag)]
                                          for tag in ("tag", "shared", "can-collide-with-tag", "no-collide-with-tag")}
                 owner = group(label, tag=element.tag, name=element.get("name", ""), **extra)
+                if ("fsmpMesh" in extra and element.tag == "per-vertex-shape"
+                        and any(c.tag in ("penetration", "prenetration") for c in element)):
+                    result["warnings"].append({"code": "vertex_penetration", "group": owner,
+                                               "message": t("physicsw.vertexPenetration", name=label)})
             node = {"element": element, "parent": parent, "group": owner, "attrs": {},
                     "text": [], "children": []}
             if parent is not None:

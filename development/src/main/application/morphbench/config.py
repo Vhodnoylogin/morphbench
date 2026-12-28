@@ -185,10 +185,8 @@ DEFAULTS = {
     "smpConstraintLinearDamping": [15.0, 15.0, 15.0],
     "smpConstraintAngularDamping": [15.0, 15.0, 15.0],
     "smpAngularEquilibrium": [0.0, 0.0, 0.0],
-    # SMP, the collision shape built on the vertices of a mesh part: the margin and the depth
-    # allowed.
+    # FSMP, the nominal margin of per-vertex collision shapes.
     "smpMargin": 0.1,
-    "smpPenetration": 0.2,
     # CBPC, the swing of a group: the linear and the quadratic stiffness of the spring, the
     # damping (the share of the speed per tick), the limit of straying from the target along
     # each axis (± units), the tick in ms, the overall speed, the range of movement along the

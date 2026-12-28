@@ -192,6 +192,20 @@ class TestPhysicsEvidence(unittest.TestCase):
 
 
 class TestLosslessDocuments(unittest.TestCase):
+    def test_fsmp_vertex_penetration_is_preserved_but_flagged_only_for_vertex_shapes(self):
+        for tag in ("per-vertex-shape", "per-triangle-shape"):
+            with self.subTest(shape=tag):
+                text = (f'<system><{tag} name="Jaw"><margin>0.1</margin>'
+                        f'<!-- preserve --><penetration>0.20</penetration></{tag}></system>')
+                document = parse_document("fsmp", text)
+                warnings = [w["group"] for w in document["warnings"] if w["code"] == "vertex_penetration"]
+                margin, depth = document["fields"]
+                self.assertEqual(warnings, [depth["group"]] if tag == "per-vertex-shape" else [])
+                owner = PhysicsWorkspace(document)
+                self.assertEqual(owner.export_text(), text)
+                owner.set(margin["id"], .75)
+                self.assertEqual(owner.export_text(), text.replace(">0.1<", ">0.75<"))
+
     def test_explicit_mesh_declarations_resolve_against_current_file(self):
         text = '''<system>
 <per-triangle-shape name="Patch"><tag>shape.contact</tag><shared>external</shared></per-triangle-shape>

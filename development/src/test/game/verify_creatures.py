@@ -21,7 +21,7 @@ if __name__ == "__main__":
     parser.add_argument("--browser", type=Path, help="Check the editor in a private Chromium using Node 22+")
     parser.add_argument("--application", type=Path, default=HERE.parents[1] / "main/application")
     parser.add_argument("--managed", type=Path, help="Check a completed Autotest creature motion receipt")
-    parser.add_argument("--variant", choices=("paired", "lower-leg"), help="Rebuild a pinned export from original files")
+    parser.add_argument("--variant", choices=("paired", "lower-leg", "all"), help="Rebuild a pinned export from original files")
     parser.add_argument("--export", type=Path, help="Also save the verified NIF to a new file outside the game")
     args = parser.parse_args()
     if args.export and (not args.variant or args.export.suffix.lower() != ".nif"):
@@ -55,10 +55,10 @@ def reverse_mapping(hkx):
     return reverse
 
 
-def inspect_editor(bench, skeleton, count):
+def inspect_editor(bench, skeleton, count, *, hkx=None):
     """Compare raw NIF points and chained node transforms with the editor's full-precision payload."""
     source = open_nif(load_nifly(bench.cfg), skeleton)
-    reverse = reverse_mapping(skeleton.with_suffix(".hkx"))
+    reverse = reverse_mapping(hkx or skeleton.with_suffix(".hkx"))
     payload = bench.collider_editor_payload()
     state = bench.ragdoll()
     require(state["state"] == "read" and not state["unmatched"], "Incomplete HKX mapping")
@@ -92,7 +92,7 @@ def inspect_editor(bench, skeleton, count):
     return expected, dict(bodies=count, maxEditorGU=max_error, maxOmittedHkxGU=no_map[worst], worstBone=worst)
 
 
-def browser_check(bench, chrome, tmp, expected, *, axes=None, fsmp=None, contacts=None):
+def browser_check(bench, chrome, tmp, expected, *, axes=None, fsmp=None, contacts=None, edits=None):
     from morphbench.gui.serve import WebServer
     from morphbench.journal import Journal
 
@@ -103,7 +103,8 @@ def browser_check(bench, chrome, tmp, expected, *, axes=None, fsmp=None, contact
     server = WebServer(bench, root=root, host="127.0.0.1", port=0, with_morphs=False, journal=Journal()).start()
     try:
         result = subprocess.run(["node", str(HERE / "verify_browser.mjs"), str(chrome), server.url, str(tmp)],
-                                input=json.dumps(dict(creature=True, axes=axes, capsules=expected, fsmp=fsmp, contacts=contacts)),
+                                input=json.dumps(dict(creature=True, axes=axes, capsules=expected, fsmp=fsmp,
+                                                      contacts=contacts, edits=edits)),
                                 text=True, check=True, stdout=subprocess.PIPE, timeout=110)
         return json.loads(result.stdout)
     finally:
@@ -190,8 +191,8 @@ def verified_run(receipt, edition):
             and result["result"] == "passed" and result["collectionComplete"] and result["restored"]
             and not result["restoreErrors"] and not result["collectionErrors"]
             and result["gameTermination"]["kind"] == "normal_close", "Mismatched game receipt")
-    if edition == "vr":
-        require(result["saveCustody"]["status"] == "unchanged", "VR save custody")
+    if edition == "vr" or result.get("saveCustody") is not None:
+        require(result["saveCustody"]["status"] == "unchanged", "Unexpected save change")
     observed = result[edition + "SkseDispatch"]["prelaunchVfs"]["observation"]["files"]
     files = {item["path"].replace("\\", "/").lower(): item["sha256"] for item in observed
              if item["status"] == "verified"}
@@ -401,13 +402,58 @@ def capsule_values(bench):
     return {v["bone"]: [*v["p1"], *v["p2"], v["radius"]] for v in bench.collider_edit_state()["capsules"]}
 
 
+def all_edits(previous, exports):
+    """Keep the first controls. Translate and shrink remaining capsules inside their initial volume."""
+    values = dict(exports["paired"]["capsules"])
+    values.update(exports.get("lower-leg", {}).get("capsules", {}))
+    for i, name in enumerate(sorted(previous)):
+        if name not in values:
+            delta = [(-d if i & (1 << k) else d) for k, d in enumerate((.375, .25, .125))]
+            values[name] = [round(v + d, 5) for v, d in zip(previous[name], [*delta, *delta, -.5], strict=True)]
+    return values
+
+
+def check_delta(layout, output, blocks, edited):
+    require(len(layout.raw) == len(output), "Unexpected NIF size change")
+    changed = {i for i, (a, b) in enumerate(zip(layout.raw, output)) if a != b}
+    for bone in edited:
+        start = layout.offsets[blocks[bone]]
+        fields = {start + i for i in (*range(4, 8), *range(16, 48))}
+        require(changed & fields, "Missing change to " + bone)
+        changed -= fields
+    require(not changed, "Unexpected changes outside capsule coordinates and radii")
+
+
+def check_individually(editor, config, layout, previous, blocks, tmp):
+    """A combined edit can hide a stray write to a second capsule or a per-bone refusal."""
+    for i, bone in enumerate(blocks):
+        editor.collider_reset()
+        require(capsule_values(editor) == previous, "Incomplete reset")
+        values = np.asarray(previous[bone]) + [.75, -.25, .125, -.125, .5, -.75, .625]
+        editor.collider_set(bone, 0, p1=values[:3].tolist(), p2=values[3:6].tolist(), radius=float(values[6]))
+        target = tmp / f"single-{i}.nif"
+        editor.collider_save(target)
+        check_delta(layout, target.read_bytes(), blocks, [bone])
+        other = MorphBench(config)
+        other.open_skeleton(target)
+        actual = capsule_values(other)
+        require(np.allclose(actual.pop(bone), values, atol=.00001, rtol=0)
+                and actual == {k: v for k, v in previous.items() if k != bone}, "Single edit failed on " + bone)
+    editor.collider_reset()
+
+
 def author(config, fixture, variant, skeleton, tmp):
     exports = fixture["exports"]
     require(variant in exports and digest(skeleton) == fixture["skeleton"], "Unexpected source or export variant")
-    changes = exports["paired"]["capsules"] | exports[variant]["capsules"]
     editor = MorphBench(config)
     editor.open_skeleton(skeleton)
     previous = capsule_values(editor)
+    changes = (all_edits(previous, exports) if variant == "all"
+               else exports["paired"]["capsules"] | exports[variant]["capsules"])
+    blocks = {row["bone"]: row["sourceBlock"] for row in editor.collider_edit_state()["capsules"]}
+    if variant == "all":
+        require(len(blocks) == fixture["count"] and blocks.keys() == changes.keys(), "Missing capsule")
+        check_individually(editor, config, editor.rig._source_layout(skeleton), previous, blocks, tmp)
     for bone, values in changes.items():
         delta = np.subtract(values, previous[bone])
         require(np.linalg.norm(delta[:3]) > .4 and np.linalg.norm(delta[3:6]) > .4 and abs(delta[6]) > .2,
@@ -415,6 +461,7 @@ def author(config, fixture, variant, skeleton, tmp):
         editor.collider_set(bone, 0, p1=values[:3], p2=values[3:6], radius=values[6])
     target = tmp / "skeleton.nif"
     editor.collider_save(target)
+    check_delta(editor.rig._source_layout(skeleton), target.read_bytes(), blocks, changes)
     require(digest(skeleton) == fixture["skeleton"] and digest(target) == exports[variant]["sha256"],
             "Unexpected edit or modified source")
     shutil.copyfile(skeleton.with_suffix(".hkx"), target.with_suffix(".hkx"))
@@ -427,8 +474,10 @@ def check(species, edition, inputs, tmp, browser=None, managed=None, variant=Non
     mesh, skeleton, hkx = (inputs / name for name in (fixture["filename"], "skeleton.nif", "skeleton.hkx"))
     fingerprints = [fixture["mesh"], fixture["skeleton"], fixture["hkx"][edition]]
     actual = [digest(p) for p in (mesh, skeleton, hkx)]
-    if not managed and not variant and edition == "vr" and actual[1] == fixture.get("archiveSkeletonVR"):
-        fingerprints[1] = fixture["archiveSkeletonVR"]
+    if edition == "vr" and actual[1] == fixture.get("archiveSkeletonVR"):
+        # Keep both variants pinned. VFS must match the exact input lineage used in the editor.
+        fixture["skeleton"] = fingerprints[1] = fixture["archiveSkeletonVR"]
+        fixture["exports"] = {k: dict(v, sha256=v["archiveSha256VR"]) for k, v in fixture["exports"].items()}
     require(actual == fingerprints, "Unexpected inputs or edition")
     config = Config(tmp / "settings.json")
     config.set("addonDirectory", str(tmp / "plugins"))
@@ -454,6 +503,20 @@ def check(species, edition, inputs, tmp, browser=None, managed=None, variant=Non
             "Reopened capsules differ from requested edits")
         result["variant"] = variant
         result["edited"] = edits
+        if browser:
+            # Repeat the edits on the original NIF via the UI, then compare with the
+            # pinned file from collider_save that was mounted into the game.
+            source = MorphBench(config)
+            source.open(mesh, tri or "", inputs / "skeleton.nif")
+            if tri:
+                source.set_sliders(fixture["morphs"], replace=True)
+            folder = tmp / "author"
+            folder.mkdir()
+            ui = browser_check(source, browser, folder, {}, edits=dict(havok=edits))
+            saved = folder / "out/morphbench-skeleton.nif"
+            require(ui["edits"]["havok"] == len(edits) and saved.read_bytes() == skeleton.read_bytes(),
+                    "Browser and API produced different skeletons")
+            result["browserExport"] = digest(saved)
     if browser:
         result["browser"] = browser_check(bench, browser, tmp, expected)
     if managed:

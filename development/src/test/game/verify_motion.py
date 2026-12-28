@@ -107,14 +107,20 @@ def check_stream(g, ids, raw, weights, signature):
     require(np.array_equal(live, weights[ids]), "Different skin weights")
 
 
-def median_gap(vertices, ends, radius):
+def capsule_samples(vertices, ends, radius):
+    """Signed distances and closest positions along the segment, from 0 to 1."""
     a, b = ends
     v = b - a
     require(0 < v @ v < np.inf and 0 < radius < np.inf and len(vertices)
-            and np.isfinite(vertices).all(), "Invalid hand geometry")
+            and np.isfinite(vertices).all(), "Invalid capsule geometry")
     diff = vertices - a
-    closest = np.outer(np.clip((diff @ v) / (v @ v), 0, 1), v)
-    return float(np.median(np.linalg.norm(diff - closest, axis=1) - radius))
+    position = np.clip((diff @ v) / (v @ v), 0, 1)
+    return np.linalg.norm(diff - np.outer(position, v), axis=1) - radius, position
+
+
+def median_gap(vertices, ends, radius):
+    distances, _ = capsule_samples(vertices, ends, radius)
+    return float(np.median(distances))
 
 
 def hand_gaps(points, body, offset, scale):

@@ -299,30 +299,42 @@ def inspect_constraint(frame, actor, settings=FingerSettings(), setup=None):
     return shape["radius"], body["mass"], travel, centres
 
 
-def fsmp(reads, settings=FingerSettings(), setup=None):
-    results, contacts = [], []
+def fsmp_steps(reads, nodes, *, independent=False):
+    """Independent, fresh pairs cannot establish continuity across missed callbacks."""
+    wanted = set(nodes)
+    require(reads and len(nodes) == len(wanted) == 2, "Expected an FSMP pair")
     actor = reads[0]["actor"]
-    last = 0
+    last = missed = 0
     diagnostic = reads[0]["fsmp"]["diagnostic"]
     for data in reads:
         row = data["fsmp"]
-        require(row["ready"] and row["diagnostic"] == diagnostic
-                and not (row["truncated"] or row["droppedCallbacks"]
-                         or row.get("contactsDropped")), "Incomplete FSMP snapshot")
+        require(data["actor"] == actor and row["ready"] and row["diagnostic"] == diagnostic
+                and not row["truncated"] and not row.get("contactsDropped")
+                and type(row["droppedCallbacks"]) is int and row["droppedCallbacks"] >= missed
+                and (independent or not row["droppedCallbacks"]), "Incomplete FSMP snapshot")
+        missed = row["droppedCallbacks"]
         if row["status"] == "armed":
+            require(not last, "Rearmed after sampling")
             continue
         require(row["status"] == "observed" and not row["unresolvedBodies"] and row["step"] > last,
                 f'FSMP {actor["form"]}: {row["status"]}')
         last = row["step"]
         require(0 < row["pre"]["observedNs"] <= row["post"]["observedNs"]
                 <= data["sample"]["producerMonotonicNs"], "Invalid pre/post interval")
+        if independent:
+            require(data["sample"]["producerMonotonicNs"] - row["post"]["observedNs"] <= 500_000_000
+                    and 0 < row["pre"]["timeStep"] == row["post"]["timeStep"] < 1
+                    and row["pre"]["observedNs"] < row["post"]["observedNs"], "Stale or mixed FSMP pair")
         if diagnostic:
             require(row["contactStatus"] in ("observed", "no_matching_points")
                     and isinstance(row["contacts"], list) and row["substeps"] > 0, "Inactive FSMP contact probe")
-        results.append(inspect_constraint(row, actor, settings, setup))
+            if independent:
+                require(row.get("contactsDropped") == 0 and
+                        bool(row["contacts"]) == (row["contactStatus"] == "observed"), "Incomplete contact buffer")
+        matches = []
         for pair in row["contacts"] or ():
             a, b = pair["a"], pair["b"]
-            if {a["node"], b["node"]} != {RF12, RF22}:
+            if {a["node"], b["node"]} != wanted:
                 continue
             require(diagnostic and 0 < pair["substep"] <= row["substeps"]
                     and all(body_key(side)[:3] == (actor["form"], actor["runtimeHandle"], "third-person")
@@ -330,8 +342,17 @@ def fsmp(reads, settings=FingerSettings(), setup=None):
             for key in ("pointA", "pointB", "normalOnB"):
                 require(len(pair[key]) == 3 and all(map(isfinite, pair[key])), "Invalid FSMP point")
             require(isfinite(pair["signedDistance"]), "Invalid signed distance")
-            contacts.append(pair["signedDistance"])
+            matches.append(pair)
+        yield row, matches
+
+
+def fsmp(reads, settings=FingerSettings(), setup=None):
+    results, contacts = [], []
+    for row, matches in fsmp_steps(reads, (RF12, RF22)):
+        results.append(inspect_constraint(row, reads[0]["actor"], settings, setup))
+        contacts.extend(pair["signedDistance"] for pair in matches)
     require(len(results) >= 2, "Need multiple independent FSMP samples")
+    diagnostic = reads[0]["fsmp"]["diagnostic"]
     result = dict(samples=len(results), radius=results[0][0], mass=results[0][1],
                   maxMotion=max(r[2] for r in results), diagnostic=diagnostic,
                   points=len(contacts) if diagnostic else None, minDistance=min(contacts, default=None))

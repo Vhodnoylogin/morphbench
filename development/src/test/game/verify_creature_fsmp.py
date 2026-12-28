@@ -61,7 +61,7 @@ def centres(xml):
     return result
 
 
-def verify_joint(link, bodies, prediction, offsets, handle, scale):
+def verify_joint(link, bodies, prediction, offsets, handle, scale, *, actor=20, springs=True):
     require(link["type"] == 12 and link["enabled"] and not prediction.get("disabled"), "Inactive constraint")
     binding = prediction.get("attachment_setup") or prediction
     errors = {}
@@ -72,11 +72,13 @@ def verify_joint(link, bodies, prediction, offsets, handle, scale):
         frame = binding["setup_node_joint_frames"][side]
         require(part["node"] == body["node"] and unprefix(body["node"]) == frame["body"] == name
                 and body["runtimeHandle"] == part["runtimeHandle"] == handle
-                and body["actor"] == part["actor"] == 20, "Different link or actor")
+                and body["actor"] == part["actor"] == actor, "Different link or actor")
         for key, value in frame_errors(link["frameOffset" + side.upper()], frame["matrix"], offsets[name], scale).items():
             errors[key] = max(value, errors.get(key, 0.))
     limits = prediction["linear"] + prediction["angular"]
     for key, linear, angular in constraint_scales(scale):
+        if not springs and key in ("stiffness", "damping"):
+            continue  # The shell fixture declares no spring coefficients.
         values = ([v[key] for v in limits] if key in ("lower", "upper")
                   else prediction["declared_linear_" + key] + prediction["declared_angular_" + key])
         require(len(link[key]) == len(values) == 6, "Missing axes")
@@ -138,6 +140,15 @@ def replay(run, bench, offsets):
                 maxima={k: max(row[k] for row in observed) for k in observed[0]})
 
 
+def frame_view(bench, browser, folder, nif, count, *, hkx=None, contacts=None):
+    bench.cfg.set("collidersFollowParts", False)
+    expected, _ = inspect_editor(bench, nif, count, hkx=hkx)
+    rows = bench.physics_envelopes("fsmp")["records"]
+    model = [{"origin": r.get("world_origin") or r["mesh_guide"]["origin"],
+              "frames": (r.get("attachment_setup") or r)["setup_node_joint_frames"]} for r in rows]
+    return browser_check(bench, browser, folder, expected, fsmp=model, contacts=contacts)
+
+
 def check(variant, profile, skeleton, receipt, browser=None):
     plan = json.loads(FIXTURES.read_bytes())
     run, pins = verified_run(receipt, "se")
@@ -160,12 +171,7 @@ def check(variant, profile, skeleton, receipt, browser=None):
         result = dict(profile=mesh.name, **replay(run, bench, centres(xml)))
         if browser:
             result["hiddenByPartFilter"] = sorted(set(bench.rig.bodies) - set(bench.visible_collider_bones()))
-            bench.cfg.set("collidersFollowParts", False)
-            expected, _ = inspect_editor(bench, nif, fixture["count"])
-            rows = bench.physics_envelopes("fsmp")["records"]
-            model = [{"origin": r.get("world_origin") or r["mesh_guide"]["origin"],
-                      "frames": (r.get("attachment_setup") or r)["setup_node_joint_frames"]} for r in rows]
-            result["browser"] = browser_check(bench, browser, Path(temp), expected, fsmp=model)
+            result["browser"] = frame_view(bench, browser, Path(temp), nif, fixture["count"])
         return result
 
 

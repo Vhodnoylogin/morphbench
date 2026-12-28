@@ -553,10 +553,10 @@ class TestConfiguredGeometry(unittest.TestCase):
         source = XML.replace("<system>", "<unknown>").replace("</system>", "</unknown>")
         self.assertFalse(PhysicsWorkspace(parse_document("fsmp", source)).envelopes({"Anchor": FRAME})["lines"])
 
-    def test_fsmp_pattern_and_body_offset_do_not_claim_a_verified_spatial_preview(self):
+    def test_fsmp_pattern_and_ambiguous_com_do_not_claim_a_verified_spatial_preview(self):
         pattern = XML.replace("<system>", '<system><pattern name="author.tail"/>')
         offset = XML.replace('<bone name="Anchor">', '<bone name="Anchor"><centerOfMassTransform>'
-                             '<origin x="9" y="0" z="0"/></centerOfMassTransform>')
+                             '<origin x="9" y="0" z="0"/><origin x="2" y="0" z="0"/></centerOfMassTransform>')
         for source, warning, expected_kind in ((pattern, "pattern_expansion", None), (offset, "body_offset", "limited")):
             with self.subTest(warning=warning):
                 document = parse_document("fsmp", source)
@@ -568,7 +568,7 @@ class TestConfiguredGeometry(unittest.TestCase):
                 self.assertIn(warning, {row["code"] for row in result["warnings"]})
                 self.assertEqual(workspace.export_text(), source)
 
-    def test_only_the_selected_fsmp_body_offset_can_withhold_a_rest_guide(self):
+    def test_fsmp_translations_leave_the_node_guide_at_the_authored_anchor(self):
         frame_a = XML.replace('bodyA="Tip" bodyB="Anchor"', 'bodyA="Anchor" bodyB="Tip"').replace(
             "frameInB", "frameInA")
         default_b = XML.replace(
@@ -576,8 +576,10 @@ class TestConfiguredGeometry(unittest.TestCase):
         for label, source in (("A", frame_a), ("B", XML), ("default B", default_b)):
             with self.subTest(frame=label):
                 expected = PhysicsWorkspace(parse_document("fsmp", source)).envelopes({"Anchor": FRAME})
-                offset = source.replace('<bone name="Tip">', '<bone name="Tip"><centerOfMassTransform>'
+                offset = source.replace('<bone name="Anchor">', '<bone name="Anchor"><centerOfMassTransform>'
                                         '<origin x="9" y="0" z="0"/></centerOfMassTransform>')
+                offset = offset.replace('<bone name="Tip">', '<bone name="Tip"><centerOfMassTransform>'
+                                        '<basis x="1" y="0" z="0" w="1"/></centerOfMassTransform>')
                 workspace = PhysicsWorkspace(parse_document("fsmp", offset))
                 actual = workspace.envelopes({"Anchor": FRAME})
                 self.assertTrue(expected["lines"])

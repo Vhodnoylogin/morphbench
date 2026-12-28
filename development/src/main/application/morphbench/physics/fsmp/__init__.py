@@ -252,10 +252,7 @@ _SYMBOLIC_ATTRIBUTES = {"name", "bodyA", "bodyB", "extends", "template", "file",
 
 
 def _centre_fields(node):
-    """Only a complete identity transform is safe for the nominal anchor guide.
-
-    Keep bindings so a later numeric edit can invalidate or restore that identity.
-    """
+    """Keep the live translation and quaternion bindings. FSMP reads missing parts as identity."""
     parts = {"origin": [0.0] * 3, "basis": [0.0, 0.0, 0.0, 1.0]}
     seen = set()
     for child in node["children"]:
@@ -473,7 +470,9 @@ def project_limits(preview, record, row, mesh_source, mesh_binding, radius, angu
                      for axis, lo, hi in zip(AXES, lower, upper)]
     if "anchor_com" in record:
         com = preview.vector(record["anchor_com"], 7)
-        if com is None or any(com[:6]) or not com[6]:
+        # calcFrame runs in node space. Generic6DofConstraint subtracts the COM
+        # later, in body space. Only plain translations have been verified here.
+        if com is None or any(com[3:6]) or not com[6]:
             preview.warning("body_offset", t("physicsw.bodyOffset"), record.get("id"))
             return
     frame = record.get("frame") or {}

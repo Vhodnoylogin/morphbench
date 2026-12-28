@@ -160,9 +160,11 @@ angular arcs are visual glyphs in radians, with a visual radius. Preview compare
 in Float32. A lower limit above its upper
 limit means an unconstrained axis; equal limits mean a locked axis. Missing limits, unresolved
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
-affected preview. Patterns that require expansion withhold the ranges. A nonidentity or
-unresolved center-of-mass transform on the body selected by the authored frame keeps its range
-table and withholds the spatial guide. A transform on the partner body leaves the
+affected preview. Patterns that require expansion withhold the ranges. Translating the
+center of mass leaves the node-local joint frame unchanged. For comparison with a measured
+rigid-body frame, subtract the local center-of-mass translation from the joint origin
+before applying actor scale. If the anchor's center-of-mass transform includes a rotation
+or cannot be resolved, only the range table is shown. A transform on the partner body leaves the
 nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
 only in the selected mesh, its unique rest transform including the authored file root can
 supply a dashed guide. `mesh_guide` gives the source block, NIF digest, XML declaration,
@@ -242,6 +244,10 @@ The browser and API expose local endpoints and world endpoints for resolved reco
 Missing or unsupported frames and unresolved declaration contexts retain their status and show
 no shape in the viewport. A Configuration group filters its fields and wireframe. Ranges lists
 all records, independently of the Configuration filter.
+CBPC reserves `NPC Root [Root]` in `[ColliderNodes]` for the ground reference.
+The editor keeps its local numbers editable and omits the world collider.
+This rule requires an explicit collider declaration. It does not apply to an
+`[AffectedNodes]` entry or an isolated geometry snippet.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response

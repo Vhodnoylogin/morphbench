@@ -23,7 +23,9 @@ if __name__ == "__main__":
     parser.add_argument("--browser", type=Path, help="Replay with the original models, Chrome and Node 22+")
     parser.add_argument("--margins", type=float, nargs=2, metavar=("WOLF", "WEREWOLF"), default=(.8, 1.3))
     parser.add_argument("--receiver-radius", type=float, help="Override only the original head and finger radii")
-    parser.add_argument("--layout", choices=("coarse", "calibrated", "native", "away", "ground", "fitted", "legacy", "side", "end", "axes", "shifted", "radius", "swapped"), default="calibrated")
+    parser.add_argument("--layout", choices=("coarse", "calibrated", "native", "away", "ground", "fitted", "legacy",
+                                             "side", "end", "axes", "shifted", "radius", "swapped", "track", "track-away"),
+                        default="calibrated")
     args = parser.parse_args()
     if bool(args.motion) != bool(args.scenario) or (args.stock and not args.motion):
         parser.error("Provide --motion and --scenario together for a new game plan")
@@ -66,6 +68,12 @@ TARGETS = {"se": [(26.226, -251.179, 83.111), (167.391, -309.597, 49.042)],
 FITTED = {"se": [(22, -256, 90, 10), (157, -304, 38, 10)],
           "vr": [(116, 473, 64, 10), (-63, 35, 30, 30)]}
 
+# Fixed probes in the player's third-person NPC frame, using only VR B04
+# for calibration. The two native receivers move independently in later runs.
+VR_TRACK = ((-96, 470, 76), (-102, 477, 64),
+            (-34, 22, 94), (-46, 22, 77), (-58, 22, 60), (-69, 21, 42),
+            (-67, 14, 32), (-70, -3, 29), (-86, -9, 17))
+
 # Two VR axes, four alternatives per axis. Derived once from the b08 pose.
 # In order: third person, first person, world identity, yaw 180 degrees.
 AXIS_CENTRES = {
@@ -98,7 +106,7 @@ def scenario(edition, original, layout, stock):
         nodes.append(dict(name="NPC", ref=player, firstPerson=True))
         if layout == "ground":
             nodes.append(dict(name=ROOT, ref=player, firstPerson=True))
-    if layout in ("native", "away", "fitted", "legacy", "axes", "shifted"):
+    if layout in ("native", "away", "fitted", "legacy", "axes", "shifted", "track", "track-away"):
         nodes.extend(dict(name=BONES[k][0], ref=ref, firstPerson=False) for k, ref in refs.items())
 
     def geometry(k, label):
@@ -307,9 +315,13 @@ def cbpc_export(config, output, receivers, edition, layout, receiver_radius):
     source = ROOT if layout == "ground" else "NPC"
     rate = .3 if layout == "coarse" else .6
     probes = [(0., 0., 0., 4. if layout == "coarse" else 3.25)]
-    if layout in ("native", "away"):
+    if layout in ("native", "away", "track", "track-away"):
         receivers = {**receivers, **{pair[0]: (.85, -.5, 1.25, 6.) for pair in BONES.values()}}
-        probes.extend((x, y, z + (45 if layout == "away" else 0), 7.) for x, y, z in TARGETS[edition])
+        if layout in ("track", "track-away"):
+            require(edition == "vr", "The native motion track is specific to the VR scene")
+            probes.extend((x, y, z + (150 if layout == "track-away" else 0), 14.) for x, y, z in VR_TRACK)
+        else:
+            probes.extend((x, y, z + (45 if layout == "away" else 0), 7.) for x, y, z in TARGETS[edition])
     elif layout in ("fitted", "legacy", "axes", "shifted"):
         receivers = {**receivers, **{pair[0]: (1.7, -1., 2.5, 9.) for pair in BONES.values()}}
         if layout in ("axes", "shifted"):

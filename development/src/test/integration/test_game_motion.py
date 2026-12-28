@@ -2,6 +2,8 @@
 import copy
 import struct
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -16,7 +18,8 @@ with patch.object(sys, "path", [str(GAME), *sys.path]):
     from engines import FingerSettings, RF11, RF12, constraint_scales, fsmp_steps, inspect_constraint, post_centres, setup_error
     from verify_creature_contacts import (advance_surface, bracket, bullet_step, closest, compare_point, gaps_for,
                                           pose_window, prediction_check, separation, single_bone, sphere)
-    from creature_probes import BONES, DATA as CREATURES, INDICES, SHAPES, radius_series, scenario as boundary_scenario
+    from creature_probes import (BONES, DATA as CREATURES, INDICES, SHAPES, cbpc_export,
+                                 radius_series, scenario as boundary_scenario)
     from scenario import plan
     from verify_creatures import (PLUGIN, all_edits, author, check_delta, check_geometry, morph_readback,
                                   observe_capsule, skin_sample, source_vertices)
@@ -226,6 +229,30 @@ class ContactBoundaryTests(unittest.TestCase):
         actors.reverse()
         with self.assertRaises(ValueError):
             boundary_scenario("vr", original, "fitted", False)
+
+    def test_native_path_control_moves_only_the_extra_player_spheres(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = common.Config(root / "settings.json")
+            def export(layout, edition="vr"):
+                txt, _, _ = cbpc_export(config, root / layout, {}, edition, layout, None)
+                body, sources = txt.read_text(encoding="utf-8").split("[NPC]\n")
+                return body, np.array([list(map(float, row.split(","))) for row in sources.splitlines()])
+
+            with self.assertRaisesRegex(ValueError, "VR scene"):
+                export("track", "se")
+            original, near = export("track")
+            control, away = export("track-away")
+            self.assertEqual(original, control)
+            np.testing.assert_array_equal(near[0], [0, 0, 0, 3.25])
+            np.testing.assert_array_equal(away[0], near[0])
+            np.testing.assert_array_equal(away[1:], near[1:] + [0, 0, 150, 0])
+            # Head and finger observations from B04, in the player's NPC frame.
+            for point, scale in (([-101, 477, 64], 1.2), ([-34, 22, 94], 1.13), ([-86, -9, 17], 1.13)):
+                receiver = [(np.array(point), 6 * scale)]
+                for panel, inside in ((near, True), (away, False)):
+                    gap, _, _ = separation(receiver, [(p[:3], p[3]) for p in panel])
+                    self.assertEqual(gap < 0, inside)
 
     def test_equal_centres_isolate_the_radius_and_reverse_the_probe_order(self):
         for species, scale in (("wolf", 1.20), ("werewolf", 1.13)):

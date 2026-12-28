@@ -1,4 +1,4 @@
-// Optional browser half of verify_hands.py. Node 22+, no third-party packages.
+// Browser checks for the hand and creature fixtures. Node 22+, no third-party packages.
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
@@ -18,7 +18,7 @@ const child = spawn(chrome, [
   '--user-data-dir=' + profile, 'about:blank'
 ], {windowsHide:true, stdio:'ignore'});
 
-const pending = new Map(), errors = [];
+const pending = new Map(), downloads = new Map(), errors = [];
 let ws, serial = 0;
 async function until(test) {
   for (let i = 0; i < 160; i++) {
@@ -62,11 +62,18 @@ async function connect() {
       pending.delete(msg.id);
     }
     if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails);
+    if (msg.method === 'Browser.downloadWillBegin') {
+      downloads.set(msg.params.guid, {name:msg.params.suggestedFilename, state:'started'});
+    }
+    if (msg.method === 'Browser.downloadProgress') {
+      const entry = downloads.get(msg.params.guid);
+      if (entry) entry.state = msg.params.state;
+    }
   };
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   await send('Runtime.enable');
   await send('Page.enable');
-  await send('Browser.setDownloadBehavior', {behavior:'allow', downloadPath:out});
+  await send('Browser.setDownloadBehavior', {behavior:'allow', downloadPath:out, eventsEnabled:true});
   await send('Emulation.setDeviceMetricsOverride', {width:1560, height:970, deviceScaleFactor:1, mobile:false});
 }
 
@@ -86,8 +93,14 @@ async function draw(actions) {
 }
 
 async function download(action, name) {
+  assert(!existsSync(join(out, name)), 'Unexpected pre-existing download '+name);
   await page(action);
-  await until(() => existsSync(join(out, name)));
+  // Chrome can reserve the name before it finishes writing the file.
+  await until(() => {
+    const entry = [...downloads.values()].find(row => row.name === name);
+    assert.notEqual(entry?.state, 'canceled', 'Cancelled download '+name);
+    return entry?.state === 'completed' && existsSync(join(out, name));
+  });
 }
 
 const metrics = {points:0, maxPixel:0, maxBufferGU:0};
@@ -125,7 +138,10 @@ async function points(weight = 100) {
   const [centre, half] = view.frame;
   const scale = Math.min(view.w, view.h) * view.fill / (2 * half) * view.zoom;
   const endpoints = Object.values(reference.capsules).flatMap(v => [v.slice(0,3), v.slice(3,6)]);
-  const layers = {havok:endpoints, fsmp:[reference.pivot], cbpc:reference.cbpc[weight]};
+  const layers = endpoints.length ? {havok:endpoints} : {};
+  if (reference.contacts) layers.cbpc = reference.contacts.records.flatMap(([, ends]) => (ends ?? []).map(p => p.slice(0,3)));
+  if (!reference.creature) Object.assign(layers, {fsmp:[reference.pivot], cbpc:reference.cbpc[weight]});
+  if (reference.fsmp) layers.fsmp = reference.fsmp.map(row => row.origin);
   for (const [name, expected] of Object.entries(layers)) {
     const actual = Array.from(view[name].matchAll(/M([^ ]+) ([^mhL ]+)/g), z => [+z[1], +z[2]]);
     if (name === 'havok') actual.push(...view.circles);
@@ -142,6 +158,163 @@ async function points(weight = 100) {
       metrics.points++;
     }
   }
+}
+
+const saveSkeleton = () => download(
+  "Array.from(ep.root.querySelectorAll('button')).find(x=>x.textContent===T.edSkeleton).click()",
+  'morphbench-skeleton.nif');
+
+async function exportSkeleton(edits) {
+  for (const [bone, values] of Object.entries(edits)) {
+    const updated = await page(`(() => {
+      const name = ${JSON.stringify(bone)}, numbers = ${JSON.stringify(values)};
+      const i = b.collider_edit_state().capsules.findIndex(c => c.bone===name && c.index===0 && c.editable);
+      if (i < 0) throw Error("Missing editable capsule " + name);
+      ep.capsuleSelect.value=String(i);
+      ep.capsuleSelect.dispatchEvent(new Event('change',{bubbles:true}));
+      const {p1,p2,radius}=ep.capsuleFields;
+      [...p1,...p2,...radius].forEach((field,k) => {
+        if (!field.isConnected || field.disabled) throw Error("Unavailable capsule field " + k);
+        field.value=String(numbers[k]);
+      });
+      ep.apply.click();
+      const current = ep.selected();
+      return [current.bone, ...current.p1, ...current.p2, current.radius];
+    })()`);
+    assert.equal(updated[0], bone);
+    assert.equal(updated.length, 8);
+    assert(values.every((v,i) => Math.abs(updated[i+1] - v) < .00001));
+  }
+  await saveSkeleton();
+  metrics.edits.havok = Object.keys(edits).length;
+}
+
+async function exportEdits() {
+  metrics.edits = {};
+  if (reference.edits.havok) return exportSkeleton(reference.edits.havok);
+  for (const [kind, {name, values, text}] of Object.entries(reference.edits)) {
+    assert(['cbpc','fsmp'].includes(kind) && /^[\w.-]+\.(txt|xml)$/.test(name));
+    await draw("document.getElementById('workspace-tab-" + kind + "').click()");
+    assert.notEqual(await page("b.physics_export()"), text);
+    const count = await page(`(() => {
+      let changed=0;
+      for (const [id,value] of Object.entries(${JSON.stringify(values)})) {
+        const field=ep.physicsInputs.get(id);
+        if (!field || field.disabled || !field.isConnected) throw Error("Uneditable field "+id);
+        if (+field.value === value) continue;
+        field.value=String(value);
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+        changed++;
+      }
+      return changed;
+    })()`);
+    assert(count > 0);
+    assert.equal(await page('mb.panel.error.textContent'), '');
+    assert.equal(await page('b.physics_export()'), text);
+    const notes = await page('ep.rangeNotes.textContent');
+    for (const warning of reference.edits[kind].warnings) assert(notes.includes(warning));
+    await download("ep.saveConfig.click()", name);
+    assert(readFileSync(join(out,name)).equals(Buffer.from(text)), name+' download changed');
+    metrics.edits[kind] = count;
+  }
+}
+
+// One simple capsule per body. Check the actual WebGL buffers in addition to SVG handles.
+async function creature() {
+  await send('Page.navigate', {url});
+  await until(() => page("document.readyState==='complete' && !!window.mb?.editorPanel"));
+  await draw("window.ep=mb.editorPanel;window.b=mb.bench;mb.workspace.modeButtons.get('physics').click();document.getElementById('workspace-tab-havok').click();if(!ep.layerBoxes.havok.checked)ep.layerBoxes.havok.click()");
+  if (reference.edits) return exportEdits();
+  if (reference.contacts) {
+    await draw("document.getElementById('workspace-tab-cbpc').click();if(!ep.layerBoxes.cbpc.checked)ep.layerBoxes.cbpc.click()");
+    assert.equal(await page('mb.panel.error.textContent'), '');
+    assert.equal(await page('b.physics_export("cbpc")'), reference.contacts.text);
+    const records = await page('ep.preview("cbpc").records.filter(r=>r.type==="contact").map(r=>[r.node,r.status,r.world_endpoints])');
+    assert.equal(records.length, reference.contacts.records.length);
+    for (const [i, [node, status, ends]] of records.entries()) {
+      const [bone, world, withheld = 'unresolved_node'] = reference.contacts.records[i];
+      assert.equal(node, bone);
+      if (world === null) {
+        assert.equal(status, withheld);
+        assert.equal(ends, null);
+        continue;
+      }
+      assert.equal(status, 'resolved');
+      assert.equal(ends.length, world.length);
+      const expected = world.flat();
+      assert.equal(ends.flat().length, expected.length);
+      assert(ends.flat().every((v, j) => Number.isFinite(v) && Math.abs(v-expected[j]) < .00005));
+    }
+    if (!reference.fsmp) return inspectViews('cbpc');
+  }
+  if (reference.fsmp) {
+    await draw("document.getElementById('workspace-tab-fsmp').click();if(!ep.layerBoxes.fsmp.checked)ep.layerBoxes.fsmp.click()");
+    const preview = await page("ep.preview('fsmp').records.map(r=>(r.attachment_setup || r).setup_node_joint_frames)");
+    assert.equal(preview.length, reference.fsmp.length);
+    metrics.jointFrames = 0;
+    for (const [i, joint] of preview.entries()) for (const side of ['a','b']) {
+      const expected = reference.fsmp[i].frames[side], actual = joint[side];
+      assert.equal(expected.body, actual.body);
+      const m = expected.matrix.flat(), v = actual.matrix.flat();
+      assert.equal(v.length,16);
+      assert(v.every((x,j) => Number.isFinite(x) && Math.abs(x-m[j]) < .00005));
+      metrics.jointFrames++;
+    }
+    await draw("document.getElementById('workspace-tab-havok').click()");
+  }
+  assert.equal(await page('mb.panel.error.textContent'), '');
+  const rows = await page(`(() => {
+    const gl = mb.renderer.gl, old = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const buffers = mb.renderer._colliderChunks(b).map(chunk => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mb.renderer.meshes.get(chunk.name).pos);
+      const a = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, a);
+      return [chunk.bone, [...a]];
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, old);
+    return {buffers, error:gl.getError()};
+  })()`);
+  assert.equal(rows.error, 0);
+  assert.deepEqual(rows.buffers.map(([name]) => name).sort(), Object.keys(reference.capsules).sort());
+  metrics.shellVertices = 0;
+  for (const [bone, data] of rows.buffers) {
+    const cap = reference.capsules[bone], r = cap[6];
+    const d = cap.slice(3,6).map((x,i) => x-cap[i]), length = Math.hypot(...d);
+    assert(length > 0 && r > 0 && data.length > 0 && data.length % 3 === 0);
+    const axis = d.map(x => x/length);
+    // Tip samples use the independently rotated local axis when the engine quantizes world positions.
+    const delta = reference.axes?.[bone] || d;
+    const direction = delta.map(x => x/Math.hypot(...delta));
+    const alongAxis = v => v.reduce((s,x,j) => s+x*direction[j], 0);
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < data.length; i += 3) {
+      const v = data.slice(i,i+3).map((x,j) => x-cap[j]);
+      const t = v.reduce((s,x,j) => s+x*axis[j], 0);
+      const tip = alongAxis(v);
+      low = Math.min(low,tip); high = Math.max(high,tip);
+      const along = Math.max(0,Math.min(t,length));
+      const radius = Math.hypot(...v.map((x,j) => x-along*axis[j]));
+      metrics.maxBufferGU = Math.max(metrics.maxBufferGU, Math.abs(radius-r));
+      metrics.shellVertices++;
+    }
+    metrics.maxBufferGU = Math.max(metrics.maxBufferGU, Math.abs(low+r), Math.abs(high-alongAxis(d)-r));
+    assert(metrics.maxBufferGU < (reference.axes ? .005 : .001), bone+' surface error '+metrics.maxBufferGU);
+  }
+  await inspectViews('havok');
+}
+
+async function inspectViews(layer) {
+  await points();
+  await draw("mb.invoke('orbit',47,29);mb.invoke('zoom',1.1);mb.invoke('pan',.1,-.2)");
+  await points();
+  await draw("mb.invoke('orbit',-118,-47)");
+  await points();
+  const toggle = () => draw(`ep.layerBoxes.${layer}.click()`);
+  await toggle();
+  if (layer === 'havok') assert(await page('!mb.renderer._colliderChunks(b).length'));
+  assert(await page(`!ep.overlay.querySelector("[data-physics=${layer}],[data-points=${layer}]")`));
+  await toggle();
+  await points();
 }
 
 async function physics() {
@@ -174,7 +347,7 @@ async function physics() {
   await draw("mb.workspace.modeButtons.get('physics').click();tab('havok')");
   await mesh();
   assert.deepEqual(await layers(), [true,true,true]);
-  await download("Array.from(ep.root.querySelectorAll('button')).find(x=>x.textContent===T.edSkeleton).click()", 'morphbench-skeleton.nif');
+  await saveSkeleton();
   await download("tab('cbpc');ep.saveConfig.click()", 'CBPCollisionConfig.txt');
   await download("tab('fsmp');ep.saveConfig.click()", 'MBHand.xml');
   await draw("tab('havok')");
@@ -200,8 +373,11 @@ async function sdk() {
 
 try {
   await connect();
-  await physics();
-  metrics.sdk = await sdk();
+  if (reference.creature) await creature();
+  else {
+    await physics();
+    metrics.sdk = await sdk();
+  }
   assert.deepEqual(errors, []);
   console.log(JSON.stringify(metrics));
 } finally {

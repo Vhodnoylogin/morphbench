@@ -275,7 +275,7 @@ def _cbpc(text, result, group, field):
             if section.lower() == "affectednodes":
                 name = re.split(r"[,()]", name, maxsplit=1)[0].strip()
             if name and section == role_sections[section.lower()]:
-                declared.setdefault(name, []).append(number)
+                declared.setdefault(name, []).append((number, section))
             cursor += len(raw)
             continue
         if section and section.lower() not in non_geometry and contact.fullmatch(line):
@@ -365,8 +365,10 @@ def _cbpc(text, result, group, field):
             context = "ambiguous_role"
         elif not declarations:
             context = "undeclared_node"
-        elif declarations[0] > shape["line"]:
+        elif declarations[0][0] > shape["line"]:
             context = "late_role_declaration"
+        elif declarations[0][1] == "ColliderNodes" and shape["node"] == "NPC Root [Root]":
+            context = "ground_reference"
         else:
             context = "declared"
         shape["contact_context"] = context
@@ -460,7 +462,7 @@ def _contact_wire(endpoints, segments, world, row):
 
 
 CONTEXT_HOLDS = ("actor_specific_config", "nondefault_scale_weight", "ambiguous_role",
-                          "undeclared_node", "late_role_declaration")
+                 "undeclared_node", "late_role_declaration", "ground_reference")
 
 
 def project_contact(preview, row, context_override, contact_segments):
@@ -487,7 +489,10 @@ def project_contact(preview, row, context_override, contact_segments):
         context = "nondefault_scale_weight"
     if context in CONTEXT_HOLDS:
         row.update(status="withheld_configured_context", contact_context=context)
-        preview.warning("contact_context_withheld", t("physicsw.contactContextWithheld"), row["id"])
+        if context == "ground_reference":
+            preview.warning(context, t("physicsw.groundReference"), row["id"])
+        else:
+            preview.warning("contact_context_withheld", t("physicsw.contactContextWithheld"), row["id"])
         return
     node = node_matrix(preview.frames.get(name))
     if node is None:

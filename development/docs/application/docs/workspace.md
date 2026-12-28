@@ -133,6 +133,19 @@ The FSMP tab shows explicit FSMP XML links attached to the loaded NIF scene.
 They remain visible before an XML is imported. Open a preview document explicitly.
 The viewer compares the imported filename with the names in the links. Windows
 or MO2 path resolution and runtime binding require separate verification.
+
+For a `per-vertex-shape` in FSMP 4.1.1, adjust `margin` and the bone's
+`margin-multiplier` to change the contact surface. The radius of a sphere
+declared on a bone is a separate setting. FSMP reads `penetration` for
+`per-triangle-shape` only. Imported vertex shapes keep this field with
+a warning. New vertex shapes omit it.
+
+For example, a vertex with a single weight of 1, `margin=0.8`,
+`margin-multiplier=0.5` and a bone scale of 1.2 has a radius of 0.48 game
+units. When comparing two such surfaces, use the sum of both radii.
+The position at collision detection depends on the pose and velocity at
+that physics substep. The final pose of the frame can give a different gap.
+
 When switching models in the same browser tab, the open FSMP XML, CBPC TXT and applied
 edits follow the session. If the new NIF differs, the panel identifies the
 model that was open at import. The ranges still preview the open document.
@@ -160,9 +173,11 @@ angular arcs are visual glyphs in radians, with a visual radius. Preview compare
 in Float32. A lower limit above its upper
 limit means an unconstrained axis; equal limits mean a locked axis. Missing limits, unresolved
 defaults/inheritance (including external `template` references) and unsupported frame or constraint semantics warn and withhold the
-affected preview. Patterns that require expansion withhold the ranges. A nonidentity or
-unresolved center-of-mass transform on the body selected by the authored frame keeps its range
-table and withholds the spatial guide. A transform on the partner body leaves the
+affected preview. Patterns that require expansion withhold the ranges. Translating the
+center of mass leaves the node-local joint frame unchanged. For comparison with a measured
+rigid-body frame, subtract the local center-of-mass translation from the joint origin
+before applying actor scale. If the anchor's center-of-mass transform includes a rotation
+or cannot be resolved, only the range table is shown. A transform on the partner body leaves the
 nominal guide at the authored anchor. Skeleton frames take priority. When a driver exists
 only in the selected mesh, its unique rest transform including the authored file root can
 supply a dashed guide. `mesh_guide` gives the source block, NIF digest, XML declaration,
@@ -242,6 +257,15 @@ The browser and API expose local endpoints and world endpoints for resolved reco
 Missing or unsupported frames and unresolved declaration contexts retain their status and show
 no shape in the viewport. A Configuration group filters its fields and wireframe. Ranges lists
 all records, independently of the Configuration filter.
+CBPC reserves `NPC Root [Root]` in `[ColliderNodes]` for the ground reference.
+The editor keeps its local numbers editable and omits the world collider.
+This rule requires an explicit collider declaration. It does not apply to an
+`[AffectedNodes]` entry or an isolated geometry snippet.
+
+For an offset player sphere on `NPC` in the tested Skyrim VR setup, use
+the third-person transform for comparison. The two player roots can
+share an origin and have different rotations. Check a point away from
+the origin. Verify the transform separately for hands and custom nodes.
 
 CBPC dynamic parameters remain raw settings. Offset clamps are neither final displacement nor
 direct angle limits. Linear/rotation factors, forces, actor selection, collision response

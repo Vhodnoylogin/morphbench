@@ -197,10 +197,15 @@ console.log(JSON.stringify({cancelled,empty,downloads:downloads.length,urls:urls
 
     def test_timeout_suppresses_late_authorization_and_allows_explicit_retry(self):
         result = self.run_js(r"""
-const c=setup();c.bench.settings.addonExportAuthorizeTimeoutMs=5;await c.prepare();const record=c.manager.record;
+const c=setup(),settings=c.bench.settings,normal=settings.addonExportAuthorizeTimeoutMs;
+const prepared=await c.prepare(),record=c.manager.record;
+if(!record)throw Error("Fixture preparation failed: "+JSON.stringify(prepared));
+// Only the deliberately stalled download uses the short deadline. Initial timeout has its own test.
+settings.addonExportAuthorizeTimeoutMs=5;
 const gate=deferred();c.hook=()=>gate.promise;await c.manager.download(record,{isTrusted:true});
 const afterTimeout={downloads:downloads.length,busy:record.busy,enabled:!record.download.disabled,status:record.status.textContent};
 gate.resolve();await delay(0);const afterLate=downloads.length;c.hook=null;
+settings.addonExportAuthorizeTimeoutMs=normal;
 await c.manager.download(record,{isTrusted:true});
 console.log(JSON.stringify({afterTimeout,afterLate,downloads:downloads.length}));
 """)

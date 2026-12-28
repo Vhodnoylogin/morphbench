@@ -197,9 +197,17 @@ class TestSMP(Fixture):
         self.assertEqual(first.find("linearStiffness").get("x"), "250")
         self.assertEqual([s.get("name") for s in root.findall("per-vertex-shape")], ["body", "fur"])
         self.assertEqual(root.find("per-vertex-shape").find("tag").text, "body")
+        for shape in root.findall("per-vertex-shape"):
+            self.assertEqual(float(shape.findtext("margin")), self.bench.cfg["smpMargin"])
+            self.assertIsNone(shape.find("penetration"))
         body_xml = out.split("-->", 1)[1]
         self.assertNotIn("EarL", body_xml)
         self.assertNotIn("Spike", body_xml)
+
+    def test_legacy_penetration_setting_does_not_change_the_generated_vertex_shell(self):
+        initial = self.text()
+        self.bench.cfg.set("smpPenetration", .88)
+        self.assertEqual(self.text(), initial)
 
     def test_header_names_every_assignment(self):
         head = self.text().split("-->", 1)[0]

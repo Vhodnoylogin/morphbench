@@ -271,20 +271,27 @@ class ReferenceTests(HkxCase):
         self.assertNotIn("setup_node_joint_frames", row)
         self.assert_mirror()
 
-    def test_own_generated_identity_centres_are_editable_and_reversible(self):
+    def test_translated_centre_keeps_node_frames_until_the_basis_rotates(self):
         self.bench.open_ragdoll(self.write(skeleton()))
         text = "\n".join(["<system>", *bone_lines("A", 1, self.cfg), *bone_lines("B", 1, self.cfg),
                           *constraint_lines("A", "B", self.cfg), "</system>"])
         initial = self.preview(text)
         row, = initial["records"]
         self.assertIn("setup_on_nif", row)
-        field = row["anchor_com"][0]
-        self.bench.physics_set(field, 1)
+        fields = row["anchor_com"]
+        self.bench.physics_update(dict(zip(fields[:3], (.25, -.125, .375))))
+        offset = self.bench.physics_envelopes()
+        for key in ("world_origin", "world_axes", "setup_on_nif", "setup_node_joint_frames", "rest_node_joint_frames"):
+            self.assertEqual(offset["records"][0][key], row[key])
+        self.assertEqual(offset["lines"], initial["lines"])
+        self.assertNotIn("body_offset", [warning["code"] for warning in offset["warnings"]])
+        self.assert_mirror()
+        self.bench.physics_set(fields[3], .5)
         result = self.bench.physics_envelopes()
         self.assertNotIn("setup_on_nif", result["records"][0])
         self.assertIn("body_offset", [warning["code"] for warning in result["warnings"]])
         self.assert_mirror()
-        self.bench.physics_set(field, 0)
+        self.bench.physics_update(dict.fromkeys(fields[:4], 0))
         self.assertEqual(self.bench.physics_envelopes(), initial)
         self.assert_mirror()
 

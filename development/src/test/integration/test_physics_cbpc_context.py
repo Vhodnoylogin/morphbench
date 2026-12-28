@@ -9,6 +9,7 @@ from presenters.physics_document import parse_document
 
 
 EAR = "NPC EarR [EarR]Bone01"
+ROOT = "NPC Root [Root]"
 FRAME = [[1, 0, 0, 12], [0, 1, 0, 20], [0, 0, 1, 30], [0, 0, 0, 1]]
 CAPSULE = f"[{EAR}]\r\n1,2,3,4 & 5,6,7,4\r\n"
 ROLE = f"[AffectedNodes]\r\n{EAR}(@)\r\n"
@@ -17,11 +18,29 @@ ROLE = f"[AffectedNodes]\r\n{EAR}(@)\r\n"
 def project(text):
     document = parse_document("cbpc", text)
     owner = PhysicsWorkspace(document)
-    projected = owner.envelopes({EAR: FRAME}, weight=50)
+    projected = owner.envelopes({EAR: FRAME, ROOT: FRAME}, weight=50)
     return document, owner, projected
 
 
 class TestCBPCContext(unittest.TestCase):
+    def test_only_the_declared_ground_collider_is_a_reserved_reference(self):
+        for header in ("", f"[AffectedNodes]\n{ROOT}\n", f"[ColliderNodes]\n{ROOT}\n"):
+            with self.subTest(header=header):
+                source = header + f"[{ROOT}]\n1,2,3,4 # keep local text\n"
+                _, owner, result = project(source)
+                row, = result["records"]
+                if header.startswith("[ColliderNodes]"):
+                    self.assertEqual(row["contact_context"], "ground_reference")
+                    self.assertEqual(row["local_endpoints"], [[1, 2, 3, 4]])
+                    self.assertIsNone(row["world_endpoints"])
+                    self.assertFalse(result["lines"])
+                    self.assertIn("ground_reference", [w["code"] for w in result["warnings"]])
+                else:
+                    self.assertEqual(row["status"], "resolved")
+                    self.assertTrue(result["lines"])
+                owner.set(row["geometry"]["low"][0][3], 7)
+                self.assertEqual(owner.export_text(), source.replace(",4 #", ",7 #"))
+
     def test_scoped_role_declarations_gate_world_placement(self):
         cases = (
             (CAPSULE, "source_snippet", True),
@@ -78,7 +97,8 @@ class TestCBPCContext(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js not available")
     def test_standalone_browser_matches_the_core_for_held_geometry(self):
-        source = ROLE + CAPSULE + CAPSULE.replace(f"[{EAR}]", f"[{EAR}]:.5", 1)
+        source = (ROLE + CAPSULE + CAPSULE.replace(f"[{EAR}]", f"[{EAR}]:.5", 1)
+                  + f"[ColliderNodes]\n{ROOT}\n[{ROOT}]:1\n0,0,0,4\n")
         document, owner, expected = project(source)
         script = r"""
 const input=require('fs').readFileSync(0,'utf8');
@@ -90,7 +110,7 @@ console.log(result);
 """
         locale = common.ROOT / "locale" / "en" / "physics_workspace.json"
         run = subprocess.run(["node", "-e", script, str(common.physics_kernel(self))],
-                             input=json.dumps({"doc": document, "frames": {EAR: FRAME},
+                             input=json.dumps({"doc": document, "frames": {EAR: FRAME, ROOT: FRAME},
                                                "texts": json.loads(locale.read_bytes())}),
                              text=True, encoding="utf-8", capture_output=True, check=True)
         self.assertEqual(json.loads(run.stdout), [expected, owner.export_text()])

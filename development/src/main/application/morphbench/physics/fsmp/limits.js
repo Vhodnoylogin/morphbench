@@ -124,7 +124,7 @@ function projectLimits({frames,mesh,meshBinding,reference,radius,segments,vector
   }
   if(Object.hasOwn(record,"anchor_com")) {
     const com=vector(record.anchor_com,7);
-    if(!com||com.slice(0,6).some(value=>value!==0)||!com[6]){warning("body_offset","physicsw.bodyOffset",record);return;}
+    if(!com||com.slice(3,6).some(value=>value!==0)||!com[6]){warning("body_offset","physicsw.bodyOffset",record);return;}
   }
   const frame=record.frame||{};
   const driver=typeof meshBinding==="string" && !Object.hasOwn(frames,frame.body) && Object.hasOwn(mesh.frames,frame.body)

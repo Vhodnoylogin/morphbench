@@ -1,6 +1,6 @@
 "use strict";
 // CBPC weight interpolation, contact bindings and configured wire surfaces.
-const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration"];
+const CONTACT_CONTEXT_HOLDS=["actor_specific_config","nondefault_scale_weight","ambiguous_role","undeclared_node","late_role_declaration","ground_reference"];
 
 function cbpcContactComponent(low, high, weight, mix, radius) {
   const lo = Math.fround(low), hi = Math.fround(high);
@@ -66,7 +66,12 @@ function projectContact({frames,weight,contactWeight,contactMix,contactContexts,
   const name=record.node;
   let context=record.contact_context;
   if(!CONTACT_CONTEXT_HOLDS.includes(context)&&contactContexts.get(name)==="nondefault_scale_weight")context="nondefault_scale_weight";
-  if(CONTACT_CONTEXT_HOLDS.includes(context)){Object.assign(row,{status:"withheld_configured_context",contact_context:context});warning("contact_context_withheld","physicsw.contactContextWithheld",record);return;}
+  if(CONTACT_CONTEXT_HOLDS.includes(context)){
+    Object.assign(row,{status:"withheld_configured_context",contact_context:context});
+    if(context==="ground_reference")warning(context,"physicsw.groundReference",record);
+    else warning("contact_context_withheld","physicsw.contactContextWithheld",record);
+    return;
+  }
   const node=physicsNodeMatrix(frames&&frames[name]);
   if(!node){row.status=frames&&Object.prototype.hasOwnProperty.call(frames,name)?"unsupported_frame":"unresolved_node";warning("missing_frame","physicsw.unresolvedContact",record,{name});return;}
   const scale=Math.sqrt([0,1,2].reduce((total,index)=>total+node[index][0]*node[index][0],0));

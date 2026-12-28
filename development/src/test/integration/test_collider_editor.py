@@ -400,6 +400,70 @@ class TestColliderEditorSave(unittest.TestCase):
         self.assertFalse(layout.direct_capsule(block, owner))
         self.assertFalse(layout.direct_capsule(block, other))
 
+    def test_rigid_body_data_is_not_a_second_shape_link(self):
+        layout = NifPatch(self.path)
+        block = self.bench.rig.body("A").capsules[0].block
+        owner, other = sorted((i for i, name in enumerate(layout.types) if name == "bhkRigidBody"),
+                              key=lambda i: not layout.direct_capsule(block, i))
+        # The wolf repeats a shape ID in other bodies at byte offsets 236 and 240.
+        offset = layout.offsets[other]
+        self.assertGreaterEqual(layout.sizes[other], 240)
+        struct.pack_into("<I", layout.raw, offset + 236, block)
+        self.assertTrue(layout.direct_capsule(block, owner))
+        # An unrecognised shape container could own the same child at this offset.
+        layout.types[other] = "bhkListShape"
+        self.assertFalse(layout.direct_capsule(block, owner))
+
+    def test_numeric_matches_in_joint_payloads_and_list_material_are_not_shape_links(self):
+        layout = NifPatch(self.path)
+        block = self.bench.rig.body("A").capsules[0].block
+        a, b = sorted((i for i, kind in enumerate(layout.types) if kind == "bhkRigidBody"),
+                      key=lambda i: not layout.direct_capsule(block, i))
+        other = self.bench.rig.body("B").capsules[0].block
+        self.assertEqual(layout.bs_version, 100)
+        # Append a block to the in-memory layout only. Keep both actual body links intact.
+        extra = layout.block_count
+        layout.offsets[extra] = len(layout.raw)
+        layout.types.append("")
+        layout.sizes.append(0)
+
+        def append(kind, data):
+            layout.types[extra] = kind
+            layout.sizes[extra] = len(data)
+            layout.raw[layout.offsets[extra]:] = data
+
+        for kind, size in (("bhkRagdollConstraint", 169), ("bhkLimitedHingeConstraint", 157)):
+            with self.subTest(kind=kind):
+                data = bytearray(size)
+                struct.pack_into("<4I", data, 0, 2, a, b, 1)
+                for pos in (39, 59, 123):
+                    struct.pack_into("<I", data, pos, block)
+                append(kind, data)
+                self.assertTrue(layout.direct_capsule(block, a))
+                append(kind, data[:-1])
+                self.assertFalse(layout.direct_capsule(block, a))
+                struct.pack_into("<I", data, 8, block)
+                append(kind, data)
+                self.assertFalse(layout.direct_capsule(block, a))
+
+        data = bytearray(44)
+        struct.pack_into("<II", data, 0, 1, other)
+        struct.pack_into("<I", data, 11, block)
+        struct.pack_into("<I", data, 36, 1)
+        append("bhkListShape", data)
+        self.assertTrue(layout.direct_capsule(block, a))
+        append("bhkUnknownContainer", data)
+        self.assertFalse(layout.direct_capsule(block, a))
+        append("bhkListShape", data)
+        layout.bs_version = 83
+        self.assertFalse(layout.direct_capsule(block, a))
+        layout.bs_version = 100
+        for pos, value in ((0, 0xFFFFFFFF), (36, 0), (4, block)):
+            changed = data.copy()
+            struct.pack_into("<I", changed, pos, value)
+            append("bhkListShape", changed)
+            self.assertFalse(layout.direct_capsule(block, a))
+
     def test_direct_capsule_retains_raw_radii_on_an_endpoint_edit(self):
         source = self._flat_source()
         nif = self.pynifly.NifFile(str(source))

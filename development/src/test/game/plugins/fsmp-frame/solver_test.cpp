@@ -1,4 +1,4 @@
-// Reproduce a single RF11/RF12 link and one RF22 contact per substep.
+// Reproduce the RF11/RF12 link with one RF22 contact per substep, and a separate P1 joint.
 // Inputs are in Skyrim game units, relative to the original RF11 centre.
 // The observed RF12 centre is reserved for the final check.
 #include <btBulletDynamicsCommon.h>
@@ -125,27 +125,67 @@ struct Result {
     float error, excess;
 };
 
+void place(btRigidBody& body, int index, const Body& source) {
+    body.setCollisionFlags(index == 1 ? 0 : btCollisionObject::CF_KINEMATIC_OBJECT);
+    body.setActivationState(DISABLE_DEACTIVATION);
+    body.setWorldTransform(source.pose.transform());
+    body.setInterpolationWorldTransform(source.pose.transform());
+    body.setLinearVelocity(source.velocity);
+    body.setAngularVelocity(source.angular);
+    body.updateInertiaTensor();
+    body.setCompanionId(-1);
+    body.setWorldArrayIndex(index);
+}
+
+btContactSolverInfo settings(Mode mode) {
+    btContactSolverInfo info;
+    info.m_friction = 0;
+    info.m_splitImpulse = true;
+    info.m_splitImpulsePenetrationThreshold = -.01f;
+    info.m_erp2 = mode == Mode::withoutContactCorrection ? 0 : .15f;
+    info.m_globalCfm = .001f;
+    info.m_restitutionVelocityThreshold = .2f;
+    info.m_solverMode = SOLVER_SIMD;
+    info.m_leastSquaresResidualThreshold = .0001f;
+    info.m_numIterations = 16;
+    info.m_erp = .2f;
+    return info;
+}
+
+void spring(btGeneric6DofSpring2Constraint& link, int i, float k, float damping) {
+    link.setStiffness(i, k, true);
+    link.setDamping(i, damping, true);
+    link.setEquilibriumPoint(i, 0);
+    link.enableSpring(i, true);
+    if (i < 3) {
+        link.setParam(BT_CONSTRAINT_STOP_ERP, .2f, i);
+        link.setParam(BT_CONSTRAINT_STOP_CFM, 0, i);
+        link.setParam(BT_CONSTRAINT_ERP, .9f, i);
+        link.setParam(BT_CONSTRAINT_CFM, 0, i);
+    }
+}
+
+template <std::size_t N>
+void advance(btCollisionObject* (&all)[N], btRigidBody& live, float h) {
+    for (auto object : all) {
+        auto& body = *static_cast<btRigidBody*>(object);
+        btTransform next;
+        btTransformUtil::integrateTransform(body.getWorldTransform(), body.getLinearVelocity(),
+                                            body.getAngularVelocity(), h, next);
+        if (object == &live) live.proceedToTransform(next);
+        else body.setWorldTransform(next);
+    }
+}
+
 Result replay(const Example& e, Mode mode) {
     btEmptyShape empty;
     btSphereShape shape(.98f * e.scale);
     btRigidBody base(0, nullptr, &empty), finger(0, nullptr, &shape);
     btRigidBody live(e.mass, nullptr, &shape, V(e.inertia, e.inertia, e.inertia));
     btCollisionObject* all[] = { &base, &live, &finger };
-    auto place = [&](int index, const Body& source) {
-        auto& body = *static_cast<btRigidBody*>(all[index]);
-        body.setCollisionFlags(index == 1 ? 0 : btCollisionObject::CF_KINEMATIC_OBJECT);
-        body.setActivationState(DISABLE_DEACTIVATION);
-        body.setWorldTransform(source.pose.transform());
-        body.setInterpolationWorldTransform(source.pose.transform());
-        body.setLinearVelocity(source.velocity);
-        body.setAngularVelocity(source.angular);
-        body.updateInertiaTensor();
-        body.setCompanionId(-1);
-        body.setWorldArrayIndex(index);
-    };
-    place(0, e.base);
-    place(1, e.receiver);
-    place(2, e.finger);
+    place(base, 0, e.base);
+    place(live, 1, e.receiver);
+    place(finger, 2, e.finger);
     live.setGravity(V(0, 0, -9.8f / .01425f * .05f));
     live.applyGravity();
     live.setDamping(.45f, .45f);
@@ -160,29 +200,10 @@ Result replay(const Example& e, Mode mode) {
     link.setAngularUpperLimit(angular);
     for (int i = 0; i < 6; ++i) {
         const float k = i < 3 ? e.scale * e.scale * e.scale : .5f * std::pow(e.scale, 5.f);
-        link.setStiffness(i, k, true);
-        link.setDamping(i, .45f, true);
-        link.setEquilibriumPoint(i, 0);
-        link.enableSpring(i, true);
-        if (i < 3) {
-            link.setParam(BT_CONSTRAINT_STOP_ERP, .2f, i);
-            link.setParam(BT_CONSTRAINT_STOP_CFM, 0, i);
-            link.setParam(BT_CONSTRAINT_ERP, .9f, i);
-            link.setParam(BT_CONSTRAINT_CFM, 0, i);
-        }
+        spring(link, i, k, .45f);
     }
 
-    btContactSolverInfo info;
-    info.m_friction = 0;
-    info.m_splitImpulse = true;
-    info.m_splitImpulsePenetrationThreshold = -.01f;
-    info.m_erp2 = mode == Mode::withoutContactCorrection ? 0 : .15f;
-    info.m_globalCfm = .001f;
-    info.m_restitutionVelocityThreshold = .2f;
-    info.m_solverMode = SOLVER_SIMD;
-    info.m_leastSquaresResidualThreshold = .0001f;
-    info.m_numIterations = 16;
-    info.m_erp = .2f;
+    auto info = settings(mode);
     btSequentialImpulseConstraintSolver solver;
     solver.prepareSolve(3, 1);
     for (int s = 0; s < e.steps; ++s) {
@@ -207,19 +228,69 @@ Result replay(const Example& e, Mode mode) {
         btTypedConstraint* constraint = &link;
         solver.solveGroup(all, 3, &pair, manifold.getNumContacts() != 0,
                           &constraint, 1, info, nullptr, nullptr);
-        for (auto object : all) {
-            auto& body = *static_cast<btRigidBody*>(object);
-            btTransform next;
-            btTransformUtil::integrateTransform(body.getWorldTransform(), body.getLinearVelocity(),
-                                                body.getAngularVelocity(), h, next);
-            if (object == &live) live.proceedToTransform(next);
-            else body.setWorldTransform(next);
-        }
+        advance(all, live, h);
     }
     solver.allSolved(info, nullptr);
     const V local = (base.getWorldTransform() * a).invXform((live.getWorldTransform() * b).getOrigin());
     const auto maxAxis = std::max({btFabs(local.x()), btFabs(local.y()), btFabs(local.z())});
     return {live.getWorldTransform().getOrigin().distance(e.observed), std::max(0.f, maxAxis - limit)};
+}
+
+// SE 20261228-022147-b8c216, PostStep 143. Isolated right P1 link, no contacts.
+// PreStep inputs only. Both local frames come from MorphBench 0.11.0 + XML COM.
+// PostStep origin and displacement are reserved as independent acceptance data.
+Result replayP1(float gravityFactor, bool withCentre) {
+    const Body parent{
+        {{-2536.48022f, 1518.24658f, 7063.11377f},
+         {-.346880078f, .543256521f, .764556408f},
+         {-.932461321f, -.28748858f, -.218783289f},
+         {.100945726f, -.788810909f, .606289744f}},
+        {2.72663999f, -3.4735651f, 10.9355659f}, {-.00458628545f, -.126708776f, .0865038335f}};
+    const Body moving{
+        {{-2533.64136f, 1517.06372f, 7053.72754f},
+         {-.346779227f, .542381048f, .765223503f},
+         {-.932503223f, -.287136436f, -.219067186f},
+         {.100905687f, -.789541245f, .605345011f}},
+        {3.93543959f, -3.87045121f, 12.4141655f}, {-.00468373206f, -.126571402f, .0779541358f}};
+    const Pose pivot{{0, 0, 0},
+                     {.992817521f, .0574035545f, .104967621f},
+                     {.0574035545f, .541221328f, -.838918533f},
+                     {-.104967621f, .838918533f, .534038849f}};
+    const V centre(-2.63282709e-6f, 1.32919884f, 1.49439991f);
+    const auto a = pivot.transform();
+    auto b = a;
+    b.setOrigin(V(0, -1, 0) - (withCentre ? centre : V(0, 0, 0)));
+
+    btEmptyShape empty;
+    btRigidBody base(0, nullptr, &empty), live(.05f, nullptr, &empty, V(.100f, .107f, .108f));
+    btCollisionObject* all[] = {&base, &live};
+    place(base, 0, parent);
+    place(live, 1, moving);
+    live.setGravity(V(0, 0, -9.8f / .01425f * gravityFactor));
+    live.applyGravity();
+    live.setDamping(.4f, .4f);
+    btGeneric6DofSpring2Constraint link(base, live, a, b, RO_XYZ);
+    link.setLinearLowerLimit(V(-.18f, -.18f, -10.f));
+    link.setLinearUpperLimit(V(.18f, .18f, .7f));
+    link.setAngularLowerLimit(V(0, 0, 0));
+    link.setAngularUpperLimit(V(0, 0, 0));
+    const float k[] = {18, 20, 4.1f, 72, 72, 72};
+    for (int i = 0; i < 6; ++i)
+        spring(link, i, k[i], i == 2 ? .8f : .65f);
+
+    auto info = settings(Mode::measured);
+    info.m_timeStep = 1.f / 60.f;
+    live.applyDamping(info.m_timeStep);
+    btSequentialImpulseConstraintSolver solver;
+    solver.prepareSolve(2, 0);
+    btTypedConstraint* constraint = &link;
+    solver.solveGroup(all, 2, nullptr, 0, &constraint, 1, info, nullptr, nullptr);
+    advance(all, live, info.m_timeStep);
+    solver.allSolved(info, nullptr);
+
+    const V observed(-2533.57666f, 1517.00366f, 7053.93066f);
+    const V local = (base.getWorldTransform() * a).invXform((live.getWorldTransform() * b).getOrigin());
+    return {live.getWorldTransform().getOrigin().distance(observed), -local.y() - .18f};
 }
 } // namespace
 
@@ -238,5 +309,12 @@ int main() {
             && removed.error > .1f && removed.excess < measured.excess
             && uncorrected.error > .02f;
     }
+    const auto p1 = replayP1(1, true);
+    const auto weightless = replayP1(0, true);
+    const auto unshifted = replayP1(1, false);
+    std::cout << "SE P1 error " << p1.error << " GU, Y excess " << p1.excess << " GU, without gravity "
+              << weightless.error << " GU error, without COM " << unshifted.error << " GU error\n";
+    ok &= p1.error < .001f && std::abs(p1.excess - .08926423f) < .001f
+        && weightless.error > .1f && unshifted.error > .2f;
     return ok ? 0 : 1;
 }

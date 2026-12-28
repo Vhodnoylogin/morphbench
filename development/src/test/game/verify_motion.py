@@ -44,8 +44,39 @@ def checked_window(data):
     return state
 
 
+def skin_weights(shape, names):
+    weights = np.zeros((len(shape.verts), len(names)))
+    for j, name in enumerate(names):
+        for i, w in shape.bones[name].weights.items():
+            weights[i, j] = w
+    return weights
+
+
+def checked_palette(g, shape, names):
+    """Require the exact NIF binding and leave missing transform slots out of the result."""
+    bones = g["bones"]
+    require(g["boneCount"] == len(bones) == len(names), "Different skin bone count")
+    palette = {}
+    missing = set(g.get("missingBoneNodes", ()))
+    absent = missing | set(g.get("missingBoneWorldTransforms", ()))
+    require(absent <= set(range(len(bones))) and g["skinStatus"] == ("partial" if absent else "available")
+            and g.get("transformCount", len(bones)) == len(bones) - len(absent), "Invalid bone slots")
+    for index, (name, b) in enumerate(zip(names, bones, strict=True)):
+        require(b["index"] == index and b["name"] == (None if index in missing else name)
+                and np.array_equal(matrix(b["skinToBone"]), shape.skin_to_bone[name]),
+                "Different binding")
+        if index in absent:
+            require(b["world"] is None and b["skinToWorldRows"] is None, "Ambiguous bone owner")
+            continue
+        world = palette[name] = matrix(b["world"])
+        expected = world[:3] @ shape.skin_to_bone[name]
+        require(b["nodeWorldMatches"] is True and np.shape(b["skinToWorldRows"]) == (12,) and np.allclose(
+            expected.ravel(), b["skinToWorldRows"], rtol=0, atol=.005), "Different skin frame")
+    return palette
+
+
 def check_stream(g, ids, raw, weights, signature):
-    """The pinned 3BA hand has one complete identity partition."""
+    """Accept a single complete identity partition in the pinned fixtures."""
     match, = g["matches"]
     part, = g["partitions"]
     n = len(raw)
@@ -54,12 +85,12 @@ def check_stream(g, ids, raw, weights, signature):
             and match["triangleCount"] == part["triangles"] == g["topology"]["triangleCount"]
             and g["topology"]["directFNV64"] == g["topology"]["mappedFNV64"] == signature
             and part["boneMap"] == list(range(weights.shape[1])) and part["selectedLocalRows"] == ids
-            and g["stream"]["indexSpace"] == "runtime_global", "Different hand topology or partition")
+            and g["stream"]["indexSpace"] == "runtime_global", "Different mesh topology or partition")
     rows = g["vertices"]
     require(g["vertexStatus"] == "available" and 0 < len(set(ids)) == len(ids) == g["vertexSamples"]
             and [r["index"] for r in rows] == ids and all(type(i) is int and 0 <= i < n for i in ids),
             "Missing or ambiguous vertex sample")
-    require(np.array_equal(raw[ids], [r["cpuPosition"] for r in rows]), "Different hand coordinates")
+    require(np.array_equal(raw[ids], [r["cpuPosition"] for r in rows]), "Different vertex coordinates")
     live = np.zeros_like(weights[ids])
     for i, row in enumerate(rows):
         bits = row["halfBits"]
@@ -73,17 +104,23 @@ def check_stream(g, ids, raw, weights, signature):
                 require(type(index) is int and 0 <= index < live.shape[1] and not live[i, index],
                         "Invalid skin bone index")
                 live[i, index] = weight
-    require(np.array_equal(live, weights[ids]), "Different hand weights")
+    require(np.array_equal(live, weights[ids]), "Different skin weights")
 
 
-def median_gap(vertices, ends, radius):
+def capsule_samples(vertices, ends, radius):
+    """Signed distances and closest positions along the segment, from 0 to 1."""
     a, b = ends
     v = b - a
     require(0 < v @ v < np.inf and 0 < radius < np.inf and len(vertices)
-            and np.isfinite(vertices).all(), "Invalid hand geometry")
+            and np.isfinite(vertices).all(), "Invalid capsule geometry")
     diff = vertices - a
-    closest = np.outer(np.clip((diff @ v) / (v @ v), 0, 1), v)
-    return float(np.median(np.linalg.norm(diff - closest, axis=1) - radius))
+    position = np.clip((diff @ v) / (v @ v), 0, 1)
+    return np.linalg.norm(diff - np.outer(position, v), axis=1) - radius, position
+
+
+def median_gap(vertices, ends, radius):
+    distances, _ = capsule_samples(vertices, ends, radius)
+    return float(np.median(distances))
 
 
 def hand_gaps(points, body, offset, scale):
@@ -199,34 +236,14 @@ class HandMotion:
         self.shape = bench.model.shape("Hands")
         self.names = list(self.shape.skin_to_bone)
         self.signature = topology(self.shape.tris)
-        self.weights = np.zeros((len(self.shape.verts), len(self.names)))
-        for j, name in enumerate(self.names):
-            for i, w in self.shape.bones[name].weights.items():
-                self.weights[i, j] = w
+        self.weights = skin_weights(self.shape, self.names)
         pure = np.count_nonzero(self.weights, axis=1) == 1
         self.palms = {n: np.flatnonzero(pure & (self.weights[:, self.names.index(n)] == 1)) for n in HANDS}
         require(all(len(palm) == 33 for palm in self.palms.values()), "Different palm selection")
 
     def replay(self, g):
-        bones = g["bones"]
-        require(g["boneCount"] == len(bones) == len(self.names), "Different skin bone count")
-        palette = {}
-        missing = set(g.get("missingBoneNodes", ()))
-        absent = missing | set(g.get("missingBoneWorldTransforms", ()))
-        require(absent <= set(range(len(bones))) and g["skinStatus"] == ("partial" if absent else "available")
-                and g.get("transformCount", len(bones)) == len(bones) - len(absent), "Invalid bone slots")
-        for index, (name, b) in enumerate(zip(self.names, bones, strict=True)):
-            require(b["index"] == index and b["name"] == (None if index in missing else name)
-                    and np.array_equal(matrix(b["skinToBone"]), self.shape.skin_to_bone[name]),
-                    "Different binding")
-            if index in absent:
-                require(b["world"] is None and b["skinToWorldRows"] is None, "Ambiguous bone owner")
-                continue
-            world = palette[name] = matrix(b["world"])
-            expected = world[:3] @ self.shape.skin_to_bone[name]
-            require(b["nodeWorldMatches"] is True and np.shape(b["skinToWorldRows"]) == (12,) and np.allclose(
-                expected.ravel(), b["skinToWorldRows"], rtol=0, atol=.005), "Different skin frame")
-        if absent:
+        palette = checked_palette(g, self.shape, self.names)
+        if len(palette) != len(self.names):
             # Keep the full-palette API strict. Only evaluate vertices entirely owned
             # by an observed hand. Missing finger slots cannot contribute to these.
             require(all(n in palette for n in self.palms)

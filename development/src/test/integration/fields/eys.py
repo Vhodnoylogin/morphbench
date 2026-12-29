@@ -5,16 +5,14 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from common import MorphBench, Config
-from morphbench.morphs.bodyslide import Library
-from morphbench.morphs.fields import dense, read_recipe
+HERE = Path(__file__).resolve().parent
 
 BODIES = {"himbo": "HIMBO - Body HP", "cbbe": "CBBE", "3ba": "3BA"}
 DETAIL = "EYS_ForearmTaper"
@@ -69,6 +67,7 @@ def prepare(proj, family, dest, title):
 
 
 def verify(proj, family, dest, builds, bench):
+    from morphbench.morphs.fields import dense, read_recipe
     editor = proj.editor.replay(read_recipe((dest / (family + ".json")).read_bytes()))
     shape = BODIES[family]
     rows = []
@@ -113,25 +112,55 @@ def verify(proj, family, dest, builds, bench):
     assert rows[0] == rows[1]
 
 
+def rebuild(proj, family, dest, bench, builder):
+    title = "MB Test " + family
+    overlay = builder.work / family
+    with ZipFile(dest / (family + ".zip")) as archive:
+        archive.extractall(overlay)
+    builder.install(overlay / "CalienteTools/BodySlide")
+    with (builder.bs / "SliderPresets" / f"MB-Test-{family}.xml").open("xb") as stream:
+        stream.write((dest / (family + ".xml")).read_bytes())
+    for label, group, preset in (("eys", "EYS " + family.upper(), builder.zero(family)),
+                                 ("mb", title, builder.zero(family)),
+                                 ("probe", title, "MB Probe " + family)):
+        builder.build(group, preset, builder.work / (label + "-" + family))
+    verify(proj, family, dest, builder.work, bench)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--check", type=Path)
+    parser.add_argument("--app", type=Path, default=HERE.parents[2] / "main/application")
+    parser.add_argument("--pynifly", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", type=Path)
+    mode.add_argument("--build", action="store_true", help="Also rebuild with private BodySlide 6.2.0")
     args = parser.parse_args()
+    sys.path.insert(0, str(args.app.resolve(strict=True)))
+    from morphbench import MorphBench, Config
+    from morphbench.morphs.bodyslide import Library
+    from build_local import LocalBuild
     dest = args.destination
     if not args.check:
         dest.mkdir()
-    bench = MorphBench(Config(dest / "settings.json"))
+    cfg = Config(dest / "settings.json")
+    if args.pynifly:
+        cfg._values["pynifly"] = str(args.pynifly.resolve(strict=True))
+    bench = MorphBench(cfg)
     library = Library([args.library])
     sets = library.catalog()
-    for family in BODIES:
-        [entry] = [p for p in sets if p["osp"].lower() == f"eys-{family}.osp"]
-        proj = library.open(**entry, cfg=bench.cfg)
-        if args.check:
-            verify(proj, family, dest, args.check, bench)
-        else:
-            prepare(proj, family, dest, "MB Test " + family)
+    with TemporaryDirectory(prefix="field-tests-") as tmp:
+        builder = LocalBuild(args.library, Path(tmp)) if args.build else None
+        for family in BODIES:
+            [entry] = [p for p in sets if p["osp"].lower() == f"eys-{family}.osp"]
+            proj = library.open(**entry, cfg=bench.cfg)
+            if args.check:
+                verify(proj, family, dest, args.check, bench)
+            else:
+                prepare(proj, family, dest, "MB Test " + family)
+                if builder:
+                    rebuild(proj, family, dest, bench, builder)
 
 
 if __name__ == "__main__":

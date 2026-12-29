@@ -117,10 +117,12 @@ class Contract(unittest.TestCase):
         trip.set_morphs("body", {"Wide": [(x * 1.4, y, z) for x, y, z in verts],
                                  "Tall": [(x, y, z * 1.3) for x, y, z in verts]}, verts)
         trip.set_morphs("fur", {"Wide": [(x * 1.4, y, z) for x, y, z in fur]}, fur)
-        # A shift below the reader's threshold: the file holds the morph, the morph holds
-        # nothing. That is what `empty` is for, and without one its rows cannot be checked.
-        trip.shapes["body"]["Flat"] = [[0, (0.00002, 0.0, 0.0)]]
+        # Even a small non-zero shift is an actual edit. Give the empty list command
+        # another TRI with a literal zero, as the vendor writer normalises by the peak.
+        trip.shapes["body"]["Fine"] = [[0, (0.00002, 0.0, 0.0)]]
         trip.write(str(tmp / "body.tri"))
+        cls.zero = tmp / "zero.tri"
+        cls.zero.write_bytes(b"PIRT\x01\x00\x04body\x01\x00\x04Flat" + bytes(6))
         cls.skeleton = common.write_skeleton(pynifly, tmp / "skeleton.nif", {
             "Tails": (5.0, ((0.0, 0.0, 0.0), (0.0, 0.0, 2.0), 1.0)),
             "TailBone01": (10.0, ((0.0, 0.0, 0.0), (0.0, 0.0, 2.0), 1.0)),
@@ -159,7 +161,7 @@ class Contract(unittest.TestCase):
             ("shapes", ["shapes", "--json", n]),
             ("bones", ["bones", "--json", n]),
             ("morphs", ["morphs", "--json", n]),
-            ("empty", ["empty", "--json", n]),
+            ("empty", ["empty", "--json", n, "--tri", str(self.zero)]),
             ("strain", ["strain", "--json", n]),
             ("budget", ["budget", "--json", n]),
             ("layers", ["layers", "--json", n, "--morph", "Wide"]),
@@ -175,6 +177,16 @@ class Contract(unittest.TestCase):
         for name, argv in cases:
             with self.subTest(command=name, argv=" ".join(argv[1:3])):
                 self.payload(name, argv)
+
+    def test_exact_zero_and_subthreshold_shifts_stay_distinct(self):
+        n = str(self.nif)
+        code, listing, _ = self.run_cli(["empty", "--json", n])
+        self.assertEqual((code, json.loads(listing)), (0, []))
+        rows = self.payload("morphs", ["morphs", "--json", n, "--morph", "Fine"])
+        self.assertEqual(rows[0]["vertices"], 1)
+        self.assertAlmostEqual(rows[0]["maxShift"], .00002, delta=1e-8)
+        rows = self.payload("empty", ["empty", "--json", n, "--tri", str(self.zero)])
+        self.assertEqual([row["morph"] for row in rows], ["Flat"])
 
     def test_missing_answers_a_list_of_names(self):
         """`missing` is the one command whose JSON is a list of plain strings, not of rows."""

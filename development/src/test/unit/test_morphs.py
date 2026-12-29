@@ -167,6 +167,8 @@ class TestDisplacementStats(unittest.TestCase):
             self.assertTrue(math.isclose(rows["Large"]["maxShift"], large_length, rel_tol=1e-15))
             self.assertTrue(math.isclose(rows["Large"]["meanShift"], (large_length + largest) / 2, rel_tol=1e-15))
             self.assertTrue(math.isclose(small_length, math.hypot(smallest, smallest), rel_tol=1e-15))
+            self.assertEqual(rows["Small"]["meanShift"], small_length)
+            self.assertEqual(rows["Small"]["maxShift"], small_length)
 
 
 class TestOutOfRangeAcrossFacade(unittest.TestCase):

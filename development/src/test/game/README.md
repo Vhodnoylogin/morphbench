@@ -1,5 +1,7 @@
 # Игровая сцена MorphBench
 
+[Изменение капсул PPB 3 и сверка их движения в Skyrim VR](plugins/ppb3/README.md).
+
 [Сопоставление волка и оборотня с игрой в SE и VR](fixtures/creature-physics.md).
 
 [Измерения 0.11.0 и повтор проверки HKX и NIF](fixtures/hand-physics/qualification-0.11.0.md).

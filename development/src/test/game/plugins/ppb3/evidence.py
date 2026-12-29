@@ -67,7 +67,9 @@ def extract(result):
                              sequence=sample["sequence"], epoch=sample["lifecycleEpoch"],
                              **{k: data[k] for k in (
                                  "actor", "base", "build", "producerFrame", "window",
-                                 "driven", "ready", "skeleton", "unitsPerMetre", "nodes", "capsules")}))
+                                 "driven", "ready", "skeleton", "unitsPerMetre", "nodes", "capsules")},
+                             animation=data.get("animation"), drive=data.get("drive"),
+                             race=data.get("race"), basePlugin=data.get("basePlugin"), baseLocalId=data.get("baseLocalId")))
     require(selected, "No PPB samples")
     return dict(schema=1, run=directory.name, pins=pins, observations=selected,
                 scenarioSha256=hashlib.sha256(scenario.read_bytes()).hexdigest())

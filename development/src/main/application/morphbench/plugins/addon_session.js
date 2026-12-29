@@ -76,6 +76,7 @@ Object.assign(BenchMirror.prototype, {
     // A compact component is transmitted only if its float32 reconstruction is exact.
     const encodings=new Set();
     for(const morph of this._sliders.keys()){
+      if(this.deltas[morph]?.[name]?.temporary){encodings.add("float32");continue;}
       const delta=this._payload.deltas?.[morph]?.[name];
       if(delta)encodings.add(delta.exactOffsets?"float32":"int16-exact");
     }

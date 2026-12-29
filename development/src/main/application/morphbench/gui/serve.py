@@ -294,7 +294,11 @@ class WebServer:
                     row["name"] == key for row in preview.catalog(root, with_morphs)):
                 raise RequestError(404, t("catalog.noEntryName", name=key, near=""))
             preview.open_entry(key, root, with_morphs)
-            return WebPage(preview).payload()
+            payload = WebPage(preview).payload()
+            if preview.morph_set is not None:
+                from ..morphs.fields import preview_source
+                payload["fieldSource"] = preview_source(preview.model, preview.morph_set)
+            return payload
 
     def api_root(self, query: Query) -> dict:
         """The server's root: name a new one, or ask which it is now."""

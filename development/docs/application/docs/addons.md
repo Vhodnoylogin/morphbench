@@ -627,6 +627,44 @@ if (host.capabilities.includes("previews.snapshot")) {
   fitting with transparent padding. A concurrent capture returns `captureBusy`. A missing
   render surface or context yields `captureUnavailable`. The host writes no image files.
 
+## Editing a preview field
+
+Check `host.info.capabilities` for each `previews.fields.*` method. SDK v1
+uses the **snapshot** revision for every call. The example assumes an open
+preview and the actual shape and slider names from that model.
+
+```js
+const {previews} = MorphbenchAddon;
+const {revision} = await previews.snapshot({previews: [preview], include: ["morphs"]});
+const key = {preview, shape, morph, revision};
+const {indices, deltas} = await previews.fields.get(key);
+for (let i = 0; i < deltas.length; i++) deltas[i] *= 0.75;
+const saved = await previews.fields.apply({...key, indices, deltas});
+const {recipe} = await previews.fields.recipe({preview, revision: saved.revision});
+await previews.fields.reset({preview, revision: saved.revision});
+```
+
+- `get` accepts `source: "base"` or `"effective"` (default), even at a zero
+  coefficient. It returns copies of sorted indices and flat XYZ triples per +1,
+  decoded to float32 in unposed **shape** coordinates. Only exact zero vectors are
+  omitted. Geometry snapshots remain in model space. The response includes
+  `vertexCount`, `shapeBlock`, `topology`, `nifSha256` and `triSha256`.
+- `apply` replaces one complete field. Omitted vertices become zero. For an atomic
+  edit of several parts send `{preview,revision,updates:[{shape,morph,indices,deltas}, ...]}`.
+  Require ascending unique indices and exactly three finite components per row.
+  Set `create:true` only for a field absent on this shape. New channels start at
+  zero. The same channel on multiple shapes shares one coefficient. See
+  `host.info.fieldLimits` for the maximum fields and total vertices per overlay.
+- On success `apply` and `reset` return the new snapshot revision and invalidate
+  the pair's prior `inputRevision`. Reapply `previews.morphs.batch` with a higher
+  input revision. Handle `staleRevision` by re-reading the pair. Missing or
+  ambiguous source data gives `unavailableFieldSource`. Do not reuse indices.
+- `reset` restores one edited shape/morph pair, or the whole preview if both
+  names are omitted. `morphs.reset` only zeroes coefficients. Closing the
+  preview discards temporary fields. `recipe` returns a portable record of
+  replacements on this built NIF/TRI. It contains no source paths and cannot
+  be applied to a BodySlide project before Zap.
+
 ## Add-on session data
 
 The host page stores one JSON value per add-on ID in its own `sessionStorage`; the opaque

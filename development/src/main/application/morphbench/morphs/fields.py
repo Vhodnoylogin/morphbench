@@ -8,7 +8,7 @@ from hashlib import file_digest
 import numpy as np
 
 from . import Morph
-from .field_geometry import FieldMesh, axis, keys, number
+from .field_geometry import FieldMesh, axis, fingerprint, keys, number
 
 
 def name(value):
@@ -65,6 +65,30 @@ def source_id(model, morphs):
     return {"nifSha256": model.source_sha256, "triSha256": morphs.source_sha256}
 
 
+def identity(basis, sources, shapes):
+    return {"format": "morphbench.fields", "version": 1, "basis": basis,
+            "sources": copy.deepcopy(sources), "shapes": shapes}
+
+
+def preview_source(model, morphs):
+    """Do not turn a clipped TRI stream into an apparently complete editable field."""
+    if not model.source_sha256 or not morphs.source_sha256 or model.duplicate_shape_names:
+        return None
+    shapes, fields = {}, {}
+    for s, sh in model.shapes.items():
+        if not sh.vertex_count:
+            continue
+        shapes[s] = {**fingerprint(sh.verts, sh.tris), "block": sh.block}
+        fields[s] = []
+        for key, record in morphs.by_shape.get(s, {}).items():
+            ids = record.indices
+            if (ids.size and (ids.max() >= sh.vertex_count or ids.min() < 0
+                              or len(np.unique(ids)) != len(ids) or not np.isfinite(record.offsets).all())):
+                return None
+            fields[s].append(key)
+    return {"identity": identity("built", source_id(model, morphs), shapes), "fields": fields}
+
+
 class FieldEditor:
     """Edits never mutate the source model, active slider values or the supplied fields."""
 
@@ -76,9 +100,8 @@ class FieldEditor:
         if not self.meshes:
             raise ValueError("No editable shape")
         self.base = {s: dict(fields.get(s, {})) for s in self.meshes}
-        self.identity = {"format": "morphbench.fields", "version": 1, "basis": basis,
-                         "sources": copy.deepcopy(sources),
-                         "shapes": {s: {**m.identity, "block": model.shapes[s].block} for s, m in self.meshes.items()}}
+        self.identity = identity(basis, sources, {
+            s: {**m.identity, "block": model.shapes[s].block} for s, m in self.meshes.items()})
         self._paths = dict(paths or {})
         self._edits = {}
         self._history = []

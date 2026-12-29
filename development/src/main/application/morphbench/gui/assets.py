@@ -56,6 +56,7 @@ SOURCES = {"js/" + Path(path).name: path for path in (
     "physics/havok/ppb_panel.js",
     "physics/editor_panel.js",
     "gui/app.js",
+    "plugins/addon_fields.js",
     "plugins/addon_preview_host.js",
     "plugins/addon_exports.js",
     "plugins/addons.js",

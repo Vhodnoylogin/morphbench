@@ -120,7 +120,7 @@ class TestAddonPreviews(unittest.TestCase):
 
     def run_js(self, code):
         sources = "\n".join(common.script(name).read_text(encoding="utf-8")
-                            for name in ("addon_session.js", "addons.js"))
+                            for name in ("addon_session.js", "addon_fields.js", "addons.js"))
         program = sources + "\n" + PLATFORM + "\n(async()=>{\n" + code
         program += "\n})().catch(error=>{console.error(error);process.exitCode=1;});\n"
         return run_browser(self, self.tmp.name, self.payload, program, other=self.other)
@@ -707,6 +707,84 @@ console.log(JSON.stringify({ignored:reply===undefined,items:c.manager.items.size
         self.assertIsNone(result["stage"])
         self.assertFalse(result["active"])
         self.assertTrue(result["mainUnchanged"])
+
+    def test_sparse_field_transactions_and_python_replay(self):
+        from morphbench.morphs.fields import preview_source
+        import numpy as np
+        self.bench.model.source_sha256 = "a"*64
+        self.bench.morph_set.source_sha256 = "b"*64
+        self.payload["fieldSource"] = preview_source(self.bench.model, self.bench.morph_set)
+        result = self.run_js(r"""
+const assert=require("node:assert/strict"),c=setup(),a=await c.create(HUMAN),b=await c.create(HUMAN);
+const previews=[a,b],values={Up:1},updates=previews.map(preview=>({preview,values}));
+const info=(await c.request("host.info")).result;
+assert(info.capabilities.includes("previews.fields.apply"));
+const snap=async (args={})=>c.request("previews.snapshot",{previews,include:["geometry","morphs","view"],...args});
+await c.request("previews.morphs.batch",{inputRevision:42,updates});
+const initial=(await snap({inputRevision:42})).result;
+const field=(action,args)=>c.request("previews.fields."+action,{preview:b,revision:c.manager.revision,...args});
+const pair={shape:"body",morph:"Up"};
+const original=(await field("get",pair)).result;
+assert(original.indices.length>0);
+assert.equal(original.deltas[2],1);
+const at=original.indices[0],doubled={...pair,indices:[at],deltas:[0,0,2]};
+const batch=[doubled,{...doubled,shape:"fur",deltas:[0,0,3]}];
+for(const row of [
+  {indices:[at,at],deltas:Array(6).fill(0)},{indices:[2,1],deltas:Array(6).fill(0)},
+  {indices:[-1]},{indices:[.2]},{indices:[original.vertexCount]},{indices:new Array(1)},
+  {deltas:[1,2]},{deltas:[1,2,3,4]},{deltas:[1,2,"0"]},{deltas:[1,2,NaN]},
+  {deltas:[1,2,Infinity]},{deltas:[1,2,1e42]},{shape:"missing"},{morph:"typo"},
+  {morph:"Up",create:true},{create:1},{unknown:true}
+]){
+  const r=await field("apply",{updates:[batch[0],{...batch[1],...row}]});
+  assert(r.error,JSON.stringify(row));
+  assert.deepEqual((await snap({inputRevision:42})).result,initial);
+}
+assert((await field("apply",{updates:[doubled,doubled]})).error);
+assert((await field("apply",{updates:Array(info.fieldLimits.maxFields+1).fill(doubled)})).error);
+const surface=c.manager.target(b).surface;
+surface.draw=()=>{throw Error("GPU failure");};
+assert((await field("apply",{updates:batch})).error);
+delete surface.draw;
+assert.deepEqual((await snap({inputRevision:42})).result,initial);
+assert.deepEqual((await field("get",pair)).result,original);
+const applied=(await field("apply",{updates:batch})).result;
+assert.equal(applied.revision,initial.revision+1);
+assert.equal((await field("reset",{revision:initial.revision})).error.code,"staleRevision");
+assert.equal((await snap({inputRevision:42})).error.code,"staleRevision");
+assert.equal((await snap({revision:initial.revision})).error.code,"staleRevision");
+const after=(await snap()).result;
+assert.deepEqual(after.previews[0].shapes,initial.previews[0].shapes);
+assert.deepEqual(after.previews[1].view,initial.previews[1].view);
+assert.deepEqual(after.previews[1].morphs.values,values);
+const right=after.previews[1],body=right.shapes.find(s=>s.name==="body");
+assert.equal(body.vertices[at*3+2]-body.baseVertices[at*3+2],2);
+assert.equal((await field("get",{...pair,source:"base"})).result.deltas[2],1);
+assert.equal((await field("get",pair)).result.deltas[2],2);
+await field("apply",doubled);
+assert.deepEqual((await snap()).result.previews[1].shapes,right.shapes);
+await field("apply",{...doubled,morph:"New",create:true});
+assert(!Object.hasOwn((await snap()).result.previews[1].morphs.values,"New"));
+const exported=(await field("recipe",{})).result;
+await c.request("previews.morphs.reset",{preview:b});
+assert.equal((await field("get",pair)).result.deltas[2],2);
+await field("reset",pair);
+assert.equal((await field("get",pair)).result.deltas[2],1);
+assert.equal((await field("get",{...pair,shape:"fur"})).result.deltas[2],3);
+await field("reset",{});
+assert((await field("get",{...pair,morph:"New"})).error);
+await c.request("previews.morphs.batch",{inputRevision:43,updates});
+assert.deepEqual((await snap()).result.previews[1].shapes,initial.previews[1].shapes);
+assert.equal(c.before,c.snapshot());
+await c.request("previews.close",{preview:b});
+assert.equal((await field("get",pair)).error.code,"unknownPreview");
+console.log(JSON.stringify({at,recipe:exported.recipe}));
+""")
+        editor = self.bench.field_editor()
+        editor.check_files = lambda: None  # synthetic in-memory model
+        editor.replay(result["recipe"])
+        np.testing.assert_equal(editor.delta("body", "New")[result["at"]], [0, 0, 2])
+        np.testing.assert_equal(editor.delta("fur", "Up")[result["at"]], [0, 0, 3])
 
     def test_capabilities_limits_and_legacy_targets_keep_original_contract(self):
         result = self.run_js(r"""

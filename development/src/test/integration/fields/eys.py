@@ -1,0 +1,138 @@
+"""Opt-in round trip on local NeverNude EYS projects. No third-party assets in Git."""
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common import MorphBench, Config
+from morphbench.morphs.bodyslide import Library
+from morphbench.morphs.fields import dense, read_recipe
+
+BODIES = {"himbo": "HIMBO - Body HP", "cbbe": "CBBE", "3ba": "3BA"}
+DETAIL = "EYS_ForearmTaper"
+FOREARM = {"mirror": True, "protect": "joins", "fade": 2.35,
+           "axis": {"start": [26.9, .2, 77], "end": [20.24, -4.77, 89.97], "radius": 7.5,
+                    "feather": .36, "ramp": .22}}
+ELBOW = {"mirror": True, "protect": "joins",
+         "strokes": [{"points": [[20.24, -4.77, 89.97]], "radius": 6, "feather": .9}]}
+
+
+def operations(editor, family):
+    shape = BODIES[family]
+    stock = "ArmsFore" if family == "himbo" else "ForearmSize"
+    edits = [
+        dict(op="gain", shape=shape, morph=stock, mask=ELBOW, amount=-.26 if family == "himbo" else -.08),
+        dict(op="split", shape=shape, morph=DETAIL, mask=FOREARM, inside="MB_Arm", outside="MB_Rest"),
+        dict(op="radial", shape=shape, morph=stock, mask=FOREARM, amount=-.035, target="MB_Taper"),
+        dict(op="mix", shape=shape, morph=DETAIL, other="MB_Taper", amount=.25, target="MB_Mix"),
+        dict(op="smooth", shape=shape, morph="MB_Mix", steps=2, mask=FOREARM, amount=.35)]
+    for part in editor.meshes:
+        if "EYS_RibContour" in editor.names(part):
+            edits.append(dict(op="gain", shape=part, morph="EYS_RibContour", amount=-.1,
+                              mask={"protect": "joins"}))
+    return edits
+
+
+def prepare(proj, family, dest, title):
+    editor = proj.editor
+    shape = BODIES[family]
+    editor.apply(operations(editor, family))
+    split = editor.delta(shape, "MB_Arm") + editor.delta(shape, "MB_Rest")
+    np.testing.assert_allclose(split, editor.delta(shape, DETAIL), rtol=1e-6, atol=1e-7)
+    assert editor.preview(shape, "MB_Taper", protection="joins")["metrics"]["joinShift"] == 0
+    filename = dest / (family + ".zip")
+    proj.export(title, filename)
+    with ZipFile(filename) as archive:
+        assert sorted(Path(n).suffix for n in archive.namelist()) == [".osd", ".osp", ".xml"]
+        assert all(n.startswith("CalienteTools/BodySlide/") for n in archive.namelist())
+    recipe = editor.recipe()
+    with (dest / (family + ".json")).open("x", encoding="utf-8") as f:
+        json.dump(recipe, f)
+    assert editor.replay(recipe).recipe() == recipe
+    assert proj.archive(title) == filename.read_bytes()
+    root = ET.Element("SliderPresets")
+    preset = ET.SubElement(root, "Preset", name=f"MB Probe {family}", set=title)
+    ET.SubElement(preset, "Group", name=title)
+    for size, value in (("small", "45"), ("big", "100")):
+        ET.SubElement(preset, "SetSlider", name="MB_Taper", size=size, value=value)
+    with (dest / (family + ".xml")).open("xb") as stream:
+        ET.ElementTree(root).write(stream, encoding="utf-8", xml_declaration=True)
+    print(family, "prepared", len(editor.changed), "fields", sha256(filename.read_bytes()).hexdigest()[:16])
+
+
+def verify(proj, family, dest, builds, bench):
+    editor = proj.editor.replay(read_recipe((dest / (family + ".json")).read_bytes()))
+    shape = BODIES[family]
+    rows = []
+    for weight in (0, 100):
+        def built(label):
+            files = list((builds / (label + "-" + family)).rglob(f"*_{weight//100}.nif"))
+            assert len(files) == 1, files
+            return files[0]
+        original, neutral = built("eys"), built("mb")
+        assert original.read_bytes() == neutral.read_bytes(), family
+        bench.open(neutral)
+        report = proj.compare_trip(bench, weight)
+        tri_hash = bench.morph_set.source_sha256
+        final = bench.model.shape(shape)
+        # The ten real EYS fields are present after the edit, including links on clothing.
+        n = final.vertex_count
+        count = 0
+        for part in editor.meshes:
+            keep = proj.visible_rows(part, weight)
+            for key in editor.names(part):
+                if not key.startswith("EYS_"):
+                    continue
+                count += int(part == shape)
+                field = bench.morph_set.get(part, key)
+                delta = editor.delta(part, key)[keep]
+                if np.any(delta):
+                    assert field is not None
+                    np.testing.assert_allclose(dense(field, len(keep)), delta, atol=.0002, rtol=0)
+        assert count == 10
+        offsets = dense(bench.morph_set.get(shape, "MB_Taper"), n)
+        assert np.any(offsets)
+        bench.open(built("probe"))
+        assert tri_hash == bench.morph_set.source_sha256
+        actual = bench.model.shape(shape).verts - final.verts
+        expected = offsets * (.45 if weight == 0 else 1)
+        assert np.any(actual)
+        np.testing.assert_allclose(actual, expected, atol=.0002, rtol=0)
+        print(family, weight, "vertices", report[shape]["source"], n,
+              "max delta", max(err for record in report.values() for err in record.get("fields", {}).values()),
+              "max probe", float(np.abs(actual - expected).max()))
+        rows.append(tri_hash)
+    assert rows[0] == rows[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--check", type=Path)
+    args = parser.parse_args()
+    dest = args.destination
+    if not args.check:
+        dest.mkdir()
+    bench = MorphBench(Config(dest / "settings.json"))
+    library = Library([args.library])
+    sets = library.catalog()
+    for family in BODIES:
+        [entry] = [p for p in sets if p["osp"].lower() == f"eys-{family}.osp"]
+        proj = library.open(**entry, cfg=bench.cfg)
+        if args.check:
+            verify(proj, family, dest, args.check, bench)
+        else:
+            prepare(proj, family, dest, "MB Test " + family)
+
+
+if __name__ == "__main__":
+    main()

@@ -178,6 +178,32 @@ def cmd_morphs(args) -> int:
                 _columns("shape", "morph", "vertices", "maxShift", "meanShift", "bounds", maxShift="max", meanShift="mean"))
 
 
+def cmd_fields(args) -> int:
+    """Edit a local field session. A recipe never overwrites an input file."""
+    from morphbench.morphs.fields import read_recipe
+    editor = _bench(args).field_editor()
+    if args.recipe:
+        editor.replay(read_recipe(Path(args.recipe).read_bytes()))
+    for action in args.action:
+        editor.apply(read_recipe(action))
+    report = {**editor.identity, "fields": {s: editor.names(s) for s in editor.meshes},
+              "changed": list(editor.changed)}
+    if args.shape or args.morph or args.section or args.sparse:
+        if not (args.shape and args.morph):
+            raise ValueError(t("cli.err.fieldsSelection"))
+        report["metrics"] = editor.preview(
+            args.shape, args.morph, amount=args.amount, reference=args.reference,
+            section=read_recipe(args.section) if args.section else None)["metrics"]
+        if args.sparse:
+            report["field"] = editor.get(args.shape, args.morph)
+    if args.recipe_out:
+        editor.check_files()
+        content = _json_document(editor.recipe())
+        with Path(args.recipe_out).open("xb") as stream:
+            stream.write(content)
+    return _out(args, report, render=lambda data: json.dumps(data, ensure_ascii=False, indent=2))
+
+
 def cmd_empty(args) -> int:
     rows = _bench(args).empty_morphs()
     return _out(args, rows, _columns("shape", "morph"), t("cli.empty.noEmptyMorphs"))
@@ -908,6 +934,12 @@ COMMANDS = (
     _command("shapes", cmd_shapes),
     _command("bones", cmd_bones, args=(Arg("--shape"), Arg("--find"))),
     _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
+    _command("fields", cmd_fields, args=(
+        Arg("--shape"), Arg("--morph"), *_options("fields", "reference", "recipe", "recipe-out", "section"),
+        Arg("--amount", type=float, default=1., help_key="cli.opt.fields.amount"),
+        Arg("--sparse", action="store_true", help_key="cli.opt.fields.sparse"),
+        Arg("--action", action="append", default=[], help_key="cli.opt.fields.action"),
+    )),
     _command("empty", cmd_empty),
     _command("missing", cmd_missing, args=(Arg("names", nargs="+"),)),
     _command("strain", cmd_strain, args=(

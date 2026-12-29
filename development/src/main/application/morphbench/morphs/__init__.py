@@ -123,9 +123,14 @@ def _read_tri(reader, stream, path):
     return tri
 
 
-def _triangle_key(triangles):
-    """Indexed topology independent of face ordering and winding."""
-    ordered = np.sort(np.asarray(triangles, dtype=np.int64).reshape(-1, 3), axis=1)
+def _triangle_key(triangles, *, oriented=False):
+    """Ignore face order. Only the FRTRI association also ignores winding."""
+    faces = np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
+    if oriented:
+        order = (faces.argmin(axis=1)[:, None] + np.arange(3)) % 3
+        ordered = np.take_along_axis(faces, order, axis=1)
+    else:
+        ordered = np.sort(faces, axis=1)
     return ordered[np.lexsort(ordered.T[::-1])]
 
 

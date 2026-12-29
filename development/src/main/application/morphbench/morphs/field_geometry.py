@@ -116,6 +116,7 @@ class FieldMesh:
             raise ValueError("Invalid field mesh")
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
+        self._distances = {}
         self.identity = {"vertices": len(v), "triangles": len(f),
                          "positions": sha256(v.tobytes()).hexdigest(),
                          "topology": sha256(self.faces.tobytes()).hexdigest()}
@@ -142,17 +143,25 @@ class FieldMesh:
             raise ValueError("Expected joins, boundary or none")
         return np.isin(ids, boundary)
 
-    def mask(self, spec):
-        mask = spatial_mask(self.points, spec)
-        protected = self.boundary(spec.get("protect", "boundary"))
-        fade = number(spec.get("fade", 0.), low=0)
-        if fade and protected.any():
+    def _distance_to(self, protection, protected):
+        # Reference vertices and the two boundary selections are immutable.
+        # A slider drag can reuse distances even when the fade width changes.
+        if protection not in self._distances:
             anchors = np.unique(self.points[protected].round(3), axis=0)
-            distances = np.full(len(mask), np.inf)
+            distances = np.full(len(self.points), np.inf)
             for anchor in anchors:
                 diff = self.points - anchor
                 np.minimum(distances, np.einsum("ij,ij->i", diff, diff), out=distances)
-            mask *= _ease(np.sqrt(distances) / fade)
+            self._distances[protection] = np.sqrt(distances)
+        return self._distances[protection]
+
+    def mask(self, spec):
+        mask = spatial_mask(self.points, spec)
+        protection = spec.get("protect", "boundary")
+        protected = self.boundary(protection)
+        fade = number(spec.get("fade", 0.), low=0)
+        if fade and protected.any():
+            mask *= _ease(self._distance_to(protection, protected) / fade)
         mask[protected] = 0.
         return mask
 
@@ -172,7 +181,7 @@ class FieldMesh:
                 col += (neighbours[ids] - col) * weights * (degree[ids] > 0)
         return value
 
-    def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None):
+    def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None, visible=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""
         def normals(points):
             a, b, c = points[self.faces].transpose(1, 0, 2)
@@ -187,7 +196,7 @@ class FieldMesh:
         distances = np.linalg.norm(after - before, axis=1)
         result = {"inverted": inverted.tolist(), "collapsed": collapsed.tolist(),
                   "joinCount": int(joins.sum()), "joinShift": float(distances[joins].max(initial=0)),
-                  "maxShift": float(distances.max(initial=0))}
+                  "maxShift": float((distances if visible is None else distances[visible]).max(initial=0))}
         if section is not None:
             keys(section, ("origin", "normal"), ("radius",))
             origin, normal = vector(section["origin"]), vector(section["normal"])

@@ -118,6 +118,15 @@ class TestBodySlide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Source changed"):
             p.archive("Study")
 
+    def test_project_excludes_zapped_vertex_from_the_displayed_peak(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=-.5))
+        self.assertEqual(p.editor.preview("Body", "Width")["metrics"]["maxShift"], 1)
+        self.assertEqual(p.preview("Body", "Width", weight=100)["metrics"]["maxShift"], 0)
+        np.testing.assert_equal(p.editor.get("Body", "Width")["indices"], [4])
+        with self.assertRaises(ValueError):
+            p.preview("Body", "Width", weight=50)
+
     def test_xml_and_unsafe_paths(self):
         for text in ["../escape", "Body/../foo", "Data/", "NUL.nif", r"D:\target", "/root", r"\\share\foo"]:
             with self.subTest(path=text), self.assertRaises(ValueError):
@@ -143,6 +152,12 @@ class TestBodySlide(unittest.TestCase):
         after = common.Shape("Body", body.verts[keep], faces - (faces > 4), None, None, {})
         rebuilt = common.model(after, cloth)
         self.assertEqual(p.compare_build(rebuilt, 0)["Body"]["built"], 8)
+        after.tris[0] = np.roll(after.tris[0], 1)
+        self.assertEqual(p.compare_build(rebuilt, 0)["Body"]["built"], 8)
+        after.tris[0] = after.tris[0, ::-1]
+        with self.assertRaisesRegex(ValueError, "topology"):
+            p.compare_build(rebuilt, 0)
+        after.tris[0] = after.tris[0, ::-1]
         after.verts[0, 0] += .2
         with self.assertRaisesRegex(ValueError, "pose"):
             p.compare_build(rebuilt, 0)

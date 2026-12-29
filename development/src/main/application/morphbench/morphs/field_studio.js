@@ -37,7 +37,8 @@ class FieldStudio {
     u.redo.disabled=this.busy||this.pending||this.cursor===this.history.length;
     u.load.disabled=!available||this.busy;
     u.save.disabled=this.busy||this.pending||!this.cursor;
-    u.package.hidden=!this.project;
+    u.verify.hidden=u.package.hidden=!this.project;
+    u.verify.disabled=this.busy||this.pending;
     u.package.disabled=u.save.disabled;
     u.discard.disabled=!this.pending;
     u.apply.disabled=!available||!u.morph.value;
@@ -412,6 +413,21 @@ class FieldStudio {
       this.u.exportMsg.textContent="";
       this.status(T.fsOverlay);
     },this.u.exportMsg);
+  }
+  verifyProject() {
+    const u=this.u;
+    return this.exclusive(async()=>{
+      const nif=u.nif.value.trim(), weight=+u.endpoint.value;
+      const report=await this.request({op:"verify",id:this.ws.id,recipe:this.recipe(),nif,weight});
+      if(nif!==u.nif.value.trim()||weight!==+u.endpoint.value)return;
+      const values=Object.entries(report.shapes).map(([shape,x])=>el("p",{text:say(T.fsVerified,{
+        shape,n:x.source,k:x.built,base:fmtFieldError(x.maxError),
+        count:Object.keys(x.fields||{}).length,error:fmtFieldError(Math.max(0,...Object.values(x.fields||{})))
+      })}));
+      function fmtFieldError(n){return n?Number(n.toPrecision(5)):0;}
+      u.verifyMsg.replaceChildren(el("b",{text:T.fsMatch}),...values,
+        el("small",{text:"TRI · "+report.source.triSha256}));
+    },u.verifyMsg);
   }
   coefficient(value) {
     this.u.value.value=this.u.coeff.value=String(value);

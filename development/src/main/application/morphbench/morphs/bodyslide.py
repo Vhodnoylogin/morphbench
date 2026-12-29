@@ -121,6 +121,7 @@ class Library:
 class BodySlideProject:
     def __init__(self, library, project, cfg):
         self.project = project
+        self._library = library
         self.roots = library.roots
         self.folder = relative(project.findtext("DataFolder"))
         self.nif = relative(project.findtext("SourceFile"))
@@ -191,11 +192,12 @@ class BodySlideProject:
                       for path, digest in self.paths.items()}
         self.editor = FieldEditor(self.model, fields,
                                   {"project": project.get("name"), "nifSha256": self.model.source_sha256,
-                                   "files": self.files}, basis="bodySlideSource", paths=self.paths)
+                                   "files": self.files, "targets": self.targets},
+                                  basis="bodySlideSource", paths=self.paths)
 
     def visible_rows(self, shape, weight):
         """Map a default build back to source indices. No guess at user preset zaps."""
-        if weight not in (0, 100):
+        if type(weight) is not int or weight not in (0, 100):
             raise ValueError("Select weight 0 or 100")
         keep = np.ones(self.model.shapes[shape].vertex_count, dtype=bool)
         for (part, key), rows in self.zaps.items():
@@ -205,14 +207,21 @@ class BodySlideProject:
 
     def default_points(self, shape, weight, *, exclude=(), source=False):
         """Apply the OSP defaults in source order, before deleting any vertices."""
-        if weight not in (0, 100):
+        if type(weight) is not int or weight not in (0, 100):
             raise ValueError("Select weight 0 or 100")
         result = self.model.shapes[shape].verts.copy()
-        for key, delta in self.editor.base[shape].items():
-            k = self.defaults[key][weight == 100]
+        for key, values in self.defaults.items():
+            k = values[weight == 100]
             if k and key not in exclude:
-                (delta if source else self.editor._lookup(shape, key)).accumulate(result, k)
+                delta = self.editor._lookup(shape, key, source=source)
+                if delta is not None:
+                    delta.accumulate(result, k)
         return result
+
+    def preview(self, shape, morph, *, weight=100, **options):
+        """Apply OSP defaults and preview surviving triangles at a weight endpoint."""
+        from .comparison import FieldComparison
+        return FieldComparison(self.editor, project=self).preview(shape, morph, weight=weight, **options)
 
     def compare_build(self, model, weight, *, tolerance=.001):
         """Require exact indexed faces and a neutral spatial witness before using a remap."""
@@ -232,7 +241,7 @@ class BodySlideProject:
             index[keep] = np.arange(len(keep))
             faces = index[original.tris]
             faces = faces[(faces >= 0).all(axis=1)]
-            if not np.array_equal(_triangle_key(actual.tris), _triangle_key(faces)):
+            if not np.array_equal(_triangle_key(actual.tris, oriented=True), _triangle_key(faces, oriented=True)):
                 raise ValueError(f"Indexed topology mismatch for {part}")
             predicted = self.default_points(part, weight)[keep]
             error = float(np.abs(actual.verts - predicted).max(initial=0))
@@ -271,6 +280,8 @@ class BodySlideProject:
         if name(title).casefold() == self.project.get("name").casefold():
             raise ValueError("Choose a different project name")
         self.editor.check_files()
+        if any(row["project"].casefold() == title.casefold() for row in self._library.catalog()):
+            raise FileExistsError("This BodySlide project name is in use. Choose a new name.")
         stem = "MB-" + sha256(title.encode()).hexdigest()[:12]
         project = copy.deepcopy(self.project)
         project.set("name", title)

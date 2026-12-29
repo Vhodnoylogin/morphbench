@@ -222,12 +222,36 @@ class FieldEditor:
     def recipe(self):
         return copy.deepcopy({**self.identity, "operations": [op for _, batch in self._history for op in batch]})
 
-    def replay(self, recipe):
+    def _validate(self, recipe):
         keys(recipe, (*self.identity, "operations"))
-        if (type(recipe["version"]) is not int or any(recipe[k] != value for k, value in self.identity.items())
-                or not isinstance(recipe["operations"], list)):
+        identity = {k: recipe[k] for k in self.identity}
+        if (json.dumps(identity, sort_keys=True) != json.dumps(self.identity, sort_keys=True)
+                or not isinstance(recipe["operations"], list)
+                or any(not isinstance(step, dict) for step in recipe["operations"])):
             raise ValueError("Recipe version, source, shape or topology mismatch")
         self.check_files()
+
+    def fork(self, recipe):
+        """Replay for a transient preview, sharing only previously validated operations."""
+        self._validate(recipe)
+        operations = recipe["operations"]
+        # Each HTTP recipe has a flat history. Do not confuse True with 1 or a
+        # floating-point vertex index with a previously checked integer.
+        same = 0
+        for (_, batch), step in zip(self._history, operations):
+            if len(batch) != 1 or json.dumps(batch[0]) != json.dumps(step):
+                break
+            same += 1
+        out = copy.copy(self)
+        out._history = self._history[:same]
+        out._redo = []
+        out._edits = self._edits if same == len(self._history) else self._history[same][0]
+        for step in operations[same:]:
+            out.apply(step)
+        return out
+
+    def replay(self, recipe):
+        self._validate(recipe)
         prior = self._edits, self._history, self._redo
         self._edits, self._history, self._redo = {}, [], []
         try:
@@ -238,15 +262,7 @@ class FieldEditor:
             raise
         return self
 
-    def preview(self, shape, morph, *, amount=1., reference=None, protection="boundary", section=None):
-        """Compare the same coefficient on the stock and working versions."""
-        after = self.delta(shape, morph)
-        mesh = self.meshes[shape]
-        base = self._lookup(shape, name(reference) if reference else morph, source=True)
-        if base is None and reference:
-            raise ValueError("Unknown source field")
-        before = np.zeros_like(after) if base is None else dense(base, len(after))
-        gain = number(amount)
-        left, right = (mesh.points + delta * gain for delta in (before, after))
-        return {"before": left, "after": right,
-                "metrics": mesh.diagnostics(left, right, protection, section)}
+    def preview(self, shape, morph, **options):
+        """Compare the original and working fields in the unposed input mesh."""
+        from .comparison import FieldComparison
+        return FieldComparison(self).preview(shape, morph, **options)

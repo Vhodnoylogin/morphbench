@@ -204,8 +204,10 @@ def cmd_fields(args) -> int:
     if args.shape or args.morph or args.section or args.sparse:
         if not (args.shape and args.morph):
             raise ValueError(t("cli.err.fieldsSelection"))
-        report["metrics"] = editor.preview(
+        preview = project.preview if project else editor.preview
+        report["metrics"] = preview(
             args.shape, args.morph, amount=args.amount, reference=args.reference,
+            weight=args.weight if project else None, protection="joins",
             section=read_recipe(args.section) if args.section else None)["metrics"]
         if args.sparse:
             report["field"] = editor.get(args.shape, args.morph)

@@ -13,6 +13,11 @@ class FieldControls {
     this.header=el("div",{class:"fs-top"},[left,source,
       this.group(cmd("undo",T.fsUndo,()=>studio.navigate(-1)),cmd("redo",T.fsRedo,()=>studio.navigate(1))),
       cmd("load",T.fsLoad,()=>u.file.click()),cmd("save",T.fsSave,()=>studio.save()),
+      cmd("verify",T.fsVerify,()=>{
+        u.verifyMsg.replaceChildren();
+        u.endpoint.value=String(studio.ws.weights[+u.weight.value]);
+        this.verifier.showModal();
+      }),
       cmd("package",T.fsExport,()=>this.exporter.showModal(),"primary"),
       cmd("close","×",()=>this.dialog.close(),"fs-close")]);
     u.close.title=T.fsClose;
@@ -44,7 +49,8 @@ class FieldControls {
       this.header,this.work,this.status,u.file]);
     this.sources=this.makeSources();
     this.exporter=this.makeExport();
-    this.dialog.append(this.sources,this.exporter);
+    this.verifier=this.makeVerifier();
+    this.dialog.append(this.sources,this.exporter,this.verifier);
     document.body.append(this.dialog);
     this.dialog.addEventListener("keydown",e=>{
       e.stopPropagation();
@@ -157,6 +163,18 @@ class FieldControls {
       this.ref("exportMsg",el("div",{role:"status"})),
       this.group(this.button("zip",T.fsZip,()=>s.exportProject(),"primary"),
                  this.button("back",T.fsBack,()=>dlg.close()))]);
+    return dlg;
+  }
+  makeVerifier() {
+    const s=this.studio;
+    const dlg=el("dialog",{class:"fs-pop","aria-label":T.fsVerify},[
+      el("h2",{text:T.fsVerify}),el("p",{text:T.fsVerifyHint}),
+      this.xyz("nif",T.fsBuiltPath,""),this.select("endpoint",T.fsWeight,{0:"0",100:"100"}),
+      this.ref("verifyMsg",el("div",{role:"status"})),
+      this.group(this.button("check",T.fsCompare,()=>s.verifyProject(),"primary"),
+                 this.button("done",T.fsBack,()=>dlg.close()))]);
+    const u=this.ui;
+    u.nif.oninput=u.endpoint.onchange=()=>u.verifyMsg.replaceChildren();
     return dlg;
   }
 }

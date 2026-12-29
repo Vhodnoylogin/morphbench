@@ -1,0 +1,18 @@
+{
+  "id": "morphbench.ppb",
+  "name": "MorphBenchPPB",
+  "provider": "morphbench_ppb",
+  "author": "MorphBench",
+  "version": "1.0.0",
+  "editions": [
+    "vr"
+  ],
+  "scope": "actor",
+  "requires": ["ppb.dll"],
+  "resultTypes": {
+    "build": "integer",
+    "base": "integer",
+    "driven": "boolean",
+    "ready": "boolean"
+  }
+}

@@ -42,6 +42,7 @@ class FieldStudio {
     u.package.disabled=u.save.disabled;
     u.discard.disabled=!this.pending;
     u.apply.disabled=!available||!u.morph.value;
+    u.combine.disabled=this.pending;
     u.changed.textContent=String(this.fieldCount||0);
     u.last.disabled=!this.strokes.length;
     u.count.textContent=this.strokes.length?say(T.fsDabs,{count:this.strokes.length}):T.fsWhole;
@@ -117,9 +118,12 @@ class FieldStudio {
       this.project=ws.recipe.basis==="bodySlideSource";
       this.history=[];this.cursor=0;this.saved="[]";this.initial=start;
       this.pending=false;
-      this.resetMask();
+      this.resetOperation();
       p.sources.close();
       u.sourceMsg.textContent="";
+      u.exportMsg.textContent="";
+      u.nif.value="";
+      p.rail.scrollTop=0;
       u.name.textContent=ws.label;
       u.name.title=ws.label;
       u.projectName.value=ws.label+" · MorphBench";
@@ -131,10 +135,8 @@ class FieldStudio {
       u.weight.disabled=ws.weights.length===1;
       u.weight.title=ws.warning||(!this.project&&u.weight.disabled?T.fsOneWeight:T.fsWeightHint);
       u.value.value=u.coeff.value="1";
-      u.kind.value="gain";
-      u.linked.checked=false;
       u.section.checked=false;
-      u.new.checked=false;
+      u.measureGroup.open=false;
       this.views.setSource(ws);
       this.accept(result,start,true);
       this.status(this.project?T.fsSourceHint:T.fsTrial);
@@ -251,6 +253,17 @@ class FieldStudio {
     u.fade.value="0";u.protect.value="joins";u.mirror.checked=true;
     this.tool("orbit");
   }
+  resetOperation() {
+    // Assigning select.value fires no change event. Reset the visible controls
+    // and constraints together, even if the old tool had no amount input.
+    const u=this.u;
+    u.kind.value="gain";
+    u.linked.checked=false;
+    u.axisGroup.open=false;
+    u.display.value="length";
+    this.resetMask();
+    this.configure(true);
+  }
   clearMask() {this.resetMask();this.schedule(false);}
   crossSection() {
     try {
@@ -297,11 +310,11 @@ class FieldStudio {
     }
     return field;
   }
-  compare(recipe,selection) {
+  compare(recipe,selection,mask=this.mask()) {
     const u=this.u;
     if(!selection.morph)throw Error(T.fsChoose);
     const body={op:"preview",id:this.ws.id,recipe,...selection,
-      amount:this.read("value"),weight:this.ws.weights[+u.weight.value],mask:this.mask()};
+      amount:this.read("value"),weight:this.ws.weights[+u.weight.value],mask};
     if(u.section.checked)body.section={origin:this.xyz("origin"),normal:this.xyz("normal"),radius:this.read("limit")};
     return this.request(body);
   }
@@ -400,11 +413,11 @@ class FieldStudio {
       const recipe=JSON.parse(await file.text());
       const ops=recipe.operations, last=ops?.at(-1);
       const selection=last?{shape:last.shape,morph:last.target||last.inside||last.morph}:this.initial;
-      const result=await this.compare(recipe,selection);
+      const result=await this.compare(recipe,selection,{protect:"joins"});
       if((this.unsaved()||this.pending)&&!window.confirm(T.fsDiscardAll)){this.status(T.fsReady);return;}
       this.history=ops.length?[{ops,selection}]:[];
       this.cursor=this.history.length;
-      this.pending=false;this.resetMask();
+      this.pending=false;this.resetOperation();
       this.accept(result,selection,true);
       this.saved=JSON.stringify(ops);
       this.status(T.fsReady);
@@ -450,7 +463,7 @@ class FieldStudio {
     u.shape.onchange=()=>{u.search.value="";this.populate(u.morph.value);this.schedule(false);};
     u.search.oninput=()=>{this.populate(u.morph.value);this.schedule(false);};
     u.morph.onchange=()=>{this.selectMorph();this.schedule(false);};
-    u.combine.onchange=()=>{this.pending=false;this.schedule(false);};
+    u.combine.onchange=()=>this.schedule(false);
     u.kind.onchange=()=>{this.configure(true);this.schedule(true);};
     u.new.onchange=()=>{this.configure(false);this.schedule(true);};
     for(const k of ["target","inside","outside","amount","steps","other","protect","fade","mirror","invert",

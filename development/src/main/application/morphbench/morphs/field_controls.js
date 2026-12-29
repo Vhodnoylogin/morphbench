@@ -54,7 +54,7 @@ class FieldControls {
     document.body.append(this.dialog);
     this.dialog.addEventListener("keydown",e=>{
       e.stopPropagation();
-      if(e.target.matches("input,textarea") || this.sources.open || this.exporter.open) return;
+      if(e.target.matches("input,textarea") || this.sources.open || this.exporter.open || this.verifier.open) return;
       if(e.ctrlKey||e.metaKey) {
         const key=e.key.toLowerCase();
         if(key==="z"||key==="y") {

@@ -85,6 +85,32 @@ class TestFieldEditor(unittest.TestCase):
         edit.apply(op("gain", amount=.3))
         self.assertFalse(edit.redo())
 
+    def test_branching_preview_reuses_only_accepted_prefix(self):
+        edit = editor().apply(op("gain", amount=1)).apply(op("gain", amount=.5))
+        source = edit.delta("Body", "Size")
+        shorter = edit.recipe()
+        shorter["operations"].pop()
+        fork = edit.fork(shorter)
+        self.assertEqual(fork.recipe(), shorter)
+        fork.apply(op("smooth", steps=1, amount=.3))
+        np.testing.assert_array_equal(edit.delta("Body", "Size"), source)
+        np.testing.assert_array_equal(fork.delta("Body", "Size"),
+                                      editor().replay(fork.recipe()).delta("Body", "Size"))
+        shorter["operations"][0]["amount"] = True
+        with self.assertRaises(ValueError):
+            edit.fork(shorter)
+
+    def test_cross_section_endpoints_and_signed_pair(self):
+        edit = editor().apply(op("split", inside="In", outside="Out"))
+        lines = []
+        result = edit.preview("Body", "In", combine="Out", reference="Size", amount=-.5, contours=lines,
+                              section={"origin": [0, 0, .3], "normal": [0, 0, 1]})
+        np.testing.assert_array_equal(result["before"], result["after"])
+        self.assertEqual(result["metrics"]["maxShift"], 0)
+        self.assertEqual(len(lines), 2)
+        np.testing.assert_allclose(lines[0], lines[1])
+        np.testing.assert_allclose(lines[0][:,:,2], .3)
+
     def test_mixing_smoothing_and_inversions(self):
         edit = editor()
         edit.apply(op("mix", amount=2, other="Smaller"))

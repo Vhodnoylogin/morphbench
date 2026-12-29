@@ -1,0 +1,93 @@
+/* Paired field views, isolated from the main scene and its camera. */
+.fs-entry { width:100%; margin-bottom:12px; color:var(--accent); }
+.field-studio,.fs-pop { border:1px solid #45606a; color:var(--text); background:var(--panel);
+  padding:0; border-radius:10px; box-shadow:0 18px 60px #050a1099; }
+.field-studio::backdrop,.fs-pop::backdrop { background:rgba(5,11,16,.82); }
+.field-studio { max-width:100vw; width:calc(100vw - 28px); max-height:100dvh; height:calc(100dvh - 28px);
+  overflow:hidden; font-size:12px; }
+.field-studio[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.field-studio button { padding:4px 10px; min-height:30px; white-space:nowrap; }
+.field-studio .fs-close { font:22px/1 system-ui; padding:1px 8px; border-color:transparent; background:none; }
+.fs-top,.fs-group,.fs-amount,.fs-bar,.fs-legend { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.fs-group { gap:4px; }
+.fs-top { padding:11px 15px; border-bottom:1px solid var(--line); }
+.fs-identity { flex:1; display:grid; gap:1px 14px; align-items:baseline; grid-template-columns:auto minmax(0,1fr); min-width:235px; }
+.fs-identity b { font-size:16px; font-weight:600; }
+.fs-identity span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; color:var(--accent); }
+.fs-identity small { grid-column:span 2; }
+.field-studio small { display:block; font-size:11px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
+.fs-work { min-height:0; display:grid; grid-template-columns:clamp(258px,21vw,320px) minmax(0,1fr); }
+.fs-rail { overflow:auto; scrollbar-color:#4b626c transparent; scrollbar-width:thin; border-right:1px solid var(--line); }
+.fs-block { padding:14px 16px; border-bottom:1px solid var(--line); }
+.fs-block > * + * { margin-top:9px; }
+.fs-block h3,.fs-block summary { margin:0; font-size:11px; font-weight:650; color:var(--accent);
+  letter-spacing:.085em; text-transform:uppercase; }
+.fs-block summary { cursor:pointer; }
+.fs-block .fs-group button { flex:1; }
+.fs-control { display:grid; gap:4px; cursor:default; color:#c2d1d9; min-width:0; }
+.fs-control > :is(select,input,textarea),.field-studio input[type=search] { width:100%; min-width:0; }
+.fs-check { display:flex; align-items:center; }
+.fs-line { grid-template-columns:minmax(0,1fr) 82px; align-items:center; }
+.fs-line input { text-align:right; font-variant-numeric:tabular-nums; }
+.fs-rail .fs-control:has(#fs-morph)>span { display:none; }
+#fs-morph { color:#9ef3e5; }
+.fs-rail .fs-control:has(#fs-morph) { margin-top:5px; }
+.fs-stage { background:#10181e; display:grid; min-height:0; min-width:0; grid-template-rows:auto minmax(0,1fr) auto auto auto; }
+.fs-bar,.fs-amount,.fs-legend { padding:10px 14px; gap:8px 14px; }
+.fs-bar { border-bottom:1px solid var(--line); min-width:0; }
+.fs-bar .fs-control,.fs-amount .fs-control { display:flex; align-items:center; gap:7px; }
+.fs-bar>.fs-group:last-child { margin-left:auto; }
+.fs-pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1px; background:var(--line); min-height:0; }
+.fs-pane { position:relative; min-height:0; background:#131a20; overflow:hidden; }
+.fs-pane canvas { position:absolute; inset:0; }
+.fs-pane strong { position:absolute; top:12px; left:14px; background:rgba(26,37,45,.90); border:1px solid var(--line);
+  border-radius:4px; padding:3px 8px; pointer-events:none; max-width:calc(100% - 28px); font-weight:500;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.fs-pane[data-side=after] strong { color:#9cf0e0; border-color:#34696d; }
+.fs-legend { font-size:11px; color:var(--muted); justify-content:space-between; background:#131a20; }
+#fs-legend::before { content:""; display:inline-block; width:94px; height:6px; border-radius:2px; margin-right:8px;
+  background:linear-gradient(90deg,#c7d6e1,#1fc7c7,#ffcf51,#ff5438); }
+.fs-amount { background:var(--panel); border-top:1px solid var(--line); gap:6px; }
+.fs-amount>.fs-control { margin-right:14px; }
+#fs-weight { min-width:65px; }
+#fs-coeff { flex:1; min-width:80px; }
+#fs-value { width:75px; }
+.fs-amount button { min-width:36px; min-height:26px; padding:1px 6px; }
+.fs-stats { display:grid; grid-template-columns:.7fr 1fr 1.25fr 1fr 1.5fr; border-top:1px solid var(--line); }
+.fs-stats>div { padding:10px 14px; display:grid; align-content:space-between; gap:3px; border-left:1px solid var(--line); }
+.fs-stats>div:first-child { border-left:none; }
+.fs-stats span { color:var(--muted); font-size:11px; }
+.fs-stats b { font-size:14px; font-weight:550; font-variant-numeric:tabular-nums; }
+.fs-status { padding:7px 16px; color:#b8cbd4; border-top:1px solid var(--line); min-height:33px; overflow-wrap:anywhere; }
+.field-studio .fs-error { color:var(--danger); }
+.fs-pop { padding:22px; width:min(90vw,580px); max-height:90dvh; overflow:auto; }
+.fs-pop h2 { font-size:17px; margin:0; }
+.fs-pop>*+* { margin-top:12px; }
+.fs-pop .fs-group { justify-content:end; gap:8px; }
+.fs-pop textarea { resize:vertical; }
+.fs-pop p,.fs-pop [role=status] { color:#c1d1d8; overflow-wrap:anywhere; }
+.fs-pop select option { padding:5px; }
+@media (max-width:1150px) {
+  .field-studio { width:100vw; height:100dvh; border-radius:0; }
+  .fs-top,.fs-bar,.fs-amount { gap:6px; padding:7px 10px; }
+  .fs-bar .fs-control>span,.fs-identity small { display:none; }
+  .fs-identity { grid-template-columns:minmax(0,1fr); min-width:150px; }
+  .fs-stats>div { padding:6px 8px; }
+  .field-studio button { padding:3px 7px; }
+}
+@media (max-width:800px) {
+  .field-studio { overflow:auto; }
+  .field-studio[open] { display:block; }
+  .fs-work { display:flex; flex-direction:column-reverse; }
+  .fs-stage { height:clamp(470px,72dvh,780px); }
+  .fs-rail { overflow:visible; display:grid; grid-template-columns:repeat(auto-fit,minmax(233px,1fr)); }
+  .fs-stats { grid-template-columns:repeat(5,1fr); }
+  .fs-stats b { font-size:12px; overflow-wrap:anywhere; }
+  .fs-status { position:sticky; bottom:0; background:var(--panel); }
+  #fs-gestures { display:none; }
+}
+@media (max-height:540px) and (min-width:801px) {
+  .field-studio { overflow:auto; }
+  .fs-work { min-height:390px; }
+  .field-studio[open] { grid-template-rows:auto minmax(390px,1fr) auto; }
+}

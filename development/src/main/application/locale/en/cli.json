@@ -1,5 +1,7 @@
 {
-  "cli.err.fieldsSource": "Choose either --body-slide with an OSP project or a built NIF/TRI pair.",
+  "cli.err.fieldsSource": "Use --body-slide with --osp and --project, or open a built NIF/TRI directly. --weight applies to the project only.",
+  "cli.err.fieldsOutputs": "Use --package with --title. Choose distinct new files in existing folders.",
+  "cli.opt.fields.combine": "add a second field at the same coefficient, for example the other half of a split",
   "cli.opt.fields.bodyslide": "BodySlide root, repeat in priority order. Omit the project to list slider sets",
   "cli.opt.fields.osp": "file name under SliderSets",
   "cli.opt.fields.project": "exact SliderSet name",

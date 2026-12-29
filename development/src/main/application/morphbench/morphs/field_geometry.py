@@ -8,23 +8,25 @@ from sys import float_info
 
 import numpy as np
 
+from ..common.i18n import t
+
 
 def number(value, *, low=-np.inf, high=np.inf):
     if (type(value) not in (int, float) or abs(value) > float_info.max
             or not isfinite(value) or not low <= value <= high):
-        raise ValueError("Expected a finite number in range")
+        raise ValueError(t("fields.number"))
     return float(value)
 
 
 def vector(values):
     if not isinstance(values, list) or len(values) != 3:
-        raise ValueError("Expected three coordinates")
+        raise ValueError(t("fields.vector"))
     return np.array([number(value) for value in values])
 
 
 def keys(obj, required, optional=()):
     if not isinstance(obj, dict) or set(required) - obj.keys() or obj.keys() - set(required) - set(optional):
-        raise ValueError("Missing or unknown field parameter")
+        raise ValueError(t("fields.parameter"))
 
 
 def _ease(t):
@@ -44,7 +46,7 @@ def axis(points, start, end, mirror=False):
     direction = b - a
     length = np.linalg.norm(direction)
     if not isfinite(length) or length < 1e-8:
-        raise ValueError("The axis must have two distinct finite endpoints")
+        raise ValueError(t("fields.axis"))
     direction /= length
     relative = points.copy()
     if mirror:
@@ -64,7 +66,7 @@ def spatial_mask(points, spec):
     keys(spec, (), ("axis", "strokes", "mirror", "protect", "fade", "invert"))
     for key in ("mirror", "invert"):
         if key in spec and type(spec[key]) is not bool:
-            raise ValueError("Expected a boolean mask switch")
+            raise ValueError(t("fields.boolean"))
     mirror = spec.get("mirror", False)
     mask = np.ones(len(points))
     if "axis" in spec:
@@ -79,7 +81,7 @@ def spatial_mask(points, spec):
     if "strokes" in spec:
         strokes = spec["strokes"]
         if not isinstance(strokes, list) or not strokes:
-            raise ValueError("Expected a list of brush strokes")
+            raise ValueError(t("fields.strokes"))
         paint = np.ones(len(points)) if isinstance(strokes[0], dict) and strokes[0].get("erase") else np.zeros(len(points))
         for stroke in strokes:
             keys(stroke, ("points", "radius"), ("feather", "erase", "opacity"))
@@ -88,7 +90,7 @@ def spatial_mask(points, spec):
             strength = number(stroke.get("opacity", 1.), low=0, high=1)
             erase = stroke.get("erase", False)
             if type(erase) is not bool or not isinstance(stroke["points"], list) or not stroke["points"]:
-                raise ValueError("Invalid brush stroke")
+                raise ValueError(t("fields.stroke"))
             coverage = np.zeros(len(points))
             for point in stroke["points"]:
                 center = vector(point)
@@ -120,9 +122,10 @@ class FieldMesh:
         if (v.ndim != 2 or v.shape[1] != 3 or not len(v) or not np.isfinite(v).all()
                 or f.ndim != 2 or f.shape[1] != 3 or f.dtype.kind not in "iu"
                 or (f.size and (f.min() < 0 or f.max() >= len(v)))):
-            raise ValueError("Invalid field mesh")
+            raise ValueError(t("fields.mesh"))
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
+        self._distances = {}
         self.identity = fingerprint(v, self.faces)
 
     @cached_property
@@ -144,26 +147,34 @@ class FieldMesh:
             x, _, z = positions[boundary].T
             boundary = boundary[(z > 108) | ((np.abs(x) > 22) & (z < 81)) | (z < 13)]
         elif protection != "boundary":
-            raise ValueError("Expected joins, boundary or none")
+            raise ValueError(t("fields.protection"))
         return np.isin(ids, boundary)
 
-    def mask(self, spec):
-        mask = spatial_mask(self.points, spec)
-        protected = self.boundary(spec.get("protect", "boundary"))
-        fade = number(spec.get("fade", 0.), low=0)
-        if fade and protected.any():
+    def _distance_to(self, protection, protected):
+        # Reference vertices and the two boundary selections are immutable.
+        # A slider drag can reuse distances even when the fade width changes.
+        if protection not in self._distances:
             anchors = np.unique(self.points[protected].round(3), axis=0)
-            distances = np.full(len(mask), np.inf)
+            distances = np.full(len(self.points), np.inf)
             for anchor in anchors:
                 diff = self.points - anchor
                 np.minimum(distances, np.einsum("ij,ij->i", diff, diff), out=distances)
-            mask *= _ease(np.sqrt(distances) / fade)
+            self._distances[protection] = np.sqrt(distances)
+        return self._distances[protection]
+
+    def mask(self, spec):
+        mask = spatial_mask(self.points, spec)
+        protection = spec.get("protect", "boundary")
+        protected = self.boundary(protection)
+        fade = number(spec.get("fade", 0.), low=0)
+        if fade and protected.any():
+            mask *= _ease(self._distance_to(protection, protected) / fade)
         mask[protected] = 0.
         return mask
 
     def smooth(self, field, weights, steps):
         if type(steps) is not int or not 1 <= steps <= 64:
-            raise ValueError("Expected 1 to 64 smoothing steps")
+            raise ValueError(t("fields.steps"))
         coords, ids, edges, _ = self.weld
         src, dst = np.concatenate((edges, edges[:, ::-1])).T
         degree = np.bincount(dst, minlength=len(coords))
@@ -177,7 +188,7 @@ class FieldMesh:
                 col += (neighbours[ids] - col) * weights * (degree[ids] > 0)
         return value
 
-    def diagnostics(self, before, after, protection="boundary", section=None):
+    def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None, visible=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""
         def normals(points):
             a, b, c = points[self.faces].transpose(1, 0, 2)
@@ -192,23 +203,26 @@ class FieldMesh:
         distances = np.linalg.norm(after - before, axis=1)
         result = {"inverted": inverted.tolist(), "collapsed": collapsed.tolist(),
                   "joinCount": int(joins.sum()), "joinShift": float(distances[joins].max(initial=0)),
-                  "maxShift": float(distances.max(initial=0))}
+                  "maxShift": float((distances if visible is None else distances[visible]).max(initial=0))}
         if section is not None:
             keys(section, ("origin", "normal"), ("radius",))
             origin, normal = vector(section["origin"]), vector(section["normal"])
             length = np.linalg.norm(normal)
             if length < 1e-8 or not isfinite(length):
-                raise ValueError("Invalid section normal")
+                raise ValueError(t("fields.normal"))
             radius = number(section["radius"], low=1e-8) if "radius" in section else np.inf
-            result["section"] = [self.section(xyz, origin, normal / length, radius) for xyz in (before, after)]
+            result["section"] = [self.section(xyz, origin, normal / length, radius, contours=contours)
+                                 for xyz in (before, after)]
         return result
 
-    def section(self, points, origin, normal, radius):
+    def section(self, points, origin, normal, radius, *, contours=None):
         """Length of the mesh/plane intersection. Report open cuts separately."""
         distance = (points - origin) @ normal
         side = distance[self.faces] >= 0
         faces = self.faces[side.any(axis=1) & ~side.all(axis=1)]
         if not len(faces):
+            if contours is not None:
+                contours.append(np.empty((0, 2, 3)))
             return {"length": 0., "segments": 0, "closed": False}
         pairs = faces[:, [[0, 1], [1, 2], [2, 0]]]
         a, b = pairs[(distance[pairs[:, :, 0]] >= 0) != (distance[pairs[:, :, 1]] >= 0)].T
@@ -221,6 +235,8 @@ class FieldMesh:
         pairs = np.sort(ids.reshape(-1, 2), axis=1)
         unique, indices = np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0, return_index=True)
         segments = ends[pairs[:, 0] != pairs[:, 1]][indices]
+        if contours is not None:
+            contours.append(segments)
         length = np.linalg.norm(segments[:, 0] - segments[:, 1], axis=1).sum()
         degrees = np.unique(unique, return_counts=True)[1]
         return {"length": float(length), "segments": len(segments),

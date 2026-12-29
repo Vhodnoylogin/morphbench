@@ -1,5 +1,7 @@
 {
-  "cli.err.fieldsSource": "Выберите источник — --body-slide с проектом OSP или готовую пару NIF/TRI.",
+  "cli.err.fieldsSource": "Для проекта укажите --body-slide, --osp и --project. Для готовой модели укажите NIF/TRI. Параметр --weight применим только к проекту.",
+  "cli.err.fieldsOutputs": "Для --package нужен --title. Выберите разные новые файлы в существующих папках.",
+  "cli.opt.fields.combine": "сложить со вторым полем при том же коэффициенте, например со второй частью разделённого морфа",
   "cli.opt.fields.bodyslide": "папка BodySlide, повторять в порядке приоритета. Без проекта выводится список",
   "cli.opt.fields.osp": "имя файла из SliderSets",
   "cli.opt.fields.project": "точное имя проекта SliderSet",

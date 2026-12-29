@@ -1,7 +1,10 @@
 """OSD and OSP controls. All input bytes are generated in a private temporary tree."""
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -61,6 +64,73 @@ class TestBodySlide(unittest.TestCase):
     def project(self):
         return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
 
+    def test_cli_replay_split_and_output_preflight(self):
+        import mb
+        cfg = common.config(self.root)
+        base = ["fields", "--json", "--body-slide", str(self.lib), "--body-slide", str(self.second)]
+
+        def call(*args, fail=False):
+            output, error = StringIO(), StringIO()
+            with (patch.object(mb, "MorphBench", lambda: common.MorphBench(cfg)),
+                  patch.object(mb, "Config", return_value=cfg),
+                  redirect_stdout(output), redirect_stderr(error)):
+                status = mb.main(base + list(args))
+            self.assertEqual(status, 2 if fail else 0, error.getvalue())
+            if fail:
+                self.assertFalse(output.getvalue())
+                self.assertIn("fields:", error.getvalue())
+            else:
+                return json.loads(output.getvalue())
+
+        self.assertEqual(call(), [{"project": "NeverNude", "osp": "Body.osp"}])
+        call("--project", "NeverNude", fail=True)
+        call("--recipe-out", "unused", fail=True)
+        base.extend(["--osp", "Body.osp", "--project", "NeverNude"])
+        edit = json.dumps(dict(op="split", shape="Cloth", morph="Width", inside="Near", outside="Far",
+                               mask={"strokes": [{"points": [[0, 0, 0]], "radius": 2}]}))
+        recipe, archive = self.root / "edit.json", self.root / "project.zip"
+        report = call("--action", edit, "--recipe-out", str(recipe))
+        self.assertEqual(report["basis"], "bodySlideSource")
+        self.assertEqual(report["sources"]["targets"]["Cloth"], "Bra")
+        self.assertEqual(report["changed"], [["Cloth", "Near"], ["Cloth", "Far"]])
+        base.extend(["--recipe", str(recipe)])
+        call("--title", "Trial", "--package", str(archive), "--recipe-out", str(recipe), fail=True)
+        call("--title", "Trial", "--package", str(archive), "--recipe-out", str(archive), fail=True)
+        call("--combine", "Far", fail=True)
+        call("--package", str(archive), fail=True)
+        self.assertFalse(archive.exists())
+        second = call("--title", "Trial", "--package", str(archive), "--shape", "Cloth",
+                      "--morph", "Near", "--combine", "Far", "--amount", "-0.5",
+                      "--reference", "Width", "--sparse", "--weight", "0")
+        self.assertEqual(second["metrics"]["maxShift"], 0)
+        self.assertEqual(second["field"]["vertexCount"], 9)
+        self.assertTrue(archive.is_file())
+        self.assertEqual(second["sources"], report["sources"])
+
+    def test_field_workspace_zip_and_preview_keep_original_indices(self):
+        from base64 import b64decode
+        from morphbench.gui.field_service import FieldService
+        service = FieldService(common.MorphBench(common.config(self.root)))
+        roots = [str(self.lib), str(self.second)]
+        [entry] = service.request(dict(op="catalog", roots=roots))["projects"]
+        ws = service.request(dict(op="project", roots=roots, **entry))
+        self.assertEqual(ws["shapes"][0]["visibleCounts"], [8, 8])
+        payload = dict(id=ws["id"], recipe=ws["recipe"])
+        self.assertNotIn("UV", ws["shapes"][0]["fields"])
+        edits = [dict(op="gain", shape=s, morph="Width", amount=-.25) for s in ("Body", "Cloth")]
+        ws["recipe"]["operations"] = edits
+        for weight in (0, 100):
+            view = service.request(dict(payload, op="preview", shape="Cloth", morph="Width",
+                                        amount=1, weight=weight, mask={}))
+            self.assertEqual(view["shapes"][1]["metrics"]["maxShift"], .25)
+        project = self.project()
+        project.editor.apply(edits)
+        output = dict(payload, op="package", title="Study")
+        self.assertEqual(b64decode(service.request(output)["zip"]), project.archive("Study"))
+        self.osd.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            service.request(output)
+
     def test_layers_and_written_overlay(self):
         p = self.project()
         self.assertEqual(p.editor.names("Body"), ["Width"])
@@ -94,6 +164,24 @@ class TestBodySlide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Source changed"):
             p.archive("Study")
 
+    def test_higher_priority_file_appearing_during_the_edit_invalidates_output(self):
+        project = self.project()
+        project.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=-.1))
+        winner = self.lib / self.osd.relative_to(self.second)
+        winner.parent.mkdir(parents=True)
+        winner.write_bytes(self.osd.read_bytes() + b"changed")
+        with self.assertRaisesRegex(ValueError, "priority"):
+            project.archive("Changed")
+
+    def test_project_excludes_zapped_vertex_from_the_displayed_peak(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=-.5))
+        self.assertEqual(p.editor.preview("Body", "Width")["metrics"]["maxShift"], 1)
+        self.assertEqual(p.preview("Body", "Width", weight=100)["metrics"]["maxShift"], 0)
+        np.testing.assert_equal(p.editor.get("Body", "Width")["indices"], [4])
+        with self.assertRaises(ValueError):
+            p.preview("Body", "Width", weight=50)
+
     def test_xml_and_unsafe_paths(self):
         for text in ["../escape", "Body/../foo", "Data/", "NUL.nif", r"D:\target", "/root", r"\\share\foo"]:
             with self.subTest(path=text), self.assertRaises(ValueError):
@@ -119,6 +207,12 @@ class TestBodySlide(unittest.TestCase):
         after = common.Shape("Body", body.verts[keep], faces - (faces > 4), None, None, {})
         rebuilt = common.model(after, cloth)
         self.assertEqual(p.compare_build(rebuilt, 0)["Body"]["built"], 8)
+        after.tris[0] = np.roll(after.tris[0], 1)
+        self.assertEqual(p.compare_build(rebuilt, 0)["Body"]["built"], 8)
+        after.tris[0] = after.tris[0, ::-1]
+        with self.assertRaisesRegex(ValueError, "topology"):
+            p.compare_build(rebuilt, 0)
+        after.tris[0] = after.tris[0, ::-1]
         after.verts[0, 0] += .2
         with self.assertRaisesRegex(ValueError, "pose"):
             p.compare_build(rebuilt, 0)

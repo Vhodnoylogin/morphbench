@@ -16,6 +16,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import numpy as np
 
+from ..common.i18n import t
 from ..common.model import BodyModel
 from . import osd, _triangle_key
 from .fields import FieldEditor, dense, name, number
@@ -24,17 +25,17 @@ from .fields import FieldEditor, dense, name, number
 def relative(text):
     if (not isinstance(text, str) or not text.strip() or text.startswith(("/", "\\"))
             or any(c in text for c in ':*?"<>|\0')):
-        raise ValueError("Expected a relative BodySlide path")
+        raise ValueError(t("fields.relative"))
     parts = text.replace("\\", "/").split("/")
     if any(s in ("", ".", "..") or s.endswith((" ", ".")) or PureWindowsPath(s).is_reserved() for s in parts):
-        raise ValueError("Invalid component in BodySlide path")
+        raise ValueError(t("fields.component"))
     return Path(*parts)
 
 
 def _flag(tag, key):
     value = tag.get(key, "false").lower()
     if value not in ("true", "false", "1", "0"):
-        raise ValueError(f"Invalid BodySlide flag {key}")
+        raise ValueError(t("fields.flag", item=key))
     return value in ("true", "1")
 
 
@@ -42,18 +43,18 @@ def _value(slider, side):
     try:
         return number(float(slider.get(side, slider.get("default", "0")))) / 100.
     except ValueError as error:
-        raise ValueError(f"Invalid default for {slider.get('name')}") from error
+        raise ValueError(t("fields.default", slider=slider.get('name'))) from error
 
 
 def _document(data):
     if re.search(br"<!\s*(DOCTYPE|ENTITY)\b", data.replace(b"\0", b""), re.I):
-        raise ValueError("BodySlide XML must not contain a DTD")
+        raise ValueError(t("fields.dtd"))
     try:
         doc = ET.fromstring(data, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
     except (ET.ParseError, LookupError, UnicodeError) as error:
-        raise ValueError("Cannot read BodySlide slider set") from error
+        raise ValueError(t("fields.xml")) from error
     if doc.tag != "SliderSetInfo":
-        raise ValueError("Expected SliderSetInfo")
+        raise ValueError(t("fields.sliderSetInfo"))
     return doc
 
 
@@ -71,19 +72,19 @@ class Library:
         self.roots = tuple(Path(os.path.abspath(root)) if self._virtual else Path(root).resolve(strict=True)
                            for root in roots)
         if self._virtual and any(not environment.allows(root) for root in self.roots):
-            raise ValueError("Choose a BodySlide directory under the active Data tree")
+            raise ValueError(t("fields.dataDir"))
         if not self.roots or any(not p.is_dir() for p in self.roots):
-            raise ValueError("Select at least one BodySlide directory")
+            raise ValueError(t("fields.atLeastOne"))
         self.loaded = {}
 
     def _find(self, rel):
         for root in self.roots:
             file = root / rel if self._virtual else (root / rel).resolve()
             if not file.is_relative_to(root):
-                raise ValueError("BodySlide path escapes project root")
+                raise ValueError(t("fields.escape"))
             if file.is_file():
                 return file
-        raise FileNotFoundError(f"Missing BodySlide file {rel}")
+        raise FileNotFoundError(t("fields.missingFile", rel=rel))
 
     def _read(self, rel):
         path = self._find(rel)
@@ -94,7 +95,7 @@ class Library:
     def _sets(self, osp):
         rel = relative(osp)
         if len(rel.parts) != 1 or rel.suffix.lower() != ".osp":
-            raise ValueError("Expected a file name in SliderSets")
+            raise ValueError(t("fields.osp"))
         document = _document(self._read("SliderSets" / rel))
         return document.findall("SliderSet")
 
@@ -114,18 +115,19 @@ class Library:
         self.loaded.clear()
         sets = [s for s in self._sets(osp) if s.get("name") == name(project)]
         if len(sets) != 1:
-            raise ValueError("Select exactly one named BodySlide project")
+            raise ValueError(t("fields.oneProject"))
         return BodySlideProject(self, sets[0], cfg)
 
 
 class BodySlideProject:
     def __init__(self, library, project, cfg):
         self.project = project
+        self._library = library
         self.roots = library.roots
         self.folder = relative(project.findtext("DataFolder"))
         self.nif = relative(project.findtext("SourceFile"))
         if self.nif.suffix.lower() != ".nif":
-            raise ValueError("Expected a BodySlide source NIF")
+            raise ValueError(t("fields.sourceNif"))
         for key in ("OutputPath", "OutputFile"):
             relative(project.findtext(key))
         nif = library._find("ShapeData" / self.folder / self.nif)
@@ -136,11 +138,11 @@ class BodySlideProject:
         for shape in project.findall("Shape"):
             target, key = name(shape.get("target")), name(shape.text)
             if target in shapes or key in self.targets or key not in self.model.shapes:
-                raise ValueError(f"Ambiguous or missing NIF shape {key}")
+                raise ValueError(t("fields.nifShape", item=key))
             shapes[target] = shape
             self.targets[key] = target
         if not shapes:
-            raise ValueError("No project shapes")
+            raise ValueError(t("fields.noTargets"))
         self.sliders, self.reserved = {}, set()
         self.zaps, self.defaults = {}, {}
         fields = {s: {} for s in self.targets}
@@ -148,7 +150,7 @@ class BodySlideProject:
         for slider in project.findall("Slider"):
             key = name(slider.get("name"))
             if key.casefold() in seen:
-                raise ValueError(f"Duplicate slider {key}")
+                raise ValueError(t("fields.duplicateSlider", item=key))
             seen.add(key.casefold())
             self.sliders[key] = slider
             uv, zap = _flag(slider, "uv"), _flag(slider, "zap")
@@ -163,7 +165,7 @@ class BodySlideProject:
             for link in slider.findall("Data"):
                 target = link.get("target")
                 if target not in shapes or target in used:
-                    raise ValueError(f"Unknown or repeated shape link for {key}")
+                    raise ValueError(t("fields.shapeLink", item=key))
                 used.add(target)
                 shape = shapes[target]
                 part = shape.text
@@ -173,7 +175,7 @@ class BodySlideProject:
                 record = relative(link.text)
                 if (len(record.parts) != 2 or record.parent.suffix.lower() != ".osd"
                         or record.name != link.get("name")):
-                    raise ValueError(f"Unsupported OSD link for {key}")
+                    raise ValueError(t("fields.osdLink", item=key))
                 rel = "ShapeData" / folder / record.parent
                 if rel not in tables:
                     tables[rel] = osd.records(library._read(rel))
@@ -191,12 +193,13 @@ class BodySlideProject:
                       for path, digest in self.paths.items()}
         self.editor = FieldEditor(self.model, fields,
                                   {"project": project.get("name"), "nifSha256": self.model.source_sha256,
-                                   "files": self.files}, basis="bodySlideSource", paths=self.paths)
+                                   "files": self.files, "targets": self.targets},
+                                  basis="bodySlideSource", paths=self.paths)
 
     def visible_rows(self, shape, weight):
         """Map a default build back to source indices. No guess at user preset zaps."""
-        if weight not in (0, 100):
-            raise ValueError("Select weight 0 or 100")
+        if type(weight) is not int or weight not in (0, 100):
+            raise ValueError(t("fields.weight"))
         keep = np.ones(self.model.shapes[shape].vertex_count, dtype=bool)
         for (part, key), rows in self.zaps.items():
             if part == shape and self.defaults[key][weight == 100] > 0:
@@ -205,20 +208,28 @@ class BodySlideProject:
 
     def default_points(self, shape, weight, *, exclude=(), source=False):
         """Apply the OSP defaults in source order, before deleting any vertices."""
-        if weight not in (0, 100):
-            raise ValueError("Select weight 0 or 100")
+        if type(weight) is not int or weight not in (0, 100):
+            raise ValueError(t("fields.weight"))
         result = self.model.shapes[shape].verts.copy()
-        for key, delta in self.editor.base[shape].items():
-            k = self.defaults[key][weight == 100]
+        for key, values in self.defaults.items():
+            k = values[weight == 100]
             if k and key not in exclude:
-                (delta if source else self.editor._lookup(shape, key)).accumulate(result, k)
+                delta = self.editor._lookup(shape, key, source=source)
+                if delta is not None:
+                    delta.accumulate(result, k)
         return result
+
+    def preview(self, shape, morph, *, weight=100, **options):
+        """Apply OSP defaults and preview surviving triangles at a weight endpoint."""
+        from .comparison import FieldComparison
+        return FieldComparison(self.editor, project=self).preview(shape, morph, weight=weight, **options)
 
     def compare_build(self, model, weight, *, tolerance=.001):
         """Require exact indexed faces and a neutral spatial witness before using a remap."""
+        self.check_sources()
         tolerance = number(tolerance, low=0)
         if model.duplicate_shape_names:
-            raise ValueError("Ambiguous built shape names")
+            raise ValueError(t("fields.duplicateBuild"))
         result = {}
         for part in self.targets:
             keep = self.visible_rows(part, weight)
@@ -227,17 +238,17 @@ class BodySlideProject:
             if not len(keep) and actual is None:
                 continue
             if actual is None or actual.vertex_count != len(keep):
-                raise ValueError(f"Zap count mismatch for {part}")
+                raise ValueError(t("fields.zap", part=part))
             index = np.full(original.vertex_count, -1, dtype=int)
             index[keep] = np.arange(len(keep))
             faces = index[original.tris]
             faces = faces[(faces >= 0).all(axis=1)]
-            if not np.array_equal(_triangle_key(actual.tris), _triangle_key(faces)):
-                raise ValueError(f"Indexed topology mismatch for {part}")
+            if not np.array_equal(_triangle_key(actual.tris, oriented=True), _triangle_key(faces, oriented=True)):
+                raise ValueError(t("fields.topology", part=part))
             predicted = self.default_points(part, weight)[keep]
             error = float(np.abs(actual.verts - predicted).max(initial=0))
             if not np.isfinite(error) or error > tolerance:
-                raise ValueError(f"Default pose mismatch for {part} ({error:g})")
+                raise ValueError(t("fields.pose", part=part, error=error))
             result[part] = {"source": original.vertex_count, "built": len(keep), "maxError": error,
                             "indexSha256": sha256(keep.astype("<u4").tobytes()).hexdigest()}
         return result
@@ -246,31 +257,40 @@ class BodySlideProject:
         """Validate a default build before comparing edited fields at surviving indices."""
         if (bench.morph_binding()["status"] != "bodytri" or bench.morph_set is None
                 or bench.morph_set.kind != "TRIP"):
-            raise ValueError("Open a built NIF with a matching BODYTRI under meshes")
+            raise ValueError(t("fields.bodytri"))
         report = self.compare_build(bench.model, weight)
         tolerance = number(tolerance, low=0)
         for shape, key in self.editor.changed:
             keep = self.visible_rows(shape, weight)
             if not len(keep):
-                raise ValueError(f"No surviving vertices on {shape}")
+                raise ValueError(t("fields.noSurvivors", shape=shape))
             expected = self.editor.delta(shape, key)[keep]
             field = bench.morph_set.get(shape, key)
             if field is None and np.any(expected):
-                raise ValueError(f"Missing built field {shape} / {key}")
+                raise ValueError(t("fields.missingField", shape=shape, item=key))
             actual = dense(field, len(keep)) if field is not None else np.zeros_like(expected)
             error = float(np.abs(expected - actual).max(initial=0))
             if error > tolerance:
-                raise ValueError(f"TRIP offsets differ for {shape} / {key} ({error:g})")
+                raise ValueError(t("fields.tripMismatch", shape=shape, item=key, error=error))
             report[shape].setdefault("fields", {})[key] = error
         return report
+
+    def check_sources(self):
+        # A previously absent override can win while all original files retain
+        # their old hashes. The exported links must resolve to the same layers.
+        self.editor.check_files()
+        if any(self._library._find(Path(rel)) not in self.paths for rel in self.files):
+            raise ValueError(t("fields.priority"))
 
     def files_for(self, title):
         """Build a source overlay. Never include the original NIF, OSD or an installed path."""
         if not self.editor.changed:
-            raise ValueError("Edit at least one field before exporting")
+            raise ValueError(t("fields.editFirst"))
         if name(title).casefold() == self.project.get("name").casefold():
-            raise ValueError("Choose a different project name")
-        self.editor.check_files()
+            raise ValueError(t("fields.rename"))
+        self.check_sources()
+        if any(row["project"].casefold() == title.casefold() for row in self._library.catalog()):
+            raise FileExistsError(t("fields.titleTaken"))
         stem = "MB-" + sha256(title.encode()).hexdigest()[:12]
         project = copy.deepcopy(self.project)
         project.set("name", title)
@@ -280,7 +300,7 @@ class BodySlideProject:
         for shape, key in self.editor.changed:
             if (shape not in self.targets or key in self.reserved or canonical.get(key.casefold(), key) != key
                     or key.startswith("#") or any(c in key for c in "\\/:*?\"<>|")):
-                raise ValueError(f"Cannot export this shape or slider: {shape} / {key}")
+                raise ValueError(t("fields.cannotExport", shape=shape, item=key))
             target = self.targets[shape]
             if key not in sliders:
                 sliders[key] = ET.SubElement(project, "Slider", name=key, invert="false", small="0", big="0")
@@ -291,7 +311,7 @@ class BodySlideProject:
                 link = ET.SubElement(slider, "Data", name=target + key, target=target)
             field = link.get("name")
             if field in changes:
-                raise ValueError("OSD key collision")
+                raise ValueError(t("fields.osdKey"))
             changes[field] = self.editor.delta(shape, key)
             link.set("local", "true")
             link.text = stem + ".osd\\" + field
@@ -303,7 +323,7 @@ class BodySlideProject:
                   Path("SliderGroups", stem + ".xml"): _xml(groups),
                   Path("ShapeData") / self.folder / (stem + ".osd"): osd.encode(changes)}
         if any((root / key).exists() for key in result for root in self.roots):
-            raise FileExistsError("This project is already installed. Choose a new name.")
+            raise FileExistsError(t("fields.installed"))
         return result
 
     def archive(self, title):
@@ -317,7 +337,7 @@ class BodySlideProject:
     def export(self, title, path):
         target = Path(path).resolve()
         if target.suffix.lower() != ".zip" or any(target.is_relative_to(root) for root in self.roots):
-            raise ValueError("Choose a new ZIP outside the source roots")
+            raise ValueError(t("fields.outside"))
         data = self.archive(title)
         with target.open("xb") as stream:
             stream.write(data)

@@ -27,6 +27,7 @@ from ..common.i18n import t
 from ..common.journal import Journal, from_config
 
 from .assets import PREFIX, PageAssets
+from .field_service import FieldService
 from .web import WebPage
 
 # Keep the legacy Russian "yes" spelling in links in every UI language.
@@ -157,6 +158,7 @@ class WebServer:
         self.assets = PageAssets()
         self.host = str(host or self.cfg["serveHost"])
         self.lock = threading.Lock()
+        self.fields = FieldService(bench)
         self.root: Path | None = None
         if root is None:
             root = bench.environment()["dataRoot"]
@@ -395,6 +397,10 @@ class WebServer:
             clone.collider_reset()
             clone.workspace_replay(actions)
             return clone
+
+    def api_fields(self, body):
+        with self.lock:
+            return self.fields.request(body)
 
     def api_ppb(self, body):
         if not isinstance(body, dict) or set(body) != {"recipe", "options"}:
@@ -686,6 +692,7 @@ class _Handler(BaseHTTPRequestHandler):
             uploads = {"/api/addons/install": owner.api_addon_install,
                        "/api/addons/update": owner.api_addon_update}
             edits = {"/api/physics/import": owner.api_physics_import,
+                     "/api/fields": owner.api_fields,
                      "/api/workspace": lambda body: owner.api_workspace(body, fields=Query(url.query).workspace_fields),
                      "/api/workspace/skeleton": owner.api_skeleton,
                      "/api/workspace/ppb": owner.api_ppb,

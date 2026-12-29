@@ -61,6 +61,30 @@ class TestBodySlide(unittest.TestCase):
     def project(self):
         return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
 
+    def test_field_workspace_zip_and_preview_keep_original_indices(self):
+        from base64 import b64decode
+        from morphbench.gui.field_service import FieldService
+        service = FieldService(common.MorphBench(common.config(self.root)))
+        roots = [str(self.lib), str(self.second)]
+        [entry] = service.request(dict(op="catalog", roots=roots))["projects"]
+        ws = service.request(dict(op="project", roots=roots, **entry))
+        self.assertEqual(ws["shapes"][0]["visibleCounts"], [8, 8])
+        payload = dict(id=ws["id"], recipe=ws["recipe"])
+        self.assertNotIn("UV", ws["shapes"][0]["fields"])
+        edits = [dict(op="gain", shape=s, morph="Width", amount=-.25) for s in ("Body", "Cloth")]
+        ws["recipe"]["operations"] = edits
+        for weight in (0, 100):
+            view = service.request(dict(payload, op="preview", shape="Cloth", morph="Width",
+                                        amount=1, weight=weight, mask={}))
+            self.assertEqual(view["shapes"][1]["metrics"]["maxShift"], .25)
+        project = self.project()
+        project.editor.apply(edits)
+        output = dict(payload, op="package", title="Study")
+        self.assertEqual(b64decode(service.request(output)["zip"]), project.archive("Study"))
+        self.osd.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            service.request(output)
+
     def test_layers_and_written_overlay(self):
         p = self.project()
         self.assertEqual(p.editor.names("Body"), ["Width"])

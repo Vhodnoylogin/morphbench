@@ -380,9 +380,17 @@ class PpbProfile:
         slot, left = address
         name = SLOT_NAMES[slot]
         path = _model(path or rig.path)
-        assigned = self.assigned(race=race, sex=sex, model=model, excluded=excluded)
         filename = _basename(path)
         family, proof, candidates = _family(layout, path, sex)
+        # Auto selection uses a sex-specific PPB file only when path and layout
+        # agree. A shared skeleton (such as the werewolf) cannot prove actor sex.
+        resolved_sex = sex
+        if not sex and family and proof == "path_and_layout":
+            value = FAMILIES[family][0]
+            if value in _RACE_KEYS:
+                resolved_sex = value
+        assigned = self.assigned(race=race, sex=resolved_sex, model=model, excluded=excluded)
+        assigned["sex"] = resolved_sex
         role, target, flags = None, "", 0
         cell = SLOTS.index(slot) + len(SLOTS) * int(left)
         if family:
@@ -407,6 +415,16 @@ class PpbProfile:
             eligible.append("padding")
         if left:
             eligible.append("edit_right")
+        if (race or model) and not resolved_sex:
+            by_sex = [self.assigned(race=race, sex=s, model=model, excluded=excluded) for s in _RACE_KEYS]
+            if by_sex[0]["model"].casefold() != by_sex[1]["model"].casefold():
+                eligible.append("sex_required")
+                assigned["model"] = ""
+            elif by_sex[0]["model"]:
+                # Both rules pick the same file. Preserve both sources without
+                # implying that the first (female) rule determined the choice.
+                trace = by_sex[0]["trace"] + by_sex[1]["trace"]
+                assigned = dict(model=by_sex[0]["model"], trace=trace, conditional=bool(trace), sex="")
         if assigned["model"] and assigned["model"].casefold() != path.casefold():
             eligible.append("different_skeleton")
         if not filename.lower().endswith(".nif") or "#" in filename or filename != filename.strip():

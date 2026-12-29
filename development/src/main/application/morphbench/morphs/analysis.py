@@ -37,7 +37,7 @@ class MorphStat:
     def as_dict(self) -> dict:
         return {
             "shape": self.shape, "morph": self.morph, "vertices": self.vertices,
-            "maxShift": round(self.max_shift, 3), "meanShift": round(self.mean_shift, 3),
+            "maxShift": self.max_shift, "meanShift": self.mean_shift,
             "bounds": box_dict(self.bounds),
         }
 

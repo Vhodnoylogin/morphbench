@@ -1,8 +1,8 @@
 """Named morphs: vertex offsets kept under the name of a slider.
 
-There are two formats, and PyNifly's own modules read both: TRIP (`PIRT`), which is what
-body morphs live in, and FRTRI, the face one. Nothing is parsed here. This layer only turns
-what PyNifly hands back into `Morph` objects and files them by shape and by slider name.
+TRIP stores body offsets as signed integers and a float multiplier. Decode its
+XYZ block here to retain even the smallest authored displacements. PyNifly
+reads the absolute face coordinates of FRTRI.
 
 Which of the two a file holds is decided by its first bytes, not by its name: both arrive
 as `.tri`, and a file that is neither is refused by its header instead of being mis-read.
@@ -25,7 +25,7 @@ import importlib.util
 import math
 from hashlib import file_digest
 from pathlib import Path
-from struct import error as StructError
+from struct import error as StructError, unpack
 
 import numpy as np
 
@@ -220,6 +220,39 @@ class Morph:
             self.shape_name, self.name, self.vertex_count, self.max_shift)
 
 
+def _trip_xyz(file, path):
+    """Read exactly the XYZ block. The following UV block is an independent stream."""
+    stream = _TriStream(file)
+    row = np.dtype([("index", "<u2"), ("xyz", "<i2", (3,))])
+
+    def key(owner):
+        value = stream.read(stream.read(1)[0]).decode("iso-8859-15")
+        if value in owner or not value or "\0" in value:
+            raise ValueError
+        return value
+
+    result = {}
+    try:
+        if stream.read(4) not in (b"PIRT", b"\0IRT"):
+            raise ValueError
+        for _ in range(int.from_bytes(stream.read(2), "little")):
+            shape = key(result)
+            result[shape] = fields = {}
+            for _ in range(int.from_bytes(stream.read(2), "little")):
+                name = key(fields)
+                scale, size = unpack("<fH", stream.read(6))
+                rows = np.frombuffer(stream.read(size * row.itemsize), row)
+                with np.errstate(over="raise", invalid="raise", under="ignore"):
+                    delta = rows["xyz"].astype(np.float32) * np.float32(scale)
+                if not math.isfinite(scale) or not np.isfinite(delta).all():
+                    raise ValueError
+                keep = delta.any(axis=1)
+                fields[name] = Morph(name, shape, rows["index"][keep].astype(np.int32), delta[keep])
+    except (ValueError, EOFError, StructError, FloatingPointError) as error:
+        raise ValueError(t("model.unreadableTri", path=path)) from error
+    return result
+
+
 class MorphSet:
     """A whole morph file: its morphs, laid out by shape of the mesh."""
 
@@ -235,34 +268,22 @@ class MorphSet:
         path = Path(path)
         if not file_exists(path):
             raise FileNotFoundError(t("model.noMorphFile", path=path))
-        tri_dir = cfg.pynifly_root() / "tri"
         with open(path, "rb") as f:
             head = f.read(8)
             f.seek(0)
             digest = file_digest(f, "sha256").hexdigest()
             if head[:4] in (b"PIRT", b"\0IRT"):
                 kind = "TRIP"
-                reader = _module("_mb_tripfile", tri_dir / "tripfile.py").TripFile
+                by_shape = _trip_xyz(f, path)
             elif head == b"FRTRI003":
                 kind = "FRTRI"
-                reader = _module("_mb_trifile", tri_dir / "trifile.py").TriFile
+                reader = _module("_mb_trifile", cfg.pynifly_root() / "tri/trifile.py").TriFile
+                tri = _read_tri(reader, f, path)
             else:
                 raise ValueError(t("model.notTriFile", path=path, head=head))
-            tri = _read_tri(reader, f, path)
 
-        by_shape: dict[str, dict[str, Morph]] = {}
-        if kind == "TRIP":
-            for shape_name, morphs in tri.shapes.items():
-                slot = by_shape.setdefault(shape_name, {})
-                for morph_name, pairs in morphs.items():
-                    if pairs:
-                        idx = np.fromiter((p[0] for p in pairs), dtype=np.int32, count=len(pairs))
-                        off = np.array([p[1] for p in pairs], dtype=np.float32)
-                    else:
-                        idx = np.zeros(0, dtype=np.int32)
-                        off = np.zeros((0, 3), dtype=np.float32)
-                    slot[morph_name] = Morph(morph_name, shape_name, idx, off)
-        else:
+        if kind == "FRTRI":
+            by_shape = {}
             # TriFile hands the morphs back as ABSOLUTE vertex positions and keeps the base
             # under the name Basis. The offset is the difference against that base; Basis
             # is not a slider.

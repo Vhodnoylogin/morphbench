@@ -29,6 +29,11 @@ the module contents and Git LFS were verified on 2026-10-03. The old local and r
 as a JSON workspace. The mesh keeps its NIF pose. When a matching HKX is open,
 the FSMP joint setup uses its animation reference. The editor shows authored
 geometry and parameters. Simulation runs in the game.
+
+Use the [Precision Physic Bodies panel](docs/ppb.md) under Havok to check which
+rule sets an NPC's capsule, preview a mirrored edit and compare saved geometry
+with movement recorded in Skyrim VR.
+
 [SDK v1](docs/addons.md) supports consistent multi-preview snapshots, indexed
 geometry, guides on the model and PNG capture.
 Body Slots is available through a separate plugin and the scripting API.

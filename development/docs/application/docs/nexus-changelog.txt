@@ -1,11 +1,8 @@
-Fixed several skeleton NIF saves, including five capsules on the Skyrim wolf.
-Corrected the CBPC ground reference preview for NPC Root [Root].
-Kept FSMP joint guides visible when the anchor's centre of mass is translated.
-Stopped adding penetration to new FSMP per-vertex shapes. Existing values are preserved with a warning.
-
-Since the 0.9.0 Nexus build
-Use the Physics tab to view Havok, CBPC and FSMP together and save a combined JSON workspace.
-Use a matching HKX for FSMP joint setup without changing the NIF pose.
-Search morphs by multiple terms. Preset restore checks the source model and TRI before applying changes.
-Plugin authors can read skeleton matrices, link preview cameras and take matching geometry snapshots.
-Keep Launcher v3. When upgrading from 0.9.x or 0.10.0, use the updater from the new Application ZIP.
+Added the PPB 3 panel under Physics > Havok for Skyrim VR NPCs.
+Check skeleton assignments, active sculpt rules and per-base npcCap overrides before export.
+Inspect the bone weights at each end of a capsule and preview pelvis tilt.
+Use the HKX ragdoll reference to mirror paired capsules, including the werewolf's feet.
+Compare the original NIF and PPB prediction with imported Skyrim Autotest observations. Reconstructed points are marked separately.
+Preserve list order, separate end radii and unrelated file bytes during supported numeric NIF edits.
+Added English and Russian guides for PPB editing, export and verification.
+Keep Launcher v3. Only the Application package needs updating.

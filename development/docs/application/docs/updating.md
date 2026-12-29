@@ -65,7 +65,7 @@ update persistent mod sources and preserve state before rebuilding deployment.
 
 ### First update to the modular layout
 
-The updaters shipped with 0.9.0, 0.9.1, 0.10.0, RC1 and RC2 reject the new nested directories.
+The updaters shipped with 0.9.0, 0.9.1, 0.10.0, 0.11.0-rc.1 and 0.11.0-rc.2 reject the new nested directories.
 For a combined manual installation, stop the server, close the window and extract
 the verified Application ZIP into a separate temporary folder. Run the **new** updater
 from the installed `Morphbench` directory using your own paths.
@@ -73,7 +73,7 @@ Run the second updater command only after the check returns `ok=true`.
 
 ```powershell
 $update = "D:\Temp\MB\root\Morphbench\app\update.py"
-$package = "D:\Temp\morphbench-application-0.11.1.zip"
+$package = "D:\Temp\morphbench-application-0.12.0.zip"
 .\launcher\python\python.exe $update --target . --package $package --check --json
 .\launcher\python\python.exe $update --target . --package $package --json
 ```
@@ -89,8 +89,8 @@ close the launcher. From `Morphbench`, stop/check/update with:
 
 ```powershell
 .\launcher\python\python.exe .\launcher\mb.py serve --stop
-.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.11.1.zip>" --json
-.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.11.1.zip>" --json
+.\launcher\python\python.exe .\app\update.py --check --package "<morphbench-application-0.12.0.zip>" --json
+.\launcher\python\python.exe .\app\update.py --package "<morphbench-application-0.12.0.zip>" --json
 ```
 
 `--check` verifies without applying changes; it may create/use the install lock. Review
@@ -137,8 +137,8 @@ Published 0.8.0 installations keep EXE, `mb.py`, `python`, `vendor`, settings an
 beside one another. They remain supported and accept **flat** Application snapshots:
 
 ```powershell
-.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.11.1.zip>" --json
-.\python\python.exe .\update.py --package "<flat-morphbench-application-0.11.1.zip>" --json
+.\python\python.exe .\update.py --check --package "<flat-morphbench-application-0.12.0.zip>" --json
+.\python\python.exe .\update.py --package "<flat-morphbench-application-0.12.0.zip>" --json
 ```
 
 Cross-layout updates are refused. To migrate a flat split installation or a legacy full archive:

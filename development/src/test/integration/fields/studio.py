@@ -62,6 +62,20 @@ def run(args, work):
         for shape, key in project.editor.changed:
             np.testing.assert_array_equal(check.editor.delta(shape,key), project.editor.delta(shape,key))
         print("Reopened", target, len(project.editor.changed), "edited fields")
+        if args.build:
+            from build_local import LocalBuild
+            bs_copy = LocalBuild(bs, work)
+            bs_copy.install(overlay / "CalienteTools/BodySlide")
+            endpoints = bs_copy.build(target, bs_copy.zero(args.family), work / "generated")
+            for weight, nif in zip((0, 100), endpoints):
+                sample = MorphBench(cfg)
+                sample.open(nif)
+                rows = project.compare_trip(sample, weight)
+                print(args.family, weight, "max absolute error", max(
+                    v for row in rows.values() for v in row.get("fields", {}).values()))
+            request["builds"] = [str(p) for p in endpoints]
+            subprocess.run(["node", str(HERE/"studio.cjs")], input=json.dumps(request), text=True,
+                           encoding="utf-8", check=True, timeout=120)
     finally:
         server.stop()
 
@@ -74,6 +88,7 @@ if __name__ == "__main__":
     parser.add_argument("--app", type=Path, default=HERE.parents[2] / "main/application")
     parser.add_argument("--pynifly", type=Path)
     parser.add_argument("--chrome")
+    parser.add_argument("--build", action="store_true", help="Run a private copy of BodySlide 6.2.0")
     parser.add_argument("--pictures", type=Path, help="Optional local UI review on clothed models")
     with TemporaryDirectory(prefix="studio-") as tmp:
         run(parser.parse_args(), Path(tmp))

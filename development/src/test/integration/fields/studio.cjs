@@ -30,6 +30,18 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     return out;
   };
   const max=async()=>Number(await loc("peak").innerText());
+  const openProject=async()=>{
+    await click("source");
+    await loc("roots").fill(test.library);
+    await loc("scan").click();
+    await page.waitForFunction(()=>document.querySelector("#fs-project").options.length>0);
+    await loc("filter").fill(test.project);
+    await loc("open").click();
+    await wait();
+    assert.equal(await loc("name").innerText(),test.project);
+    assert(await loc("package").isVisible());
+    if(test.family==="3ba")assert.match(await loc("rows").innerText(),/18436.*16277/);
+  };
   const main=()=>page.evaluate(()=>[mb.bench.view.as_dict(true),mb.bench._payload.morphSource,mb.bench.sliders()]);
   try {
     await page.goto(test.url,{waitUntil:"domcontentloaded"});
@@ -37,6 +49,27 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     await page.locator(".fs-entry").click();
     await wait();
     assert(await loc("package").isHidden());
+    if(test.builds) {
+      await openProject();
+      await loc("file").setInputFiles(path.join(test.output,"source.json"));await wait();
+      await click("verify");
+      for(const [i,nif] of test.builds.entries()) {
+        await loc("nif").fill(nif);
+        await loc("endpoint").selectOption(String(i*100));
+        const answer=page.waitForResponse(r=>r.url().endsWith("/api/fields")&&r.request().postDataJSON().op==="verify");
+        await loc("check").click();
+        const result=await (await answer).json();
+        assert(result.source?.triSha256?.length===64,JSON.stringify(result));
+        await loc("verifyMsg").locator("b").waitFor();
+        const total=Object.values(result.shapes).flatMap(s=>Object.values(s.fields||{}));
+        assert.equal(total.length,Number(await loc("changed").innerText()));
+        assert(Math.max(...total)<.0002);
+      }
+      await picture("checked");await click("done");
+      assert.deepEqual(await main(),initial);assert.deepEqual(errors,[]);
+      console.log("Browser checked both real builds",test.family);
+      return;
+    }
     await select("morph","EYS_ForearmTaper");
     await click("paint");
     const pos=await page.evaluate(()=>{
@@ -71,16 +104,7 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     assert(await page.evaluate(()=>{const [a,b]=mb.panel.sliders.studio.views.panes;
       return a.view===b.view&&a.view.zoom>1&&a.view.yaw!==0&&Math.abs(a.proj.scale-b.proj.scale)<.01;}));
     await click("vectors");
-    await click("source");
-    await loc("roots").fill(test.library);
-    await loc("scan").click();
-    await page.waitForFunction(()=>document.querySelector("#fs-project").options.length>0);
-    await loc("filter").fill(test.project);
-    await loc("open").click();
-    await wait();
-    assert.equal(await loc("name").innerText(),test.project);
-    assert(await loc("package").isVisible());
-    if(test.family==="3ba")assert.match(await loc("rows").innerText(),/18436.*16277/);
+    await openProject();
     await select("morph","EYS_ForearmTaper");
     await select("kind","split");
     await loc("axisGroup").locator("summary").click();
@@ -91,10 +115,22 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     await loc("measureGroup").locator("summary").click();
     await click("cross");assert((await loc("cut").innerText()).includes("→"));
     await picture("split");
+    // Add an independent radial control, blend it with the distributed taper and
+    // smooth the result on welded neighbours. Check through the exported OSD.
+    await select("morph","EYS_ForearmTaper");
+    await select("kind","radial");
+    await loc("target").fill("MB_Radial");await wait();
+    await click("apply");
+    assert.equal(await loc("morph").inputValue(),"MB_Radial");
+    await select("kind","mix");await select("other","EYS_ForearmTaper");
+    await click("new");await loc("target").fill("MB_Combined");await wait();
+    await click("apply");assert.equal(await loc("morph").inputValue(),"MB_Combined");
+    await select("kind","smooth");await click("apply");
+    await click("section");await picture("mixed");
     await select("morph","EYS_RibContour");
     await click("clear");await select("kind","gain");
     await click("linked");await click("apply");
-    assert.equal(Number(await loc("changed").innerText()),test.family==="himbo"?4:5);
+    assert.equal(Number(await loc("changed").innerText()),test.family==="himbo"?6:7);
     await select("weight","1");await click("fit");
     await loc("shape").scrollIntoViewIfNeeded();
     await picture("paired");

@@ -181,7 +181,20 @@ def cmd_morphs(args) -> int:
 def cmd_fields(args) -> int:
     """Edit a local field session. A recipe never overwrites an input file."""
     from morphbench.morphs.fields import read_recipe
-    editor = _bench(args).field_editor()
+    project = None
+    if args.body_slide:
+        if args.nif or args.tri or getattr(args, "entry", None):
+            raise ValueError(t("cli.err.fieldsSource"))
+        bench = MorphBench()
+        if not (args.osp or args.project or args.action or args.recipe or args.package or args.check_build):
+            from morphbench.morphs.bodyslide import Library
+            return _out(args, Library(args.body_slide, bench.env).catalog())
+        project = bench.bodyslide(args.body_slide, args.osp, args.project)
+        editor = project.editor
+    else:
+        if args.osp or args.project or args.package or args.title or args.check_build:
+            raise ValueError(t("cli.err.fieldsSource"))
+        editor = _bench(args).field_editor()
     if args.recipe:
         editor.replay(read_recipe(Path(args.recipe).read_bytes()))
     for action in args.action:
@@ -196,6 +209,11 @@ def cmd_fields(args) -> int:
             section=read_recipe(args.section) if args.section else None)["metrics"]
         if args.sparse:
             report["field"] = editor.get(args.shape, args.morph)
+    if args.check_build:
+        bench.open(args.check_build)
+        report["build"] = project.compare_trip(bench, args.weight)
+    if args.package:
+        report["package"] = str(project.export(args.title, args.package))
     if args.recipe_out:
         editor.check_files()
         content = _json_document(editor.recipe())
@@ -934,7 +952,10 @@ COMMANDS = (
     _command("shapes", cmd_shapes),
     _command("bones", cmd_bones, args=(Arg("--shape"), Arg("--find"))),
     _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
-    _command("fields", cmd_fields, args=(
+    _command("fields", cmd_fields, mesh=MESH_OPTIONAL, args=(
+        Arg("--body-slide", action="append", default=[], help_key="cli.opt.fields.bodyslide"),
+        *_options("fields", "osp", "project", "package", "title", "check-build"),
+        Arg("--weight", type=int, choices=(0, 100), default=100, help_key="cli.opt.fields.weight"),
         Arg("--shape"), Arg("--morph"), *_options("fields", "reference", "recipe", "recipe-out", "section"),
         Arg("--amount", type=float, default=1., help_key="cli.opt.fields.amount"),
         Arg("--sparse", action="store_true", help_key="cli.opt.fields.sparse"),

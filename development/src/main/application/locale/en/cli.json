@@ -1,4 +1,12 @@
 {
+  "cli.err.fieldsSource": "Choose either --body-slide with an OSP project or a built NIF/TRI pair.",
+  "cli.opt.fields.bodyslide": "BodySlide root, repeat in priority order. Omit the project to list slider sets",
+  "cli.opt.fields.osp": "file name under SliderSets",
+  "cli.opt.fields.project": "exact SliderSet name",
+  "cli.opt.fields.package": "new ZIP for a separate local BodySlide project",
+  "cli.opt.fields.title": "new project and group name",
+  "cli.opt.fields.checkbuild": "built NIF under meshes to check against the edited fields after Zap",
+  "cli.opt.fields.weight": "weight of the default build to check",
   "cli.cmd.fields": "inspect, edit and measure a morph field without overwriting its source",
   "cli.opt.fields.reference": "original slider to compare with the working field",
   "cli.opt.fields.recipe": "replay an edit recipe on the same files and topology",

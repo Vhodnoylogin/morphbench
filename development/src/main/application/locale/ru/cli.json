@@ -1,4 +1,12 @@
 {
+  "cli.err.fieldsSource": "Выберите источник — --body-slide с проектом OSP или готовую пару NIF/TRI.",
+  "cli.opt.fields.bodyslide": "папка BodySlide, повторять в порядке приоритета. Без проекта выводится список",
+  "cli.opt.fields.osp": "имя файла из SliderSets",
+  "cli.opt.fields.project": "точное имя проекта SliderSet",
+  "cli.opt.fields.package": "новый ZIP отдельного локального проекта BodySlide",
+  "cli.opt.fields.title": "новое имя проекта и группы",
+  "cli.opt.fields.checkbuild": "готовый NIF в meshes для сверки с изменёнными полями после Zap",
+  "cli.opt.fields.weight": "вес проверяемой сборки с настройками по умолчанию",
   "cli.cmd.fields": "просмотр, правка и измерение поля морфа с сохранением исходника",
   "cli.opt.fields.reference": "исходный ползунок для сравнения с рабочим полем",
   "cli.opt.fields.recipe": "повторить рецепт на тех же файлах и топологии",

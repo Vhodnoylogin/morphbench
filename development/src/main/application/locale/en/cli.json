@@ -1,4 +1,13 @@
 {
+  "cli.cmd.fields": "inspect, edit and measure a morph field without overwriting its source",
+  "cli.opt.fields.reference": "original slider to compare with the working field",
+  "cli.opt.fields.recipe": "replay an edit recipe on the same files and topology",
+  "cli.opt.fields.recipeout": "save the validated operations to a new recipe file",
+  "cli.opt.fields.section": "cutting plane as JSON with origin, normal and optional radius",
+  "cli.opt.fields.amount": "signed coefficient for before and after",
+  "cli.opt.fields.sparse": "include vertex indices and flat XYZ offsets",
+  "cli.opt.fields.action": "one JSON operation or batch, repeatable",
+  "cli.err.fieldsSelection": "Specify both --shape and --morph.",
   "#": "Command line: help, column headings, messages and refusals.",
   "cli.cmd.binding": "which bones own what the morph moves",
   "cli.cmd.bones": "bones and how many vertices each holds",

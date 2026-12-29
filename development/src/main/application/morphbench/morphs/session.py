@@ -12,6 +12,12 @@ from . import SliderState, _unordered_names
 
 
 class MorphSession:
+    def field_editor(self):
+        """Start an isolated edit on the built NIF/TRI, never an OSD project."""
+        from .fields import FieldEditor
+        self._require_morphs()
+        return FieldEditor.built(self.model, self.morph_set)
+
     def morphs(self) -> list[str]:
         self._require_morphs()
         return self.morph_set.names()

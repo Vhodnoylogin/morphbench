@@ -394,12 +394,11 @@ python mb.py fit body.nif --skeleton skeleton.nif --slider CLAWTorsoBreastSize=1
 
 A percentile rather than the furthest point, because one vertex sticking out would blow the
 capsule up on its own. `--out` always writes a new file, for the same reason `bounds
---out` does. `--ppb` is there because PPB re-reads its `PPB_tuning.txt` about once a
-second while the game runs, so the lines can be tried live without restarting anything; PPB
-names its knobs by body slot and has none for a tail or for fingers, so those bones are
-skipped rather than given an invented name.
+--out` does. `--ppb` prints lines for `PPB_tuning.txt`. Bones with no PPB slot,
+including the tail and fingers, are skipped. In PPB 3 the matching `sculpt`
+rule must allow the write. Check it in [the PPB panel](ppb.md).
 
-PPB's capsule bank addresses exact right-side/center nodes globally. For generated snippets,
+The command requires exact right-side or centre node names. For generated snippets,
 select a supported source such as `--find "NPC R Thigh [RThg]"`; bilateral/left-only rows and
 duplicate slots are refused rather than overwritten. Hand lists use `C1` for child 0, while a
 direct Hand capsule uses the unsuffixed block. Only a known direct/flat-capsule layout within

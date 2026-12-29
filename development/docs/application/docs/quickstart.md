@@ -339,8 +339,8 @@ python mb.py fit malebody_1.nif --skeleton skeleton.nif --find "L Foot" --bundle
 clumps by proximity, which lets a skull, a muzzle and a jaw find themselves. The body in the
 skeleton stays one body with the same joints — only its shape changes. Re-running step 5 against
 the saved file gave 66% → 28% for the head and 98% → 36% for the foot. `--ppb` prints the same fit
-as lines for `PPB_tuning.txt`, which Precision Physic Bodies re-reads about once a second while the
-game is running.
+as lines for `PPB_tuning.txt`. Check the [PPB 3 target](ppb.md) before trying
+these settings in VR. They need an active slot for the selected skeleton.
 
 This pass was made before the bench read `skeleton.hkx`, and on a skeleton with none beside it:
 the capsules were measured and seated on their nodes. On this body that is not a detail — the

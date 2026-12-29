@@ -1,48 +1,117 @@
-# Existing PPB capsule tuning
+# Editing PPB 3 capsules
 
 Русская версия — [ppb.ru.md](ppb.ru.md).
 
-Morphbench imports an existing `PPB_tuning.txt`, exposes supported capsule numbers and exports
-an edited **new file**. The source editor preserves comments, command order, duplicate commands,
-unknown text, UTF-8 BOM and original line endings. An edit replaces only the selected decimal
-number's source span. Exporting without edits reproduces the imported UTF-8 text exactly.
+Open **Physics → Havok → Edit capsules → PPB 3 · NPC capsules** in the local
+MorphBench application. The PPB panel uses the Python host. The plain source
+editor and its workspace links remain available.
 
-These controls are part of **Physics → Havok → Edit capsules**, in its source and saving area.
-PPB is a settings source for the common capsule editor, not a separate tab. Links and recipes
-that selected the former PPB tab now open Edit capsules without discarding source data or edits.
+## From a model to an override
 
-PPB's runtime plugin is for **Skyrim VR**. Editing its text is possible outside either game,
-but SE/AE does not execute PPB's runtime re-scaling or auto-fit. A static exported Havok
-skeleton can be assessed independently on a compatible runtime; it does not provide those
-PPB features. Visible TRI morphs and Havok capsule geometry are separate: changing a mesh
-does not by itself fit the capsules. CBPC and FSMP also have their own collision definitions.
+1. Open the NPC's winning **PPB skeleton NIF** in the active Data tree. Choose
+   the animation skeleton HKX used by the race, usually one directory above
+   `PPB`. Check both files independently if the mod manager supplies them from
+   different mods. The equipped mesh and its TRI morphs do not select the PPB rig.
+2. Expand **Files and skeleton selection**. Discovery looks for
+   `SKSE/Plugins/PPB_tuning.txt`, `PPB_skeletons.txt`, `PPB_Settings.ini`,
+   `PPB_Skeletons_Added_Race.ini` and `PPB/Choices/*.ini` beside the same
+   `meshes` tree. Imported UTF-8 files override matching names. The raw tuning
+   editor takes precedence over discovery. Stage or revert any pending text first.
+3. Select a right or central child of the existing list. Check its slot, role,
+   block, family, sex, race EditorID and skeleton assignment. Use **Check selection**
+   after changing A, B or radius. Numbers are body-local game units at scale 1.
+   The NIF layer shows the saved file. The prediction layer follows the
+   configuration. The working edit remains separate until you stage it.
+4. Choose a destination below. Download **every** changed file before closing
+   the page. Staged files are local to this panel. Keep the originals. Restore the
+   relative directories in a separate mod and confirm the winning files there.
+   Reload the saved files to check them. No button edits an installed mod.
 
-Select an existing NIF capsule in the common editor, open the settings file and choose a source
-record to associate with that capsule. There is no second NIF capsule selector. The association
-is explicit: check the chosen body, side, shape and coordinate frame before using the result.
-The editor does not discover a matching bone, transform coordinates between different bodies
-or create a missing list child. Advanced source controls retain the two one-way copy actions
-for endpoint A, endpoint B and radius in body-local game units. Editing the source's `Enable`
-number remains separate; copying geometry does not activate a runtime override. The session
-retains the source document and numeric edits for replay.
+| Destination | Effect |
+|---|---|
+| **Download NIF** | Saves the edited skeleton. Numeric capsule edits preserve the layout and unrelated bytes in supported NIFs. List membership and numbering stay fixed. A PPB override can supersede this geometry. |
+| **Stage for slot** | Prepares `PPB_tuning.txt`. Global tuning needs a matching `sculpt` line and an enabled block. If needed, explicitly authorize adding `sculpt <filename> <slot>` and save `PPB_skeletons.txt` too. A conflicting rule blocks the operation. |
+| **Stage for NPC** | Edits `PPB_skeletons.txt` using the local **base** ID and plugin, e.g. `000807:Example.esp`. The same base can have several placed references. New lists use role names, older lists such as the werewolf use zero-based indices. |
+
+Global targeting compares the **file name** of the sex-specific skeleton.
+Enabling one slot can activate its other blocks and affect other rigs sharing
+that file name. Check the active rules before staging. An applicable `npcCap`
+wins over global geometry. Turning off an override does not delete the NIF capsule.
+Ambiguous layouts, edits on the left, duplicate keys, missing inputs and changes
+to list structure can prevent export. **Copy into editor** copies geometry,
+leaving rule activation unchanged.
+
+## Motion and comparison
+
+* On a matching pair, PPB can mirror a right-side write using the HKX ragdoll
+  reference. With `capMirrorL` off the other side keeps its own file geometry.
+  A missing reference leaves the fallback unverified. The two COM children
+  for the hips each have their own address.
+* PelvisFollow uses the pelvis rotation relative to COM. The tilt slider
+  illustrates this effect. BodyFollow uses the local animation track **before**
+  the PPB update. The two endpoints can have different drivers and weights.
+* Import a matching `observations.json` from the developer test fixture through
+  the same file picker. Select the runtime reference. The slider shows measured
+  frames only. The large viewport brings the three layers into the reference
+  pose. The XZ, YZ and XY views show motion in game coordinates. Dots represent
+  sampled centres. No interpolation is implied.
+* Local comparisons use the game scale once. World predictions use the measured
+  rigid body frame. PPBT supplies independent endpoints where available. For
+  certain older skeletons its exact node lookup fails. The panel then identifies
+  the reconstructed Havok points and compares the bounds returned by the shape.
+  Detached samples, missing inputs and unstable frames stay separate.
+* The comparison checks saved geometry under a supplied pose. It cannot predict
+  a fall in advance, prove a collision impulse or identify rendered pixels.
+  Live auto-fit, head ratios, clothing, morphs, equipment and actor-specific
+  conditions can change a result. The private world switches are informational.
+  PCVR's player body, CBPC and FSMP use their own geometry. The PPB 3 runtime
+  comparison applies to Skyrim VR.
+
+## Python entry point
+
+```python
+bench.open_skeleton(nif)
+bench.open_ragdoll(hkx)
+options = dict(bone="NPC R Forearm [RLar]", index=0, discover=True,
+               context={"sex": "F", "npc": "000807:Example.esp"})
+before = bench.ppb_plan(**options)
+bench.collider_set(options["bone"], 0, {"radius": 4.125})
+staged = bench.ppb_plan(**options, scope="npc")
+text = staged["files"]["PPB_skeletons.txt"]
+after = bench.ppb_plan(**options, files={"PPB_skeletons.txt": text})
+```
+
+Use complete UTF-8 texts with original line endings. For a global edit use
+`scope="globalTuning"`, with `activate=True` only when adding a new rule.
+`observations` accepts the extracted JSON object. `actor` is a full runtime
+reference ID as an integer. The comparison checks file digests and actor identity.
+A successful plan alone does not prove an in-game write.
+
+## Editing an existing tuning document
+
+In the common editor select the NIF capsule and explicitly link the matching
+record from the text. This operation copies values between two records in the
+same local coordinate frame. It preserves the order, comments, unknown fields,
+line endings and UTF-8 BOM. Numeric edits replace only their source spans.
+Check targeting separately in the PPB 3 panel.
 
 ## Visual source editing
 
 Select a complete source record and link it to the editable capsule selected in the common
 editor. Linking starts by copying that record's geometry into the selected capsule in the
-working copy. The source status names both ends of the link; it does not claim that PPB would
+working copy. The source status names both ends of the link. It does not claim that PPB would
 choose this capsule in the game. Only one link is active at a time.
 
 Move the linked capsule with Shift + left-drag, or drag its centre handle. These moves update
 the six endpoint fields in the source. The capsule editor can also change the endpoints and
-radius; editing the active PPB geometry fields updates the capsule immediately. A radius-only
+radius. Editing the active PPB geometry fields updates the capsule immediately. A radius-only
 edit leaves the other numeric spans untouched. `Enable`, earlier duplicate assignments and
 unrelated records remain separate. The link requires a positive radius and representable
-provider values; a rejected edit leaves both text and geometry unchanged.
+provider values. A rejected edit leaves both text and geometry unchanged.
 
 Unlinking ends synchronization without discarding changes. A successful source
-or skeleton replacement, capsule reset, fitting, duplication or removal also ends the link;
-it cannot silently move to a renumbered list child. Editing a different capsule does not alter
+or skeleton replacement, capsule reset, fitting, duplication or removal also ends the link.
+It cannot silently move to a renumbered list child. Editing a different capsule does not alter
 the linked record. A workspace recipe restores the final values and explicit link, bound to
 the original skeleton identity. Export the edited tuning and, if wanted, the scratch NIF to
 new files. Neither linking nor exporting changes installed mod files.
@@ -66,12 +135,12 @@ The unsuffixed block has index 0. These are the reviewed maximum `C` suffixes:
 | Head | C34 |
 | Spine0 | C12 |
 | Spine1 | C13 |
-| Spine2 | C24 |
-| Neck | C1 |
+| Spine2 | C27 |
+| Neck | C4 |
 | Thigh | C9 |
 | Calf | C6 |
 | Foot | C5 |
-| Com | C37 |
+| Com | C43 |
 
 Unknown names, `C0`, zero-padded suffixes such as `C01`, and suffixes beyond this table stay
 opaque. All eight supported fields must be present and numerically unambiguous for geometry
@@ -80,7 +149,7 @@ defaults or a previous live reload. Non-finite values, float overflow and numeri
 cases such as `1foo` stay opaque and withhold geometry copying for that source group.
 
 PPB's parser has global, case-sensitive keys. A section-looking heading does not establish a
-new scope. Repeated successfully parsed keys use the last assignment; the editor retains all
+new scope. Repeated successfully parsed keys use the last assignment. The editor retains all
 occurrences and marks which field wins. Malformed assignments produce a warning rather than
 guessing their meaning. PPB does not strip a UTF-8 BOM: a first command prefixed by the BOM is
 preserved but is not treated as active. A BOM before a first comment is harmless to later lines.
@@ -92,54 +161,37 @@ does not prove that the selected skeleton contains that child.
 
 ## Generated fitting snippets
 
-`mb.py fit ... --ppb` generates new capsule assignments; it does not use the lossless
+`mb.py fit ... --ppb` generates new capsule assignments. It does not use the lossless
 existing-document editor above. PPB has one global bank addressing exact right-side and
 center nodes, not independent left/right banks. Select an exact supported source, for example
 `--find "NPC R Thigh [RThg]"`. Bilateral/left-only input and repeated global slots are refused
-with an actionable message; the exporter does not choose a winning side or guess `capMirrorL`.
-Bones with no PPB slot, such as tails, remain omitted. Similar names with a different bracket
-suffix are refused because PPB's runtime node identity is exact.
+with an actionable message. The exporter does not choose a winning side or guess `capMirrorL`.
+Bones with no PPB slot, such as tails, remain omitted. This conservative command requires the exact
+node name. The PPB 3 panel also supports unambiguous anatomical names with a different
+bracket suffix on older rigs.
 
 Generated keys require a direct capsule or a known flat list of direct capsule children and
 the reviewed child limits above. A one-child Hand list uses `capHandC1`, whereas a direct Hand
 capsule uses `capHand`. Editing/exporting an original one-child NIF list preserves that list
 topology. Unknown, nested, wrapped or non-capsule original layouts are refused by this text
-export; an explicit NIF edit can produce a supported new direct/list layout.
+export. An explicit NIF edit can produce a supported new direct/list layout.
 
 The facade's `collider_local` retains its rounded report `capsules` and adds full-precision
 `capsuleGeometry`, effective output `shapeKind` and original/known generated `shapeChildren`.
-Text export uses those precise values and round-trips PPB float fields; invalid, overflowing,
+Text export uses those precise values and round-trips PPB float fields. Invalid, overflowing,
 underflowing or nonpositive-radius values are refused. With `--ppb --out`, this validation
 finishes before a new skeleton is written. Generated snippets remain source values: runtime
 mirroring, auto-fit, actor/sculpt gates and other overrides below still require review.
 
-## What requires PPB runtime evidence
+## Scope and references
 
-The preview and copies describe source values. They do not resolve effective in-game capsules.
-PPB can suppress or replace global values through `PPB_skeletons.txt` sculpt targeting and
-`npcCap` overrides, actor sex, beast-head rules, available child shapes, auto-fit, and its
-scale/shape stages. Sculpt targeting compares the actor's own-sex skeleton basename; the source
-contains older comments describing a female-only lookup. The implementation takes precedence.
-`Enable > 0.5` permits a global knob, but `Enable 0` does not suppress a separate `npcCap` rule.
+The text editor preserves records whether active or inactive. A global
+`Enable` above 0.5 allows an override when the slot matches. A zero value
+does not disable a separate `npcCap`. Auto-fit can change endpoints.
+An exported NIF alone works independently of PPB's VR-only runtime.
 
-For paired limbs, `capMirrorL` mirrors eligible right-side writes by negating body-local X of
-both endpoints and keeping the radius. It does not mirror center slots. `capAutoFit` can own
-endpoint positions. Both controls are retained and reported as read-only source observations;
-the editor does not execute them or infer absent control values.
-
-## Provenance and contribution boundary
-
-The format table and caveats were reviewed against
-[Precision Physic Bodies commit e26b4eb](https://github.com/Telord72612/Precision-Physic-Bodies/tree/e26b4ebc8061e8736b344e4f3e9216dea9254747).
-The primary references are
-[Tuning.cpp](https://github.com/Telord72612/Precision-Physic-Bodies/blob/e26b4ebc8061e8736b344e4f3e9216dea9254747/src/Tuning.cpp)
-(`Index`, `ReloadGrabTune`, `CapFixChildSlot`) and
-[CapFix.cpp](https://github.com/Telord72612/Precision-Physic-Bodies/blob/e26b4ebc8061e8736b344e4f3e9216dea9254747/src/CapFix.cpp)
-(`WriteCapsule`, `MirrorVals`, `SculptAllowsSlot`, `ApplyListSlot`).
-
-Morphbench owns lossless loading, the editor, explicit copies, replay and new-file export.
-Telord's useful review contribution is confirming the supported format and runtime gates,
-then supplying a representative fixture with the exact tuning/skeleton inputs, actor context
-and expected world-space capsules. A future effective-runtime preview needs that evidence and
-a declared provider version. Synthetic source-edit tests establish preservation and bounded
-parsing; they cannot establish collision behavior in Skyrim.
+The reference is [Precision Physic Bodies 3.0.0](https://github.com/Telord72612/Precision-Physic-Bodies/tree/7cd6f23075cc5ade981e73fce4fee007d1a3bc1e).
+See `Tuning.cpp` for parsing, `CapFix.cpp` for selection and mirroring, and
+`PpbTouchAPI.h` for runtime observations. See the MorphBench repository under
+`development/src/test/game/plugins/ppb3` for the paired controls and measured
+coverage of this build.

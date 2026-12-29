@@ -178,13 +178,13 @@ class EditorPanel {
     }catch(error){this.fail(error);}
     finally{this.recipeUpload.value="";}
   }
-  async exportSkeleton() {
+  async exportSkeleton(filename="morphbench-skeleton.nif") {
     try {
       if(!this.bench.server)throw Error(T.edNoServerExport);
       if(this.bench.workspace_state().mode==="colliders"&&!this.commitCapsule())return;
       const response=await fetch("/api/workspace/skeleton",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(this.bench.workspace_recipe())});
       if(!response.ok){const problem=await response.json();throw Error(problem.error);}
-      this.download("morphbench-skeleton.nif",await response.arrayBuffer(),"application/octet-stream");
+      this.download(filename,await response.arrayBuffer(),"application/octet-stream");
     }catch(error){this.fail(error);}
   }
   makePPB() {
@@ -223,6 +223,7 @@ class EditorPanel {
     this.ppbSource=el("textarea",{rows:"8","aria-label":T.edPpbSource,spellcheck:"false",style:"width:100%",on:{input:()=>{this.ppbRawDirty=true;}}});
     advanced.appendChild(el("details",null,[el("summary",{text:T.edPpbSource}),this.ppbSource,this.button(T.edApplySource,()=>this.parsePPB(this.ppbSource.value)),
       this.button(T.edRevertText,()=>{this.ppbRawDirty=false;this.refreshPPB();})]));
+    if(this.bench.server)this.ppb3=new PpbPanel(this,section);
   }
   async importPPB() {
     try {
@@ -479,6 +480,7 @@ class EditorPanel {
     if(cap && !Object.hasOwn(state.bodyMatrices,cap.bone))notes.push(T.edMissingFrame);
     this.colliderNote.textContent=notes.join("\n");
     this.refreshPPB();
+    this.ppb3?.refresh();
   }
   projection() {
     const canvas=this.app.canvas,{width,height}=canvas.getBoundingClientRect();
@@ -598,7 +600,9 @@ class EditorPanel {
         if(item===cap)endpoints=pair;
         else for(const [x,y] of pair)marks.push("M"+x+" "+y+"m-3 -3h6v6h-6Z");
       }
-      if(marks.length)add("path",{"data-physics":"havok",d:marks.join(""),stroke:colour,fill:"none","stroke-width":1.5});
+      const focus=mode==="colliders"&&this.ppb3?.root.open&&this.ppb3.plan&&this.ppb3.focus.checked;
+      if(marks.length&&!focus)add("path",{"data-physics":"havok",d:marks.join(""),stroke:colour,fill:"none","stroke-width":1.5});
+      if(mode==="colliders")this.ppb3?.draw(state,visible,project,projection,add);
       if(!endpoints)return;
       add("line",{x1:endpoints[0][0],y1:endpoints[0][1],x2:endpoints[1][0],y2:endpoints[1][1],stroke:colour,"stroke-width":2});
       for(const screen of endpoints)add("circle",{"data-points":"havok",cx:screen[0],cy:screen[1],r:6,fill:"none",stroke:colour,"stroke-width":2});

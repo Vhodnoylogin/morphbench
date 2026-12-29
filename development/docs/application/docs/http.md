@@ -136,8 +136,17 @@ the linked geometry and source spans atomically. Linking copies source geometry 
 working capsule; it does not infer a runtime PPB match. Invalid edits preserve both owners.
 `GET /api/workspace` includes separate `ppb` state and `ppbText` (null before import).
 Importing PPB does not change the skeleton or the independent FSMP/CBPC document. Source-only
-editing can run without a mesh. Capsule transfers require a loaded target rig; recipes bind
-its path/hash. See [PPB scope](ppb.md); runtime overrides are not resolved.
+editing can run without a mesh. Capsule transfers require a loaded rig and a recipe
+bound to its path and hash.
+
+`POST /api/workspace/ppb` takes `{"recipe": …, "options": …}` as JSON. Supply the
+same options as [ppb_plan](ppb.md#python-entry-point), including the target
+`bone` and zero-based `index`. The server replays a private copy, checks the NIF
+and HKX identities, and returns the target, mirror, drive rule and file hashes.
+A staging request includes the complete replacement texts in `files`. Save these
+separately and include them on subsequent calls. No installed file is written.
+Optional observations use full runtime reference IDs in addition to NPC base IDs.
+A comparison lists measured and skipped frames separately.
 
 ## Example
 

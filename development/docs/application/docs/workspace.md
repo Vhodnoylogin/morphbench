@@ -110,9 +110,10 @@ Import and unlinked numeric source edits do not apply geometry implicitly. Copyi
 new skeleton NIF when needed, or retain the source and edits in a workspace recipe. Comments,
 unknown commands, duplicates and line endings are preserved.
 
-The picture shows the NIF geometry or the manual values you copied into it. It does not resolve
-PPB's actor-specific rules, mirroring, auto-fit or runtime shape changes. See [PPB details](ppb.md)
-for the supported format, Hand child numbering and provider version reviewed.
+The common editor shows the NIF and working geometry. Expand **PPB 3 · NPC capsules**
+to resolve global and per-base rules, inspect left-side mirroring and drive weights,
+or compare the selected capsule to recorded VR poses. The panel has its own staged
+files. Download these before leaving the page. See [the PPB guide](ppb.md).
 
 ```text
 python mb.py workspace --ppb-config PPB_tuning.txt --ppb-out edited-tuning.txt --session-out edits.json

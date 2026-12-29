@@ -332,3 +332,33 @@ body[data-workspace-addon="true"] .workspace { grid-template-columns:225px minma
 .addon-preview-caption { margin:0; padding:8px 12px; flex:none; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .addon-preview-canvas { display:block; width:100%; height:100%; min-height:0; flex:1; touch-action:none; }
 @media(max-width:760px) { .workspace:has(.has-addon-previews) #addon-panel { grid-column:1 / -1; } }
+
+.ppb-workbench input[type="text"] { box-sizing: border-box; width: 100%; }
+.ppb-workbench strong, .ppb-workbench .ppb-status { color: var(--accent); }
+.ppb-workbench .ppb-status { font-size: 12px; font-weight: 600; }
+.ppb-workbench p, .ppb-workbench output { overflow-wrap: anywhere; margin: 7px 0; }
+.ppb-workbench .ppb-error { color: var(--danger); }
+.ppb-workbench .ppb-warning, .ppb-activate { color: var(--warning); }
+.ppb-workbench button { white-space: normal; }
+.ppb-workbench .editor-actions label { display: flex; align-items: center; gap: 4px; }
+.ppb-downloads:not(:empty), .ppb-samples:not(:empty) { margin-top: 11px; border-top: 1px solid var(--line); padding-top: 11px; }
+.ppb-samples select, .ppb-samples input, .ppb-downloads button { width: 100%; margin: 4px 0; }
+.ppb-errors { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-variant-numeric: tabular-nums; }
+.ppb-errors dd { color: var(--text); margin: 0; }
+[data-ppb-layer=file] { --ppb-color: #ffc066; }
+[data-ppb-layer=plan] { --ppb-color: #57e2d2; }
+[data-ppb-layer=game] { --ppb-color: #ee98ff; }
+.ppb-workbench [data-ppb-layer] { color: var(--ppb-color); }
+#editor-overlay [data-ppb-layer] { stroke: var(--ppb-color); stroke-width: 2; }
+#editor-overlay [data-ppb-layer=file] { stroke-width: 5; stroke-dasharray: 7 4; }
+#editor-overlay [data-ppb-layer=plan] { stroke-width: 3; }
+#editor-overlay [data-ppb-layer=game] { stroke-dasharray: 4 3; }
+.ppb-motion { margin-top: .75em; }
+.ppb-motion .ppb-frame-values { display: block; white-space: pre-line; font-variant-numeric: tabular-nums; }
+.ppb-motion .ppb-frame-values p { line-height: 1.5; }
+.ppb-motion .ppb-frame-values p[data-ppb-layer] { font-size: 11px; }
+.ppb-world-plot text { fill: currentColor; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ppb-world-plot { width: 100%; height: auto; background: #111a20; border: 1px solid var(--line); }
+.ppb-world-plot path { fill: none; stroke: var(--ppb-color); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.ppb-world-plot path[data-ppb-layer=game] { stroke-dasharray: 3 3; stroke-width: 2; }
+.ppb-world-plot path.ppb-trace { stroke-width: 3; opacity: .55; stroke-linecap: round; stroke-dasharray: none; }

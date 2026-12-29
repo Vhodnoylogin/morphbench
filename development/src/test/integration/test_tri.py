@@ -148,6 +148,20 @@ class TestTripRoundTrip(unittest.TestCase):
         listed = [(s.shape, s.morph) for s in Analyzer(common.model(), ms).empty_morphs()]
         self.assertEqual(listed, [("body", "Zero")])
 
+    def test_utf8_bodyslide_and_legacy_single_byte_names(self):
+        def key(value, encoding="utf-8"):
+            raw = value.encode(encoding)
+            return bytes([len(raw)]) + raw
+
+        prefix = b"PIRT\1\0" + key("Тело") + b"\2\0"
+        legacy = key("Ärmel", "iso-8859-15") + bytes(6)
+        self.path.write_bytes(prefix + key("MB_Правка_Руки") + bytes(6) + legacy)
+        fields = MorphSet.from_file(self.path, self.cfg)
+        self.assertEqual(set(fields.by_shape["Тело"]), {"MB_Правка_Руки", "Ärmel"})
+        self.path.write_bytes(prefix + key("Ärmel") + bytes(6) + legacy)
+        with self.assertRaises(ValueError):
+            MorphSet.from_file(self.path, self.cfg)
+
     def test_subthreshold_xyz_and_separate_uv_tail(self):
         from struct import pack
         fields = b"\x01\x00\x04body\x01\x00\x03Arm"

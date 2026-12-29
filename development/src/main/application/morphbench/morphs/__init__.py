@@ -231,7 +231,13 @@ def _trip_xyz(file, path):
     row = np.dtype([("index", "<u2"), ("xyz", "<i2", (3,))])
 
     def key(owner):
-        value = stream.read(stream.read(1)[0]).decode("iso-8859-15")
+        raw = stream.read(stream.read(1)[0])
+        # BodySlide 6 writes the UTF-8 bytes of the OSP name. Older exporters
+        # also produced single-byte names. TRIP has no per-file encoding flag.
+        try:
+            value = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            value = raw.decode("iso-8859-15")
         if value in owner or not value or "\0" in value:
             raise ValueError
         return value

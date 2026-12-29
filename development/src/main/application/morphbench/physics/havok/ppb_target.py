@@ -10,28 +10,9 @@ import math
 import re
 
 from ...common.numbers import NUMBER, float32
-from .ppb import NODES, SLOT_CHILDREN, _PARAMETERS, _number, _prefix, parse_document
+from .ppb import (LEFT, NODES, SLOT_CHILDREN, _PARAMETERS, _number, _prefix,
+                  bone_stem, parse_document, unique_bone)
 from .ppb_catalog import FAMILIES, PATHS, ROLES
-
-LEFT = {
-    "Hand": "NPC L Hand [LHnd]", "Fore": "NPC L Forearm [LLar]",
-    "Upper": "NPC L UpperArm [LUar]", "Thigh": "NPC L Thigh [LThg]",
-    "Calf": "NPC L Calf [LClf]", "Foot": "NPC L Foot [Lft ]",
-}
-_TAG = re.compile(r"\s+\[[^\[\]]+\]$")
-
-
-def _identity(name):
-    # Some werewolf nodes carry the opposite bracket tag. Keep the anatomical
-    # side from the full stem and reject multiple candidates for that stem.
-    return _TAG.sub("", name.strip()).casefold()
-
-
-def unique_bone(names, target):
-    key = _identity(target)
-    matches = [name for name in names if _identity(name) == key]
-    return matches[0] if len(matches) == 1 else None
-
 
 SLOT_NAMES = dict(zip(NODES, (
     "hand", "forearm", "upperarm", "head", "spine0", "spine1",
@@ -124,7 +105,7 @@ def _layout(rig):
         for slot, expected in names.items():
             node = unique_bone(rig.bodies, expected)
             if node is None:
-                if any(_identity(name) == _identity(expected) for name in rig.bodies):
+                if any(bone_stem(name) == bone_stem(expected) for name in rig.bodies):
                     raise PpbError("ambiguous_node", expected)
                 continue
             body = rig.bodies[node]
@@ -140,13 +121,19 @@ def _layout(rig):
     return found
 
 
+def child_role(family, cell, index):
+    """A numbered legacy child has no public role. A dash is reserved for padding."""
+    name = ROLES[abs(FAMILIES[family][2][cell])][index]
+    return None if name == "#" else name
+
+
 def _new_role_addresses():
     places = {}
     for _, flags, table in FAMILIES.values():
         if flags & 1:
             for cell, group in enumerate(table):
                 for index, name in enumerate(ROLES[abs(group)]):
-                    if name != "-":
+                    if name not in ("-", "#"):
                         places.setdefault(name.casefold(), set()).add((cell, index))
     return {name: next(iter(cells)) for name, cells in places.items() if len(cells) == 1}
 
@@ -400,11 +387,12 @@ class PpbProfile:
         cell = SLOTS.index(slot) + len(SLOTS) * int(left)
         if family:
             flags = FAMILIES[family][1]
-            role = ROLES[abs(FAMILIES[family][2][cell])][index]
-            if flags & 1 and _ROLE_ADDRESS.get(role.casefold()) == (cell, index):
-                target = role
-            elif flags & 2:
-                target = str(index)
+            role = child_role(family, cell, index)
+            if role != "-":
+                if flags & 1 and role and _ROLE_ADDRESS.get(role.casefold()) == (cell, index):
+                    target = role
+                elif flags & 2:
+                    target = str(index)
         key_index = index + int(slot == "Hand" and layout[address][1] > 0)
         key = _prefix(slot, key_index) if key_index <= SLOT_CHILDREN[slot] else None
         gate = self.gate

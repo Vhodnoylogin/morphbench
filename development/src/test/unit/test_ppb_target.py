@@ -17,8 +17,11 @@ OVERRIDE = f"npcCap {BASE} forearm ForearmR 0 1 2 3 4 5 1.5"
 
 
 def female_rig():
-    counts = dict(Hand=5, Fore=2, Upper=3, Head=30, Spine0=13, Spine1=8, Spine2=26,
-                  Neck=3, Thigh=9, Calf=5, Foot=5, Com=45)
+    return layout(FEMALE, dict(Hand=5, Fore=2, Upper=3, Head=30, Spine0=13, Spine1=8,
+                               Spine2=26, Neck=3, Thigh=9, Calf=5, Foot=5, Com=45))
+
+
+def layout(path, counts):
     bodies = {}
     block = 0
     for table in NODES, LEFT:
@@ -28,13 +31,33 @@ def female_rig():
             block += n
             bodies[name] = CollisionBody(name, caps, {}, shape_kind="bhkListShape",
                                          shape_children=["bhkCapsuleShape"] * n)
-    return ColliderSet(Path("meshes") / FEMALE, bodies, {})
+    return ColliderSet(Path("meshes") / path, bodies, {})
 
 
 class TestPpbTarget(unittest.TestCase):
     def setUp(self):
         self.rig = female_rig()
         self.rig.set_capsule(FORE, 0, {"p1": [2, 3, 4], "radius": 4.125})
+
+    def test_unnamed_legacy_list_is_not_padding(self):
+        rig = layout("Actors/WerewolfBeast/Character Assets/PPB/skeleton.nif",
+                     dict(Hand=4, Fore=2, Upper=2, Head=16, Spine0=7, Spine1=7, Spine2=7,
+                          Neck=2, Thigh=2, Calf=2, Foot=4, Com=10))
+        profile = PpbProfile()
+        for slot, index, key in (("Foot", 0, "capFoot"), ("Foot", 1, "capFootC1"),
+                                 ("Hand", 0, "capHandC1"), ("Upper", 1, "capUpperC1")):
+            node = NODES[slot]
+            with self.subTest(key=key):
+                rig.set_capsule(node, index, {"radius": 4.25})
+                out = profile.export(rig, node, index, scope="npc", npc=BASE, sex="M")
+                target = out["after"]
+                self.assertIsNone(target["role"])
+                self.assertEqual(target["family"], "legacy_werewolf")
+                self.assertEqual((target["key"], target["npcAddress"]), (key, str(index)))
+                self.assertEqual(target["configured"]["radius"], 4.25)
+                self.assertIn(f" {target['slotName']} {index} ", out["files"]["PPB_skeletons.txt"])
+                self.assertEqual(profile.export(rig, node, index, scope="globalTuning", activate=True)
+                                 ["after"]["configured"]["radius"], 4.25)
 
     def test_ppb3_tuning_limits(self):
         for slot, last in (("Com", 43), ("Neck", 4), ("Spine2", 27)):

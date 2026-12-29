@@ -45,7 +45,7 @@ The Bullet headers in extern/bullet324 are covered by the zlib licence that stan
 each of them, and src/fsmp by the licence in src/fsmp/FSMP_LICENSE.txt.
 """
 
-# A dash is an unaddressable child. Negative table IDs denote direct capsules.
+# '-' marks padding, '#' a child without a named role. Negative table IDs denote direct capsules.
 ROLES = (
     tuple("".split()),
     tuple("HandPalmR HandThumbR HandIndexR HandRingR HandLittleR".split()),
@@ -87,21 +87,21 @@ ROLES = (
     tuple("ChestMain ShoulderTopR ShoulderTopL ShoulderR ShoulderL CollarboneR CollarboneL ChestSideR ChestSideL BackShoulderBlades BackUpper ShoulderBladeR ShoulderBladeL ChestTop ChestUpperR ChestUpperL ShoulderBladeUpperR ShoulderBladeUpperL BackUpperSideR BackUpperSideL RibsFrontR RibsFrontL".split()),
     tuple("HipR HipL ButtUpperInnerR ButtUpperInnerL GroinR GroinL ButtCheekR ButtCheekL ButtInnerR ButtInnerL CrotchR CrotchL Perineum BellyLower PelvisRoofOuterR PelvisRoofOuterL PelvisRoofInnerR PelvisRoofInnerL HipFrontR HipFrontL PelvisWallFrontR PelvisWallFrontL PelvisWallBackR PelvisWallBackL ButtCleft GroinUpperR GroinUpperL PubicMound GroinCreaseR GroinCreaseL CrotchLowerR CrotchLowerL PelvisInner PelvisInnerR".split()),
     tuple("HipR HipL ButtUpperInnerR ButtUpperInnerL GroinR GroinL ButtCheekR ButtCheekL ButtInnerR ButtInnerL CrotchR CrotchL - BellyLower PelvisRoofOuterR PelvisRoofOuterL PelvisRoofInnerR PelvisRoofInnerL HipFrontR HipFrontL PelvisWallFrontR PelvisWallFrontL PelvisWallBackR PelvisWallBackL ButtCleft GroinUpperR GroinUpperL PubicMound GroinCreaseR GroinCreaseL CrotchLowerR CrotchLowerL - PelvisInnerR PelvisInnerL ClitoralHood".split()),
-    tuple("- - - - -".split()),
-    tuple("- -".split()),
-    tuple("- - -".split()),
-    tuple("- - - - - - - - - - - - - - - - - - - - - - - - -".split()),
-    tuple("- - - - - - - -".split()),
-    tuple("- - - - - - - - - - -".split()),
-    tuple("- - - - - - -".split()),
-    tuple("- - - -".split()),
-    tuple("- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -".split()),
-    tuple("- - - - - - - - - - - - - - - - - - -".split()),
-    tuple("- - - - - - - - - - - - - - - - - - - - - - - - - - -".split()),
-    tuple("- - - - - - - - - - - - - - - - -".split()),
-    tuple("- - - - - - - - - -".split()),
-    tuple("- - - - - - - - - - - - - - - -".split()),
-    tuple("-".split()),
+    tuple("# # # # #".split()),
+    tuple("# #".split()),
+    tuple("# # #".split()),
+    tuple("# # # # # # # # # # # # # # # # # # # # # # # # #".split()),
+    tuple("# # # # # # # #".split()),
+    tuple("# # # # # # # # # # #".split()),
+    tuple("# # # # # # #".split()),
+    tuple("# # # #".split()),
+    tuple("# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #".split()),
+    tuple("# # # # # # # # # # # # # # # # # # #".split()),
+    tuple("# # # # # # # # # # # # # # # # # # # # # # # # # # #".split()),
+    tuple("# # # # # # # # # # # # # # # # #".split()),
+    tuple("# # # # # # # # # #".split()),
+    tuple("# # # # # # # # # # # # # # # #".split()),
+    tuple("#".split()),
 )
 
 # Sex, family flags and right/central slots followed by left slots.

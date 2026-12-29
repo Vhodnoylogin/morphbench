@@ -331,7 +331,7 @@ class PpbPanel {
       el("dd",{text:samples.maxima[key].toFixed(7)+" / "+samples.limits[key]}));
     const slider=el("input",{type:"range",min:0,max:samples.frames.length-1,step:1,value:0,"aria-label":T.ppbFrame});
     const summary=el("output");
-    this.motion=new PpbMotionView(samples,this.layers);
+    this.motion=new PpbMotionView(samples,this.layers,this.editor.svgNamespace);
     const selectFrame=()=>{
       this.sample=samples.frames[Number(slider.value)];
       const f=this.sample;

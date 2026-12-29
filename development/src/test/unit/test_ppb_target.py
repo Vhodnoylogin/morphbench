@@ -150,6 +150,32 @@ class TestPpbTarget(unittest.TestCase):
         with self.assertRaisesRegex(PpbError, "auto_fit"):
             PpbProfile(tuning="capAutoFit 1").export(self.rig, FORE, 0, scope="npc", npc=BASE)
 
+    def test_auto_sex_resolves_race_only_for_verified_sex_specific_rigs(self):
+        profile = PpbProfile(assignments="[Other/PPB/skeleton.nif]\nrace=ExampleRace")
+        target = profile.target(self.rig, FORE, 0, race="ExampleRace", npc=BASE)
+        self.assertEqual(target["assigned"]["sex"], "F")
+        self.assertEqual(target["assigned"]["model"], "Other/PPB/skeleton.nif")
+        self.assertIn("different_skeleton", target["errors"]["npc"])
+        self.assertIsNone(target["configured"])
+        with self.assertRaisesRegex(PpbError, "different_skeleton"):
+            profile.export(self.rig, FORE, 0, scope="npc", npc=BASE, race="ExampleRace")
+        shared = layout("Actors/WerewolfBeast/Character Assets/PPB/skeleton.nif",
+                        dict(Hand=4, Fore=2, Upper=2, Head=16, Spine0=7, Spine1=7, Spine2=7,
+                             Neck=2, Thigh=2, Calf=2, Foot=4, Com=10))
+        options = dict(race="ExampleRace", npc=BASE)
+        first = profile.target(shared, FORE, 0, **options)
+        self.assertEqual(first["assigned"]["sex"], "")
+        self.assertIn("sex_required", first["errors"]["npc"])
+        male = profile.target(shared, FORE, 0, sex="M", **options)
+        self.assertEqual(male["source"], "nif")
+        same = profile.target(shared, FORE, 0, race="UnaffectedRace", npc=BASE)
+        self.assertEqual(same["source"], "nif")
+        both = PpbProfile(assignments=f"[{shared.path}]\nrace=ExampleRace\nmaleRace=ExampleRace")
+        same = both.target(shared, FORE, 0, **options)
+        self.assertEqual(same["source"], "nif")
+        self.assertEqual([t["key"] for t in same["assigned"]["trace"]], ["race", "maleRace"])
+        self.assertNotIn("sex_required", same["errors"]["npc"])
+
     def test_ordered_reassignment_and_sex(self):
         p = PpbProfile(assignments="[A.nif]\nfemaleModelContains=x.NIF\n[B.nif]\nfemaleModelContains=a.nif\n"
                        "maleRace=NordRace\n[C.nif]\nrace=NordRace",

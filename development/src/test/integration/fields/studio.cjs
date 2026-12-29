@@ -31,7 +31,7 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
   };
   const max=async()=>Number(await loc("peak").innerText());
   const openProject=async()=>{
-    await click("source");
+    if(!await loc("roots").isVisible())await click("source");
     await loc("roots").fill(test.library);
     await loc("scan").click();
     await page.waitForFunction(()=>document.querySelector("#fs-project").options.length>0);
@@ -40,10 +40,35 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     await wait();
     assert.equal(await loc("name").innerText(),test.project);
     assert(await loc("package").isVisible());
-    if(test.family==="3ba")assert.match(await loc("rows").innerText(),/18436.*16277/);
+    if(test.family==="3ba"){
+      assert.match(await loc("rows").innerText(),/18436.*16277/);
+      const counts=await page.evaluate(()=>mb.panel.sliders.studio.views.panes.map(p=>{
+        const {drawn,tris}=p.selected;
+        return [drawn.length,drawn.reduce((a,b)=>a+b,0),new Set(tris).size];
+      }));
+      for(const [source,shown,used] of counts) {
+        assert.equal(source,18436);
+        assert.equal(shown,used);
+        assert(shown>0 && shown<=16277);
+      }
+    }
   };
   const main=()=>page.evaluate(()=>[mb.bench.view.as_dict(true),mb.bench._payload.morphSource,mb.bench.sliders()]);
   try {
+    if(!test.builds && test.family==="himbo"){
+      await page.setViewportSize({width:1280,height:720});
+      await page.goto(new URL(test.url).origin,{waitUntil:"domcontentloaded"});
+      const empty=await main();
+      assert.equal(empty[1],null);
+      await page.locator(".fs-entry").click();
+      assert(await loc("built").isDisabled());
+      await openProject();
+      await select("morph","EYS_ForearmTaper");
+      await picture("from-empty");
+      await click("close");
+      assert.deepEqual(await main(),empty);
+      await page.setViewportSize({width:1540,height:960});
+    }
     await page.goto(test.url,{waitUntil:"domcontentloaded"});
     const initial=await main();
     await page.locator(".fs-entry").click();

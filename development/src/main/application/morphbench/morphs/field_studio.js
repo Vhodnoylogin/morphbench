@@ -103,7 +103,11 @@ class FieldStudio {
     const p=this.panel,u=this.u;
     return this.exclusive(async()=>{
       const ws=await this.request(body);
-      const order=ws.shapes.filter(s=>s.fields.length).sort((a,b)=>b.vertices.length-a.vertices.length);
+      const order=ws.shapes.filter(s=>s.fields.length&&s.faces.some(f=>f.triangles))
+        .sort((a,b)=>b.vertices.length-a.vertices.length);
+      if(!order.length)throw Error(T.fsNoFaces);
+      if(!order[0].faces[ws.weights.indexOf(ws.weight)].triangles)
+        ws.weight=ws.weights[order[0].faces.findIndex(f=>f.triangles)];
       const shape=order[0].name, morph=order[0].fields[0];
       const start={shape,morph};
       const result=await this.request({op:"preview",id:ws.id,recipe:ws.recipe,...start,amount:1,
@@ -148,6 +152,10 @@ class FieldStudio {
   }
   selectMorph() {
     const u=this.u, value=u.morph.value;
+    const source=this.ws.shapes.find(s=>s.name===u.shape.value);
+    for(const option of u.weight.options)option.disabled=!source.faces[+option.value].triangles;
+    if(u.weight.selectedOptions[0]?.disabled)u.weight.value=String(source.faces.findIndex(f=>f.triangles));
+    u.weight.disabled=source.faces.filter(f=>f.triangles).length<2;
     this.options(u.other,this.fields().filter(x=>x!==value),u.other.value);
     u.target.value=value+"_Edit";
     u.inside.value=value+"_In";u.outside.value=value+"_Out";

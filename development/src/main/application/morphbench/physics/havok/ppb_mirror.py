@@ -2,31 +2,11 @@
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
 
-from .ppb import NODES
+from .ppb import LEFT, NODES, unique_bone
 
-LEFT = {
-    "Hand": "NPC L Hand [LHnd]", "Fore": "NPC L Forearm [LLar]",
-    "Upper": "NPC L UpperArm [LUar]", "Thigh": "NPC L Thigh [LThg]",
-    "Calf": "NPC L Calf [LClf]", "Foot": "NPC L Foot [Lft ]",
-}
 _X = np.diag([-1., 1., 1.])
-_TAG = re.compile(r"\s+\[[^\[\]]+\]$")
-
-
-def _identity(name):
-    # Some werewolf nodes carry the opposite bracket tag. Keep the anatomical
-    # side from the full stem and reject multiple candidates for that stem.
-    return _TAG.sub("", name.strip()).casefold()
-
-
-def unique_bone(names, target):
-    key = _identity(target)
-    matches = [name for name in names if _identity(name) == key]
-    return matches[0] if len(matches) == 1 else None
 
 
 def mirror_plan(ragdoll, slot, tolerance=0.05):

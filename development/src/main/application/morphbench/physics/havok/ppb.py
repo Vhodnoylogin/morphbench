@@ -35,7 +35,6 @@ UPSTREAM_URL = "https://github.com/Telord72612/Precision-Physic-Bodies"
 SLOT_CHILDREN = {"Hand": 7, "Fore": 3, "Upper": 5, "Head": 34,
                  "Spine0": 12, "Spine1": 13, "Spine2": 27, "Neck": 4,
                  "Thigh": 9, "Calf": 6, "Foot": 5, "Com": 43}
-_PAIRED = {"Hand", "Fore", "Upper", "Thigh", "Calf", "Foot"}
 _PARAMETERS = ("Enable", "AX", "AY", "AZ", "BX", "BY", "BZ", "R")
 _KEY = re.compile(r"cap([A-Za-z][A-Za-z0-9]*?)(?:C([0-9]+))?(Enable|AX|AY|AZ|BX|BY|BZ|R)\Z", re.ASCII)
 _ENTRY = re.compile(r"[ \t\r\v\f]*([^ \t\r\v\f]+)(?:[ \t\r\v\f]+(.*))?\Z", re.ASCII)
@@ -56,6 +55,24 @@ NODES = {
     "Thigh": "NPC R Thigh [RThg]", "Calf": "NPC R Calf [RClf]",
     "Foot": "NPC R Foot [Rft ]", "Com": "NPC COM [COM ]",
 }
+LEFT = {
+    "Hand": "NPC L Hand [LHnd]", "Fore": "NPC L Forearm [LLar]",
+    "Upper": "NPC L UpperArm [LUar]", "Thigh": "NPC L Thigh [LThg]",
+    "Calf": "NPC L Calf [LClf]", "Foot": "NPC L Foot [Lft ]",
+}
+_PAIRED = frozenset(LEFT)
+
+
+def bone_stem(name):
+    # Some werewolf nodes carry the opposite bracket tag. Keep the anatomical
+    # side from the full stem and reject multiple candidates for that stem.
+    return name.rsplit("[", 1)[0].rstrip(" \t")
+
+
+def unique_bone(names, target):
+    key = bone_stem(target)
+    matches = [name for name in names if bone_stem(name) == key]
+    return matches[0] if len(matches) == 1 else None
 
 
 def slot_key(bone: str) -> str:

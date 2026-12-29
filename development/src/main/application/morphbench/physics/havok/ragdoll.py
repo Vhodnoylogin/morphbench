@@ -156,19 +156,35 @@ class _Packfile:
             return []
         return [self._string(at + i * self.at.bone_size) for i in range(count)]
 
-    def animation_pose(self, skeleton: int, names: list[str]) -> dict[str, np.ndarray] | None:
-        """Local transforms from the animation side of the mapper. Optional for Havok."""
+    def reference_pose(self, skeleton, names, *, rotations=False):
+        """Read either hierarchy independently. A missing pose need not break the mapper."""
         try:
             parents, n = self._items(skeleton + self.at.skeleton_parents, 2)
             poses, m = self._items(skeleton + self.at.skeleton_pose, 48)
             if (parents is None or poses is None or not n or n != m or n != len(names)
                     or not all(names) or len({name.casefold() for name in names}) != n
                     or any(not -1 <= self._i16(parents + i * 2) < i for i in range(n))):
-                return None
-            return {name: self._transform(poses + i * 48, animation=True) for i, name in enumerate(names)}
-        except (struct.error, ValueError):
-            # A bad reference pose must not invalidate an otherwise usable ragdoll.
-            return None
+                return None, None
+            hierarchy, pose = {}, {}
+            for i, name in enumerate(names):
+                j = self._i16(parents + i * 2)
+                hierarchy[name] = parent = names[j] if j >= 0 else None
+                if rotations:
+                    # The PPB mirror uses the model-space rotations of the ragdoll
+                    # reference, independently of animation offsets and NIF scales.
+                    q = self._floats(poses + i * 48 + 16, 4)
+                    norm2 = sum(x*x for x in q)
+                    if not math.isfinite(norm2) or norm2 <= 1e-12:
+                        return None, None
+                    if abs(norm2 - 1) > 1e-5:
+                        q = tuple(x / math.sqrt(norm2) for x in q)
+                    local = np.asarray(self.havok.quat_to_matrix(*q), dtype=np.float64)
+                    pose[name] = pose[parent] @ local if parent else local
+                else:
+                    pose[name] = self._transform(poses + i * 48, animation=True)
+            return pose, hierarchy
+        except (struct.error, ValueError, OverflowError):
+            return None, None
 
     def mapper(self, rel: int) -> tuple[int | None, int | None, list[tuple[int, int, np.ndarray]]]:
         """Skeleton A, skeleton B and the simple pairs: bone of A, bone of B, aFromB."""
@@ -200,6 +216,8 @@ class RagdollMap:
         self.ragdoll_bones = dict(ragdoll_bones or {})
         self.source_sha256: str | None = None
         self.animation_pose: dict[str, np.ndarray] | None = None
+        self.animation_parents: dict[str, str | None] | None = None
+        self.ragdoll_rotations: dict[str, np.ndarray] | None = None
 
     @staticmethod
     def beside(skeleton) -> Path | None:
@@ -245,11 +263,17 @@ class RagdollMap:
             raise ValueError(t("ragdoll.noMapper", file=path))
         anim, pairs, inverted = candidates[0]
         names = pack.bones(anim)
-        result = cls(path, *cls._pairs(path, pairs, names, pack.bones(ragdoll), inverted))
+        rag_names = pack.bones(ragdoll)
+        result = cls(path, *cls._pairs(path, pairs, names, rag_names, inverted))
         result.source_sha256 = hashlib.sha256(pack.data).hexdigest()
         if (len(set(ragdolls)) == 1 and {item[0] for item in candidates} == {anim}
                 and {anim, ragdoll} <= set(pack.objects("hkaSkeleton"))):
-            result.animation_pose = pack.animation_pose(anim, names)
+            result.animation_pose, result.animation_parents = pack.reference_pose(anim, names)
+            # Existing offset lookups retain their behaviour. Only an unambiguous
+            # one-to-one mapper can identify both live bodies for PPB prediction.
+            if (len(rag_names) <= 1024 and len(result.ragdoll_bones) == len(pairs)
+                    and len(set(result.ragdoll_bones.values())) == len(pairs)):
+                result.ragdoll_rotations, _ = pack.reference_pose(ragdoll, rag_names, rotations=True)
         return result
 
     @staticmethod

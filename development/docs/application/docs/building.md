@@ -16,9 +16,10 @@ on its own `dev/<feature_name>` branch from `develop`. For each release, create
 a temporary `release_<version>` branch from `develop` and merge all completed
 features selected for that release. Leave other work on its own branches.
 
-Build and test the combined candidate on the release branch. Once the checks
-pass, merge it into `main`. After a successful release, synchronize `develop`
-with `main`. Verify that both branches contain the released commits, then delete
+Build and test the combined candidate on the release branch. Push working branches at
+checked milestones. Wait for owner review and explicit release authorization before
+merging into `main` or updating `develop`, unless the owner grants standing permission.
+After release, synchronize `develop` with `main`. Verify both branches contain all released commits, then delete
 `release_<version>` locally and from the remote if pushed. Keep the tag and history.
 
 ## Native host and compatibility

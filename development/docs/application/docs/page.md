@@ -1,10 +1,8 @@
 # The viewer in the browser
 
-BodySlide builds the body; morphbench checks it. The viewer is the part of that check you do
-with your eyes: it opens the mesh that was actually built, puts every morph on a slider, and
-paints the vertices by bone, by morph offset or by edge strain — in a browser, in seconds,
-without loading a save. Everything the numbers say elsewhere in the tool (`shapes`, `strain`,
-`bounds`, `colliders`) you can here point at.
+Inspect a model, change slider values and colour vertices by bone, morph offset or
+edge strain. To change the field driving a slider, open the [field editor](fields.md)
+under Morphs.
 
 The page reads existing files. Capsule and configuration edits stay in the workspace until
 you export a new file; no action overwrites the source mesh, morph file or installed mod.

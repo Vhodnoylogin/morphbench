@@ -41,23 +41,14 @@ Body Slots is available through a separate plugin and the scripting API.
 
 ## Using MorphBench with BodySlide
 
-**BodySlide builds the body; morphbench checks it.** BodySlide is where sliders are authored and
-meshes are generated, and it shows the result in its preview. What it does not do is tell you
-whether the result holds up: a slider that stretches a seam past tearing, a bounding sphere that
-was computed on the resting body and no longer contains the morphed one, a collision capsule that
-leaves two thirds of the skin outside it.
+In the [field editor](docs/fields.md), adjust a slider locally and compare the original
+and edited shapes at both weights. Save a trial recipe from a built NIF and TRI. To keep
+edits through a rebuild, open the source project and save a separate BodySlide project.
+The original files stay in place.
 
-These file defects can contribute to symptoms such as a part blinking out at certain angles
-or a hand passing through a thigh. Those symptoms also depend on the engine and interaction mods.
-
-morphbench measures the mesh, morph and skeleton files you select. It identifies insufficient
-file bounds and gaps in capsule coverage; it does not observe runtime culling or contacts. The
-point of the tool is to shorten the distance between a guess and its check: anything that can be
-seen without the game should be seen without the game.
-
-What it does **not** do: it does not author morphs, and it does not build bodies — that is
-BodySlide's job and there is no reason to repeat it. It writes corrected bounding spheres,
-edited or fitted collision capsules, and edited physics configurations into new files.
+Build it in BodySlide with Build Morphs enabled. MorphBench can check the post-Zap
+geometry and edited offsets in the resulting TRI. Inspect file bounds and capsule coverage
+separately. Runtime culling and contacts still require observations in the game.
 
 ## What it needs
 

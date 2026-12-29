@@ -10,7 +10,7 @@ Plugins use the public SDK and get detached views of the scene.
 | Directory | Responsibility |
 |---|---|
 | `common/` | NIF model, frames and numbers, visibility, bounds, catalogue, environment, logging and translations |
-| `morphs/` | TRI, morph lookup, analysis, sliders and bounding-sphere export |
+| `morphs/` | TRI, sliders, field editing, source projects, recipes, comparisons and bounding-sphere export |
 | `physics/` | Compose the three overlays, preserve documents and coordinate the editor |
 | `physics/common/` | Bone chains, data types and transforms shared by physics tools |
 | `physics/havok/` | Bodies, capsules, fitting, HKX frames, NIF and PPB edits |

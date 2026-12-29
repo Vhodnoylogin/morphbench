@@ -1,0 +1,30 @@
+# Local morph field checks
+
+The standard suite covers the math, file validation, HTTP workspaces and SDK transactions with synthetic data. The scripts here also exercise real meshes, a browser and the Windows BodySlide CLI. They are opt-in. Use your own licensed files in a disposable directory, outside the game and MO2. Do not commit meshes, extracted offsets, generated projects or browser profiles.
+
+## Inputs
+
+- Python with NumPy, the MorphBench runtime and its matching PyNifly. For the browser checks install Node and Playwright with Chromium or pass `--chrome` with the path to Chrome. Point TEMP, TMP and TMPDIR at your disposable directory.
+- `library` is a private copy of `CalienteTools/BodySlide` with BodySlide 6.2.0 and Config.xml. The build helper checks the executable against SHA-256 `356a6b79de9efe5ecbf5cad136193dd1f29ef21e5b7976f7981c889139445a3a`, copies the library into a new temporary directory and assigns separate input and output paths.
+- Include the NeverNude sources for **HIMBO Body - Vanilla High Poly Nevernude**, **CBBE NeverNude** and **CBBE 3BBB Amazing NeverNude**. Include the OSD links to the ordinary body data as well as the clothing data. Use the NeverNude 3BA 2.48 OSP with the matching body OSD. Leave the underwear on and retain the default hidden Zap.
+- Generate the ten-channel [Earn Your Shape projects](https://github.com/Vhodnoylogin/earn-your-shape/tree/66b6dd12db6c64d8350a3bd8df2c674ef431bb0d/development/earn-your-shape/tools/bodyslide) locally using their `prepare.py` for each family. Merge only the resulting BodySlide data into your private library. Look for `SliderSets/EYS-{himbo,cbbe,3ba}.osp`, groups `EYS HIMBO`, `EYS CBBE` and `EYS 3BA`. Keep the zero presets `HIMBO Zero for OBody` and `- Zeroed Sliders -`. Start without any MorphBench overlays.
+- `catalog` contains six subdirectories named `stock-himbo`, `stock-cbbe`, `stock-3ba`, `eys-himbo`, `eys-cbbe` and `eys-3ba`. Each has one complete endpoint pair with a shared TRI under `meshes/actors/character/character assets`. Use the original and EYS builds with Build Morphs. Retain the BODYTRI relationships.
+
+## Run
+
+From this directory, substitute the input paths. Use a new destination for `eys.py`. To exercise a packaged candidate append `--app <extracted-app> --pynifly <launcher/vendor/io_scene_nifly>` and set `MORPHBENCH_RUNTIME_HOME` to its launcher directory. Use a Python interpreter with assertions enabled.
+
+```powershell
+python -B eys.py $library $destination --build
+python -B sdk.py $catalog --chrome $chrome
+foreach ($family in 'himbo','cbbe','3ba') {
+    python -B studio.py $catalog $library --family $family --chrome $chrome --build
+    if ($LASTEXITCODE) { throw $family }
+}
+```
+
+- `eys.py` applies gain, split, radial, mix and smoothing, exports each sibling project, and replays the recipes. With `--build` it runs three builds per family. It compares both neutral endpoint NIFs byte for byte, checks the edited TRIP against surviving source indices and applies the radial slider alone at 45% and 100%. The per-component tolerance is 0.0002 game units.
+- `sdk.py` runs a plugin in its own iframe for all twelve catalogue entries. It checks sparse offsets, a half-size vector, the untouched neighbour, the other preview and the main scene. It compares signed snapshots, verifies resets and replays the exported recipes in Python. For the stock test inputs the forearm fields contain 1,006, 864 and 858 nonzero offsets respectively. Exact zeros are excluded. Very small nonzero offsets matter.
+- `studio.py` works through the real editor controls. With `--build` it installs the downloaded overlay in the private copy, builds it, reopens the recipe and checks each weight in a new browser session. The reference 3BA body goes from 18,436 source vertices to 16,277 surviving vertices. `--pictures` is optional and for local clothed-model review only.
+
+The reference counts describe these inputs. A changed project or preset can legitimately have different counts. These checks measure field and geometry agreement, without testing in-game animation or contact.

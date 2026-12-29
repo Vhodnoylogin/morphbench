@@ -105,7 +105,7 @@
   "page.fsSplitHint": "Keep the original and create two complementary sliders. Preview shows the inside field.",
   "page.fsStart": "Start · X, Y, Z",
   "page.fsSteps": "Passes",
-  "page.fsStrength": "Factor",
+  "page.fsStrength": "Amount",
   "page.fsSwitch": "Source",
   "page.fsTitle": "Field editor",
   "page.fsTool": "Operation",

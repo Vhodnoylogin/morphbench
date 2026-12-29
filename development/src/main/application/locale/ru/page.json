@@ -105,7 +105,7 @@
   "page.fsSplitHint": "Оригинал сохранится. Появятся два дополняющих друг друга ползунка. Сначала видна часть в маске.",
   "page.fsStart": "Начало · X, Y, Z",
   "page.fsSteps": "Проходы",
-  "page.fsStrength": "Множитель",
+  "page.fsStrength": "Величина",
   "page.fsSwitch": "Источник",
   "page.fsTitle": "Редактор полей",
   "page.fsTool": "Операция",

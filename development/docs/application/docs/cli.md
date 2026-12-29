@@ -1,11 +1,8 @@
 # The command line
 
-BodySlide builds the body; morphbench checks what came out. It opens the `.nif` and the
-`.tri` beside it, applies the sliders itself, and answers in numbers: which sliders move
-nothing, where a morph tears the surface, whether the bounding sphere still covers the
-body at full amplitude, and where the collision capsules stop touching the skin. No game,
-no save, no load order —
-seconds, from a folder.
+Inspect a NIF and TRI, including sliders, strain, bounds and collision capsules.
+Use [`fields`](fields.md) to read vertex offsets, replay edits, export a separate
+BodySlide project and check the resulting build.
 
 `mb.py` is the whole of that. Two things are true of every command here:
 

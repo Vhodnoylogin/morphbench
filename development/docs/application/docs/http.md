@@ -6,6 +6,15 @@ The running Morphbench server supports local HTTP requests. The same server is u
 the launcher and the browser viewer. Prefer these requests for repeated server operations;
 use the UI to inspect the picture or for an operation not exposed by the API.
 
+## Morph field editor
+
+The page uses the internal `POST /api/fields` route. It selects inputs through
+`catalog`, `built` or `project`. The server retains up to four recently used sessions.
+The page sends the session ID and complete recipe for `preview`, `package` and
+`verify`. A `close` request releases the session. Save the recipe locally. For scripted
+edits use [Python or the CLI](fields.md). Plugins can use [SDK v1](addons.md)
+with their own previews.
+
 ## Launch and environment
 
 Run source examples from `development/src/main/application/`. In a structured installation,

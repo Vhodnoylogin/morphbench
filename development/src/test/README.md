@@ -1,5 +1,7 @@
 # Checks
 
+See [morph field checks](integration/fields/) for optional BodySlide builds and browser comparisons on private NeverNude inputs.
+
 Use Skyrim Autotest separately for SE and VR. See the [scene and report checks](game/README.md). The [Scene Inspector](integration/fixtures/scene-inspector) example doubles as the ZIP installation fixture.
 
 The [SDK pair fixture](integration/fixtures/sdk-check/) checks the browser host with a real

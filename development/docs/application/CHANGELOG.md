@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0 candidate
+
+- Compare linked views in the [morph field editor](docs/fields.md). Paint a feathered
+  mask, mirror it, constrain it to an axis and protect joins.
+- Save gain, smoothing, mixing, splitting and radial operations in a replayable recipe.
+  Check triangle orientation, joins and cross sections at both weights.
+- Create a separate BodySlide project from OSP and OSD inputs. Check rebuilt fields
+  after Zap. Built NIF and TRI pairs support trial edits on their own topology.
+- Python and the `fields` command share the editor's calculations. The optional
+  SDK v1 methods read, replace and reset fields on a plugin's own previews.
+- TRIP decoding retains small nonzero XYZ offsets and UTF-8 names.
+
 ## [0.12.0]
 
 - **PPB 3.** Edit NPC capsules under Physics → Havok. Check skeleton assignments,

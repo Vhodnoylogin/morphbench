@@ -312,8 +312,9 @@ if (state.names.includes("Waist")) {
 `await morphs.reset()` is equivalent to `await MorphbenchAddon.request("morphs.reset")`.
 It clears all main scene values. Use `previews.morphs.*` for independent previews.
 
-Morph names must already exist in `names`; v1 does not author morphs. `morphs.set` merges rather
-than replacing other slider values. If any name or value is invalid, none of that batch applies.
+The main `morphs.set` accepts names already in `names` and preserves other slider values.
+New fields require the optional `previews.fields.apply` on an owned preview.
+If any name or value is invalid, none of that batch applies.
 With no loaded morphs, `morphs.get` returns empty names and values.
 
 `view.set` accepts an existing preset name; finite `yaw` and `pitch` in degrees; positive finite

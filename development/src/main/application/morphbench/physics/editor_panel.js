@@ -475,6 +475,10 @@ class EditorPanel {
     this.duplicate.disabled=this.remove.disabled=this.apply.disabled||cap.fixedTopology;
     const notes=[];
     if(!state.capsules.length)notes.push(T.edNoCapsules);
+    if(cap?.sourceRadii) {
+      const values=cap.sourceRadii.map(r=>r==null?"?":Number(r.toPrecision(7))).join(" / ");
+      notes.push(T.edRadii+" "+values,cap.normalizesRadii?T.edRadiiChanged:T.edRadiiKeep);
+    }
     if(cap?.editable && cap.fixedTopology)notes.push(T.edFixedTopology);
     if(cap && !Object.hasOwn(state.bodyMatrices,cap.bone))notes.push(T.edMissingFrame);
     this.colliderNote.textContent=notes.join("\n");

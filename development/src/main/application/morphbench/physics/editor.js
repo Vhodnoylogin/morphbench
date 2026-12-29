@@ -76,7 +76,12 @@ class EditorState {
       // A replacement can keep the same visible geometry and still drop native fields.
       const shapes=(caps)=>caps.map((cap)=>[cap.p1,cap.p2,cap.radius,cap.material??0,cap.sourceBlock??-1]);
       body.changed=JSON.stringify(shapes(current))!==JSON.stringify(shapes(original));body.count=current.length;
-      for(const cap of current) {cap.changed=body.changed;const length=norm(cap.p2.map((x,i)=>x-cap.p1[i]));cap.length=rnd(length,3);cap.total=rnd(length+2*cap.radius,3);}
+      for(const cap of current) {
+        cap.changed=body.changed;
+        if(cap.sourceRadii)cap.normalizesRadii=cap.radius!==cap.sourceRadii[1];
+        const length=norm(cap.p2.map((x,i)=>x-cap.p1[i]));
+        cap.length=rnd(length,3);cap.total=rnd(length+2*cap.radius,3);
+      }
     }
     this.state.changed=this.state.bodies.filter((body)=>body.changed).map((body)=>body.bone).sort();
     const bodies=new Set(this.state.bodies.filter((b)=>b.editable).map((b)=>b.bone));

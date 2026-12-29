@@ -9,8 +9,8 @@ inside it.
 What it is for: writing the bounding sphere of a shape through PyNifly's setter raises no
 error and quietly changes nothing. The sphere is a field of fixed size inside the block of
 the shape, so the file is copied byte for byte and the numbers are overwritten where they
-lie: no block length, no string table and no reference moves. Direct, uniquely owned
-capsules use the same strategy to preserve the eight bytes omitted by the native writer.
+lie: no block length, no string table and no reference moves. Uniquely owned capsules,
+direct or in a flat list, use the same strategy to retain all unrelated data.
 Changes to shape topology still use PyNifly.
 """
 from __future__ import annotations
@@ -88,10 +88,18 @@ class NifPatch:
     def has_block(self, block: int) -> bool:
         return block in self.offsets
 
+    def _known_havok(self):
+        # Skyrim and SSE use the same capsule/list format. A few of the
+        # distributed PPB files retain the earlier Bethesda stream version.
+        pos = self.raw.find(b"\n") + 1
+        return (pos > 0 and self.bs_version in (83, 100) and
+                self.raw.startswith(struct.pack("<IBI", 0x14020007, 1, 12), pos) and
+                self.raw.startswith(struct.pack("<I", self.bs_version), pos + 13))
+
     def _unrelated_shape_match(self, i: int, block: int) -> bool:
-        """Disambiguate a raw byte match only for known SSE/VR block layouts."""
+        """Disambiguate a raw byte match only for known Skyrim block layouts."""
         start, size, kind = self.offsets[i], self.sizes[i], self.types[i]
-        if self.bs_version != 100 or start + size > len(self.raw):
+        if not self._known_havok() or start + size > len(self.raw):
             return False
         if (kind, size) in (("bhkRagdollConstraint", 169), ("bhkLimitedHingeConstraint", 157)):
             # bhkConstraintCInfo links two entities. The motor-less payload has
@@ -100,31 +108,42 @@ class NifPatch:
             return (count == 2 and self.raw[start + size - 1] == 0
                     and all(self.has_block(j) and self.types[j] in ("bhkRigidBody", "bhkRigidBodyT")
                             for j in (a, b)))
-        if kind == "bhkListShape" and size >= 44:
-            # Sub-shape references precede the material, two 12-byte properties
-            # and a counted array of 4-byte filters. Only the first array links shapes.
-            count, = struct.unpack_from("<I", self.raw, start)
-            if 1 <= count <= 256 and size == 36 + 8 * count:
-                filters, = struct.unpack_from("<I", self.raw, start + 32 + 4 * count)
-                children = struct.unpack_from(f"<{count}I", self.raw, start + 4)
-                return filters == count and block not in children and all(map(self.has_block, children))
+        if kind == "bhkBlendController" and size == 30:
+            # NiTimeController flags 12 followed by frequency 1.0 produce the
+            # bytes of block ID 12. Both actual links must be well typed.
+            nxt, _, _, _, _, _, target, _ = struct.unpack_from("<IH4fII", self.raw, start)
+            return ((nxt == 0xFFFFFFFF or self.has_block(nxt) and
+                     self.types[nxt] in ("NiTransformController", "bhkBlendController"))
+                    and self.has_block(target) and self.types[target] in ("NiNode", "BSFadeNode"))
+        if kind == "bhkListShape":
+            children = self._list_children(i)
+            return children is not None and block not in children
         return False
 
-    def direct_capsule(self, block: int, owner: int) -> bool:
-        """Check direct shape links, conservatively rejecting possible container links."""
-        rigid = ("bhkRigidBody", "bhkRigidBodyT")
-        if (not self.has_block(block) or self.types[block] != "bhkCapsuleShape"
-                or self.sizes[block] != 48 or not self.has_block(owner)
-                or self.types[owner] not in rigid or self.sizes[owner] < 4):
-            return False
+    def _list_children(self, block):
+        """Skyrim list with optional per-child filters. Empty arrays are common in PPB."""
+        if not self.has_block(block) or self.types[block] != "bhkListShape" or not self._known_havok():
+            return None
+        start, size = self.offsets[block], self.sizes[block]
+        if size < 40 or start + size > len(self.raw):
+            return None
+        count, = struct.unpack_from("<I", self.raw, start)
+        if not 1 <= count <= 256 or size < 36 + 4 * count:
+            return None
+        filters, = struct.unpack_from("<I", self.raw, start + 32 + 4 * count)
+        if filters not in (0, count) or size != 36 + 4 * (count + filters):
+            return None
+        children = struct.unpack_from(f"<{count}I", self.raw, start + 4)
+        return children if all(map(self.has_block, children)) else None
+
+    def _exclusive(self, block, parent):
+        """Disallow any second owner, including a possible unknown shape container."""
         token = struct.pack("<I", block)
-        if not self.raw.startswith(token, self.offsets[owner]):
-            return False
         for i, kind in enumerate(self.types):
-            if i == owner or not kind.startswith("bhk") or kind == "bhkCapsuleShape":
+            if i in (parent, block) or not kind.startswith("bhk") or kind == "bhkCapsuleShape":
                 continue
             start = self.offsets[i]
-            if kind in rigid:
+            if kind in ("bhkRigidBody", "bhkRigidBodyT", "bhkSimpleShapePhantom"):
                 # bhkWorldObject.shape is the first word and the only shape link.
                 if self.sizes[i] < 4 or self.raw.startswith(token, start):
                     return False
@@ -132,12 +151,36 @@ class NifPatch:
                 return False
         return True
 
-    def write_capsule(self, block, props):
-        """Only for a checked direct capsule. Keep opaque bytes 8..15 intact."""
+    def _attached(self, block, owner):
+        return (self.has_block(owner) and self.types[owner] in ("bhkRigidBody", "bhkRigidBodyT")
+                and self.sizes[owner] >= 4 and self.raw.startswith(struct.pack("<I", block), self.offsets[owner])
+                and self._exclusive(block, owner))
+
+    def _capsule(self, block):
+        return (self.has_block(block) and self.types[block] == "bhkCapsuleShape"
+                and self.sizes[block] == 48 and self.offsets[block] + 48 <= len(self.raw))
+
+    def direct_capsule(self, block: int, owner: int) -> bool:
+        return self._capsule(block) and self._attached(block, owner)
+
+    def capsule_list(self, block: int, owner: int, children, edits) -> bool:
+        """Check the exact ordered chain from the rigid body to each edited leaf."""
+        return (self._list_children(block) == tuple(children) and len(set(children)) == len(children)
+                and self._attached(block, owner) and all(map(self._capsule, children))
+                and all(i in children and self._exclusive(i, block) for i in edits))
+
+    def write_capsule(self, block, before, after, scale):
+        """Patch requested scalar fields only, avoiding a unit conversion of sibling axes."""
         offset = self.offsets[block]
-        struct.pack_into("<If", self.raw, offset, props.bhkMaterial, props.bhkRadius)
-        struct.pack_into("<8f", self.raw, offset + 16, *props.point1, props.radius1,
-                         *props.point2, props.radius2)
+        if before.material != after.material:
+            struct.pack_into("<I", self.raw, offset, int(after.material))
+        if before.radius != after.radius:
+            for field in (4, 28, 44):
+                struct.pack_into("<f", self.raw, offset + field, float(after.radius) / scale)
+        for pos, a, b in ((16, before.p1, after.p1), (32, before.p2, after.p2)):
+            for axis, (old, new) in enumerate(zip(a, b)):
+                if old != new:
+                    struct.pack_into("<f", self.raw, offset + pos + 4 * axis, float(new) / scale)
 
     # ---- the bounding sphere of a shape -----------------------------------------------
     def _bounds_offset(self, block: int) -> int:

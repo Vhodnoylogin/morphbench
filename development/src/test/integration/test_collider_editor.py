@@ -366,6 +366,58 @@ class TestColliderEditorSave(unittest.TestCase):
         offset = reduced_layout.offsets[reduced_list.children[0].id]
         self.assertEqual(reduced_layout.raw[offset + 8:offset + 16], b"reserved")
 
+    def test_numeric_edits_on_flat_list_and_direct_body_are_byte_local(self):
+        source = self._flat_source()
+        shape = self._native_shape(source)
+        raw = NifPatch(source)
+        offset = raw.offsets[shape.children[0].id]
+        raw.raw[offset + 8:offset + 16] = b"reserved"
+        # An untouched axis need not survive a convert-to-game-units round trip.
+        struct.pack_into("<f", raw.raw, offset + 20, 0.12345679)
+        source.write_bytes(raw.raw)
+        self.bench.open_skeleton(source)
+        cap = self.bench.rig.capsule_row("A", 0)
+        np.testing.assert_allclose(cap["sourceRadii"], np.array([.01, .02, .03]) * HAVOK_SCALE)
+        self.assertFalse(cap["normalizesRadii"])
+        self.bench.collider_set("A", 0, {"p1": [1.5, *cap["p1"][1:]]})
+        self.bench.collider_set("B", 0, {"radius": 4.5})
+        saved = self.bench.collider_save(Path(self.tmp.name) / "partial.nif")
+        expected = raw.raw.copy()
+        struct.pack_into("<f", expected, offset + 16, 1.5 / HAVOK_SCALE)
+        direct = raw.offsets[self.bench.rig.body("B").capsules[0].block]
+        for field in (4, 28, 44):
+            struct.pack_into("<f", expected, direct + field, 4.5 / HAVOK_SCALE)
+        self.assertEqual(Path(saved).read_bytes(), expected)
+        self.assertEqual(source.read_bytes(), raw.raw)
+        self.bench.collider_set("A", 0, {"radius": 5})
+        self.assertTrue(self.bench.rig.capsule_row("A", 0)["normalizesRadii"])
+        saved = self.bench.collider_save(Path(self.tmp.name) / "normalized.nif")
+        for field in (4, 28, 44):
+            struct.pack_into("<f", expected, offset + field, 5 / HAVOK_SCALE)
+        self.assertEqual(Path(saved).read_bytes(), expected)
+        self.bench.open_skeleton(saved)
+        self.assertNotIn("sourceRadii", self.bench.rig.capsule_row("A", 0))
+
+    def test_list_links_must_match_all_indices_and_the_edited_leaf_must_be_unique(self):
+        source = self._flat_source()
+        obj = self.pynifly.NifFile(str(source))
+        owner = obj.nodes["A"].collision_object.body
+        other = obj.nodes["B"].collision_object.body.id
+        shape = owner.shape
+        ids = [c.id for c in shape.children]
+        raw = NifPatch(source)
+
+        def allowed(children):
+            return raw.capsule_list(shape.id, owner.id, children, ids[:1])
+
+        self.assertTrue(allowed(ids))
+        self.assertFalse(allowed(ids[::-1]))
+        self.assertFalse(allowed(ids[:1]))
+        self.assertFalse(allowed([ids[0], ids[0]]))
+        for shared in (ids[0], shape.id):
+            struct.pack_into("<I", raw.raw, raw.offsets[other], shared)
+            self.assertFalse(allowed(ids))
+
     def test_direct_capsule_edits_only_selected_fields_even_with_opaque_data(self):
         layout = NifPatch(self.path)
         block = self.bench.rig.body("A").capsules[0].block

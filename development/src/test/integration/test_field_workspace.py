@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -44,6 +45,17 @@ class TestFieldWorkspace(unittest.TestCase):
             raise
         with response:
             return json.load(response)
+
+    def test_broken_second_weight_leaves_main_model_available(self):
+        path = self.root / "body_1.nif"
+        self.bench.model.path.rename(path)
+        self.bench.model.path = path
+        with patch("morphbench.gui.field_service._other_weight", side_effect=ValueError("bad companion")):
+            first = self.post(self.load)
+        self.assertEqual(first["weights"], [100])
+        self.assertEqual(first["warning"], "bad companion")
+        response = self.post(dict(self.preview, id=first["id"], recipe=first["recipe"], weight=100))
+        self.assertEqual(response["shapes"][0]["metrics"]["maxShift"], 0)
 
     def test_comparison_and_isolation(self):
         actions = self.preview["recipe"]["operations"]

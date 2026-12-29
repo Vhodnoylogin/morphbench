@@ -225,6 +225,7 @@ class BodySlideProject:
 
     def compare_build(self, model, weight, *, tolerance=.001):
         """Require exact indexed faces and a neutral spatial witness before using a remap."""
+        self.check_sources()
         tolerance = number(tolerance, low=0)
         if model.duplicate_shape_names:
             raise ValueError("Ambiguous built shape names")
@@ -273,13 +274,20 @@ class BodySlideProject:
             report[shape].setdefault("fields", {})[key] = error
         return report
 
+    def check_sources(self):
+        # A previously absent override can win while all original files retain
+        # their old hashes. The exported links must resolve to the same layers.
+        self.editor.check_files()
+        if any(self._library._find(Path(rel)) not in self.paths for rel in self.files):
+            raise ValueError("BodySlide source priority changed. Reopen the project.")
+
     def files_for(self, title):
         """Build a source overlay. Never include the original NIF, OSD or an installed path."""
         if not self.editor.changed:
             raise ValueError("Edit at least one field before exporting")
         if name(title).casefold() == self.project.get("name").casefold():
             raise ValueError("Choose a different project name")
-        self.editor.check_files()
+        self.check_sources()
         if any(row["project"].casefold() == title.casefold() for row in self._library.catalog()):
             raise FileExistsError("This BodySlide project name is in use. Choose a new name.")
         stem = "MB-" + sha256(title.encode()).hexdigest()[:12]

@@ -76,8 +76,9 @@ class FieldWorkspace:
                     companion = _other_weight(bench, other)
                 except (OSError, TypeError, ValueError, RuntimeError) as exc:
                     self.warning = str(exc)
-                if companion:
-                    self.models[other] = companion
+                else:
+                    if companion:
+                        self.models[other] = companion
             self.models[self.weight] = bench.model
 
         self.models = dict(sorted(self.models.items()))
@@ -125,7 +126,6 @@ class FieldWorkspace:
                 path = Path(body["nif"]) if isinstance(body["nif"], str) else None
                 if not path or not path.is_absolute() or path.suffix.lower() != ".nif" or not self.bench.env.allows(path):
                     raise ValueError("Choose a built NIF in a permitted directory")
-                project.editor.check_files()
                 sample = MorphBench(self.bench.cfg)
                 sample.open(path, skeleton="")
                 return {"shapes": project.compare_trip(sample, body["weight"]), "source": sample.morph_source()}

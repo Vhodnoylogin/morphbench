@@ -164,6 +164,15 @@ class TestBodySlide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Source changed"):
             p.archive("Study")
 
+    def test_higher_priority_file_appearing_during_the_edit_invalidates_output(self):
+        project = self.project()
+        project.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=-.1))
+        winner = self.lib / self.osd.relative_to(self.second)
+        winner.parent.mkdir(parents=True)
+        winner.write_bytes(self.osd.read_bytes() + b"changed")
+        with self.assertRaisesRegex(ValueError, "priority"):
+            project.archive("Changed")
+
     def test_project_excludes_zapped_vertex_from_the_displayed_peak(self):
         p = self.project()
         p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=-.5))

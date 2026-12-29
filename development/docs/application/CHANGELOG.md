@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.12.0-rc.1]
+## [0.12.0]
 
 - **PPB 3.** Edit NPC capsules under Physics → Havok. Check skeleton assignments,
   slot activation and per-base overrides before saving the affected files.
@@ -10,6 +10,10 @@
   including the werewolf's feet.
 - **NIF.** Preserve unrelated bytes, list indices and distinct end radii when
   editing supported capsule coordinates.
+- **Skyrim VR checks.** [The test report](https://github.com/Vhodnoylogin/morphbench/tree/v0.12.0/development/src/test/game/plugins/ppb3)
+  covers human and werewolf NPCs. It separates direct PPB measurements from
+  reconstructed Havok endpoints and compares the results at recorded poses.
+- **Installation.** Keep Launcher v3. [Update Application](docs/updating.md) to use the new tools.
 
 ## [0.11.1]
 

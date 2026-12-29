@@ -2,7 +2,8 @@
 // The main viewport shows local edits on the bind pose. This plot keeps
 // measured bodies in game coordinates, without moving the reference mesh.
 class PpbMotionView {
-  constructor(samples,layers) {
+  constructor(samples,layers,svgNamespace) {
+    this.svgNamespace=svgNamespace;
     this.frames=samples.frames;
     this.layers=layers;
     this.axes=el("select",{"aria-label":T.ppbProjection},["XZ","YZ","XY"].map(
@@ -18,7 +19,7 @@ class PpbMotionView {
     this.axes.addEventListener("change",()=>this.render(this.frame));
   }
   svg(tag,attrs) {
-    const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    const node=document.createElementNS(this.svgNamespace,tag);
     for(const [name,value] of Object.entries(attrs))node.setAttribute(name,String(value));
     return node;
   }

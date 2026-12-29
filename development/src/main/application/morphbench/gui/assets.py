@@ -49,6 +49,9 @@ SOURCES = {"js/" + Path(path).name: path for path in (
     "physics/editor.js",
     "plugins/addon_session.js",
     "gui/render.js",
+    "morphs/field_view.js",
+    "morphs/field_controls.js",
+    "morphs/field_studio.js",
     "plugins/addon_previews.js",
     "slots/slots_panel.js",
     "gui/panel.js",
@@ -69,7 +72,7 @@ class PageAssets:
     #: The markup, with `__MB_*` placeholders for everything that varies.
     MARKUP = "page.html"
     #: Styles, in cascade order.
-    STYLES = ("style.css",)
+    STYLES = ("style.css", "fields.css")
     #: Scripts, in load order. Order matters at boot only: `core.js` defines the data and
     #: the texts, `boot.js` starts the page, and everything in between is classes that are
     #: not touched until then.

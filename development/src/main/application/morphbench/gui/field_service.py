@@ -172,8 +172,12 @@ class FieldWorkspace:
             before, after = left + amount * source, right + amount * edited
             part.update(before=_float(before), after=_float(after))
             if s == shape:
+                contours = []
+                metrics = mesh.diagnostics(before, after, "joins", body.get("section"), contours=contours)
                 part.update(mask=_float(mask), vectors=_float(edited), original=_float(source),
-                            metrics=mesh.diagnostics(before, after, "joins", body.get("section")))
+                            difference=_float(np.linalg.norm(after - before, axis=1)),
+                            metrics=metrics, contours=[_float(c) for c in contours],
+                            joins=_float(mesh.boundary("joins")))
         return {"shapes": shapes, "changed": list(editor.changed)}
 
 

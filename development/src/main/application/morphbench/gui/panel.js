@@ -171,6 +171,10 @@ class MorphSliders {
                     [this.search, this.prev, this.count, this.next]);
     this.section = el("section", {"data-mode":"morphs", "data-tab":"sliders"}, [
       el("h2", {text:T.secSliders}),
+      app.bench.server ? el("button", {class:"fs-entry", type:"button", text:T.fsLaunch, on:{click:()=>{
+        this.studio ??= new FieldStudio(app);
+        this.studio.show();
+      }}}) : null,
       this.names.length ? this.tools : el("div", {class:"muted", text:empty}),
       this.list,
       el("div", {class:"row", style:"margin-top:6px"}, [

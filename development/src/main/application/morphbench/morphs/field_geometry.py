@@ -172,7 +172,7 @@ class FieldMesh:
                 col += (neighbours[ids] - col) * weights * (degree[ids] > 0)
         return value
 
-    def diagnostics(self, before, after, protection="boundary", section=None):
+    def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""
         def normals(points):
             a, b, c = points[self.faces].transpose(1, 0, 2)
@@ -195,15 +195,18 @@ class FieldMesh:
             if length < 1e-8 or not isfinite(length):
                 raise ValueError("Invalid section normal")
             radius = number(section["radius"], low=1e-8) if "radius" in section else np.inf
-            result["section"] = [self.section(xyz, origin, normal / length, radius) for xyz in (before, after)]
+            result["section"] = [self.section(xyz, origin, normal / length, radius, contours=contours)
+                                 for xyz in (before, after)]
         return result
 
-    def section(self, points, origin, normal, radius):
+    def section(self, points, origin, normal, radius, *, contours=None):
         """Length of the mesh/plane intersection. Report open cuts separately."""
         distance = (points - origin) @ normal
         side = distance[self.faces] >= 0
         faces = self.faces[side.any(axis=1) & ~side.all(axis=1)]
         if not len(faces):
+            if contours is not None:
+                contours.append(np.empty((0, 2, 3)))
             return {"length": 0., "segments": 0, "closed": False}
         pairs = faces[:, [[0, 1], [1, 2], [2, 0]]]
         a, b = pairs[(distance[pairs[:, :, 0]] >= 0) != (distance[pairs[:, :, 1]] >= 0)].T
@@ -216,6 +219,8 @@ class FieldMesh:
         pairs = np.sort(ids.reshape(-1, 2), axis=1)
         unique, indices = np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0, return_index=True)
         segments = ends[pairs[:, 0] != pairs[:, 1]][indices]
+        if contours is not None:
+            contours.append(segments)
         length = np.linalg.norm(segments[:, 0] - segments[:, 1], axis=1).sum()
         degrees = np.unique(unique, return_counts=True)[1]
         return {"length": float(length), "segments": len(segments),

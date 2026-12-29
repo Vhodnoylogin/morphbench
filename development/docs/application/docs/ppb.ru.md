@@ -78,6 +78,16 @@ English version — [ppb.md](ppb.md).
   У тела игрока PCVR, CBPC и FSMP собственная геометрия. Игровая проверка
   PPB 3 относится к Skyrim VR.
 
+## Проверка исходных размеров
+
+Чтобы прочитать обе стопы оборотня, подставьте пути к его физическому NIF
+и анимационному HKX. Полученные числа описывают капсулы файла до
+применения `sculpt`, `npcCap` и масштабирования в игре.
+
+```text
+mb.py colliders --skeleton "PPB/skeleton.nif" --hkx "skeleton.hkx" --find "Foot" --json
+```
+
 ## Пример на Python
 
 ```python

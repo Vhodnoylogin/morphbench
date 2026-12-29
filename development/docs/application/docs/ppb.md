@@ -69,6 +69,16 @@ leaving rule activation unchanged.
   PCVR's player body, CBPC and FSMP use their own geometry. The PPB 3 runtime
   comparison applies to Skyrim VR.
 
+## Inspect the original dimensions
+
+For both werewolf feet, supply the paths to the PPB skeleton NIF and the
+animation HKX. The result describes the file before `sculpt`, `npcCap` and
+in-game scaling apply.
+
+```text
+mb.py colliders --skeleton "PPB/skeleton.nif" --hkx "skeleton.hkx" --find "Foot" --json
+```
+
 ## Python entry point
 
 ```python

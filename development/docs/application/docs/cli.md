@@ -13,11 +13,11 @@ seconds, from a folder.
   as data, so a check can live in a script and a result can be compared between two builds.
   The key works before or after the command name: `mb.py --json shapes body.nif` and
   `mb.py shapes body.nif --json` are the same call.
-* **The browser page does nothing the command line cannot.** The page is another client of
-  the same facade (`morphbench/api.py`); its script is a deliberate mirror of that class,
-  method for method, and each control calls a method with the facade's own name. That is
-  why a session is reproducible: the panel prints the `mb.py render` line that reproduces
-  whatever is on screen, and you can paste it into a script. See [page.md](page.md).
+* **PPB 3 capsules.** Use `colliders` for the NIF geometry. For activation
+  rules, settings export and comparisons with Skyrim VR measurements, use
+  [the Havok panel or the Python method `ppb_plan`](ppb.md).
+  The [browser page](page.md) also supplies a `mb.py render` command for
+  ordinary rendering options.
 
 New here? Read [quickstart.md](quickstart.md) first — it walks the first hour. This file is
 the reference: every command, every option, what comes back.

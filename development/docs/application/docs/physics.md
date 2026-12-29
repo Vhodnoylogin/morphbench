@@ -247,20 +247,20 @@ and do not need to be — a blow does not care which capsule of the bundle it la
 no skin was left outside. On the werewolf the head went from 66% of its skin outside the stock
 XP32 capsule to 28% with a bundle of 14, and the foot from 98% to 36% with three slices.
 
-Results leave by two doors. `--out` writes a new skeleton file — always new, for the same reason
-meshes are: the skeleton you read belongs to somebody else's mod. `--ppb` prints lines for
-Precision Physic Bodies, which re-reads its `PPB_tuning.txt` about once a second while the game
-is running, so a fit can be tried live without restarting anything. PPB names its knobs by body
-slot and has no slot for a tail or for fingers; bones with no slot are skipped rather than given
-an invented name.
+Use `--out` to save a new skeleton without touching the original. Use `--ppb`
+to print tuning lines for supported right and central body slots. The command
+skips bones without a slot, including tails and fingers. For PPB 3 in VR,
+check the matching `sculpt` rule and any higher-priority `npcCap` overrides in
+[the PPB panel](ppb.md).
 
-Writing goes through PyNifly and nothing else. PyNifly cannot edit a capsule in place — the
-setter for that block type is unimplemented — but it can give a body a new shape, one capsule or
-a `bhkListShape` bundle, and everything else is written back as it was. A round trip of the
-werewolf skeleton was checked block by block: 490 blocks in, 490 out, every type the same by
-name, not one block different byte for byte, the only change being the exporter string in the
-header. Each body remembers how it was read, so only the bodies actually refitted get a new
-shape.
+For numeric edits to supported capsule blocks, MorphBench patches a new copy
+of the original NIF. It preserves list order, unrelated bytes and reserved
+fields. Changing a list or replacing a shape uses the structural writer.
+A previous structural round trip of a werewolf skeleton kept all 490 blocks
+and changed the exporter string. This result applies only to that file.
+The numeric regression on 14 PPB 3 skeletons checks every byte, including
+the header, after single edits and after changing one coordinate in each of
+2,180 capsules.
 
 | Setting | Default | What it decides |
 |---|---|---|

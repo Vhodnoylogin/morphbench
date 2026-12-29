@@ -379,16 +379,35 @@ class WebServer:
                 bench.workspace_replay(body["actions"])
             return {key: readers[key]() for key in requested}
 
-    def api_skeleton(self, recipe):
+    def _replay_clone(self, recipe, *, verify_hkx=False):
         with self.lock:
             actions = self.bench.workspace_actions(recipe, require_source=True)
             source = self.bench.workspace_source()
-            with open(source["skeleton"], "rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != source["sha256"]:
-                    raise ValueError(t("workspace.stale"))
+            expected = [(source["skeleton"], source["sha256"])]
+            ragdoll = self.bench.rig.ragdoll
+            if verify_hkx and ragdoll is not None and ragdoll.source_sha256:
+                expected.append((ragdoll.path, ragdoll.source_sha256))
+            for path, digest in expected:
+                with open(path, "rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise ValueError(t("workspace.stale"))
             clone = self.bench.edit_session(editors=True).candidate
             clone.collider_reset()
             clone.workspace_replay(actions)
+            return clone
+
+    def api_ppb(self, body):
+        if not isinstance(body, dict) or set(body) != {"recipe", "options"}:
+            raise ValueError(t("workspace.invalid", field="ppb"))
+        options = body["options"]
+        params = {"bone", "index", "files", "context", "scope", "activate", "tilt", "discover",
+                  "observations", "actor"}
+        if not isinstance(options, dict) or not {"bone", "index"} <= options.keys() <= params:
+            raise ValueError(t("workspace.invalid", field="ppb"))
+        return self._replay_clone(body["recipe"], verify_hkx=True).ppb_plan(**options)
+
+    def api_skeleton(self, recipe):
+        clone = self._replay_clone(recipe)
         directory = self.cfg["editorTempDirectory"] or None
         with tempfile.TemporaryDirectory(prefix="morphbench-export-", dir=directory) as temporary:
             path = Path(temporary) / "skeleton.nif"
@@ -669,6 +688,7 @@ class _Handler(BaseHTTPRequestHandler):
             edits = {"/api/physics/import": owner.api_physics_import,
                      "/api/workspace": lambda body: owner.api_workspace(body, fields=Query(url.query).workspace_fields),
                      "/api/workspace/skeleton": owner.api_skeleton,
+                     "/api/workspace/ppb": owner.api_ppb,
                      "/api/addons/enabled": owner.api_addons,
                      "/api/addons/load": owner.api_addon_load}
             uploading = path in uploads

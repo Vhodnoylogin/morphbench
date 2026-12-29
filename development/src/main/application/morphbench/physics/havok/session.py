@@ -359,6 +359,15 @@ class HavokSession:
     def ppb_state(self):
         return dict(self._ppb_owner().state(), binding=copy.deepcopy(getattr(self, "_ppb_binding", None)))
 
+    def ppb_plan(self, *, bone, index, files=None, context=None, scope=None, activate=False,
+                 tilt=0, discover=False, observations=None, actor=None):
+        """Preview one PPB 3 target, or prepare replacement files without writing them."""
+        from .ppb_workbench import workbench
+
+        return workbench(self, bone=bone, index=index, files=files, context=context, scope=scope,
+                         activate=activate, tilt=tilt, discover=discover, observations=observations,
+                         actor=actor)
+
     def ppb_export(self, *, if_loaded=False):
         return self._ppb_owner().export_text(if_loaded=if_loaded)
 

@@ -1,7 +1,7 @@
 """Read existing PPB_tuning.txt source spans and export validated local capsules.
 
 The reviewed provider is Telord72612/Precision-Physic-Bodies at commit
-e26b4ebc8061e8736b344e4f3e9216dea9254747: Tuning.cpp Index/ReloadGrabTune/
+7cd6f23075cc5ade981e73fce4fee007d1a3bc1e: Tuning.cpp Index/ReloadGrabTune/
 CapFixChildSlot and CapFix.cpp WriteCapsule/MirrorVals/SculptAllowsSlot/ApplyListSlot.
 Only registered ``cap<Slot>[C#]{Enable,AX,AY,AZ,BX,BY,BZ,R}`` decimal spans are
 editable. Everything else stays opaque. IDs belong to source order and duplicates
@@ -27,20 +27,24 @@ from ...common.numbers import DECIMAL, FLOAT_MAX, finite_number as _finite, floa
 from ..common import new_document
 from ..workspace import PhysicsWorkspace
 
-UPSTREAM_COMMIT = "e26b4ebc8061e8736b344e4f3e9216dea9254747"
+UPSTREAM_COMMIT = "7cd6f23075cc5ade981e73fce4fee007d1a3bc1e"
 UPSTREAM_URL = "https://github.com/Telord72612/Precision-Physic-Bodies"
 
 # Format schema limits, not user-adjustable geometry. Tuning.cpp registers exactly
 # these suffixes. C0 and a zero-padded C01 are unknown upstream keys.
 SLOT_CHILDREN = {"Hand": 7, "Fore": 3, "Upper": 5, "Head": 34,
-                 "Spine0": 12, "Spine1": 13, "Spine2": 24, "Neck": 1,
-                 "Thigh": 9, "Calf": 6, "Foot": 5, "Com": 37}
+                 "Spine0": 12, "Spine1": 13, "Spine2": 27, "Neck": 4,
+                 "Thigh": 9, "Calf": 6, "Foot": 5, "Com": 43}
 _PAIRED = {"Hand", "Fore", "Upper", "Thigh", "Calf", "Foot"}
 _PARAMETERS = ("Enable", "AX", "AY", "AZ", "BX", "BY", "BZ", "R")
 _KEY = re.compile(r"cap([A-Za-z][A-Za-z0-9]*?)(?:C([0-9]+))?(Enable|AX|AY|AZ|BX|BY|BZ|R)\Z", re.ASCII)
 _ENTRY = re.compile(r"[ \t\r\v\f]*([^ \t\r\v\f]+)(?:[ \t\r\v\f]+(.*))?\Z", re.ASCII)
 _DECIMAL = re.compile(DECIMAL + r"(?=[ \t\r\v\f#;]|\Z)", re.ASCII)
-_CONTROL_KEYS = {"capMirrorL", "capAutoFit"}
+_CONTROL_KEYS = {
+    "capMirrorL", "capMirrorComputedTol", "capAutoFit", "pelvisFollow",
+    "bodyFollowThighTop", "bodyFollowWaist", "bodyFollowShoulder",
+    "rigWorld", "rigWorldRoom", "rigWorldPlayerBody", "pcwOthers", "pcwCreatures", "pcwOne",
+}
 
 # CapFix.cpp kSlotNode at the same reviewed revision as the parser. The bracket
 # suffix and the trailing space in Foot/COM are part of the runtime node identity.
@@ -174,6 +178,7 @@ def parse_document(text, *, max_chars=2_000_000, max_fields=20_000):
                    "frame": "body-local", "units": "game_units", "supported": True,
                    "source_supported": True, "runtime_resolved": False,
                    "mirror": {"paired": slot in _PAIRED, "axis": "x", "radius": "same",
+                              "policy": "hkx_or_x",
                               "runtime_resolved": False}}
             groups[identity] = cap
             result["capsules"].append(cap)

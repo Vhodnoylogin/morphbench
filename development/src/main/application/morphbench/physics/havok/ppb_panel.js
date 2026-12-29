@@ -251,6 +251,7 @@ class PpbPanel {
     const source=({npc:"npcCap",global:"sculpt",nif:"NIF"})[t.source];
     note((source||T.ppbUnknown)+" · "+(inputs.join(", ")||T.ppbNoFiles),!source);
     if(!inputs.includes("PPB_tuning.txt")||!inputs.includes("PPB_skeletons.txt"))note(T.ppbMissingFiles,true);
+    if(t.assigned?.sex&&!this.sex.value)note(T.ppbSex+" · "+(t.assigned.sex==="F"?T.ppbFemale:T.ppbMale));
     if(t.assigned?.model)note(t.assigned.model);
     if(t.gateMatch||t.activationRequired&&!t.errors.globalTuning.length)note(T.ppbSameName);
     if(t.gate)note("sculpt "+t.gate.file+" "+(t.gate.slot||"*")+" · "+(t.gateMatch?T.ppbYes:T.ppbNo),!t.gateMatch);
@@ -277,6 +278,8 @@ class PpbPanel {
       ...[["NIF",t.nifSha256],["HKX",t.hkxSha256],...Object.entries(this.plan.hashes)]
         .filter(([,hash])=>hash).map(([file,hash])=>el("p",{text:file+" · "+hash.slice(0,12),title:hash}))]);
     this.summary.appendChild(details);
+    for(const rule of t.assigned?.trace||[])
+      details.appendChild(el("p",{text:rule.source+" · "+rule.line+" · "+rule.key+" → "+rule.path}));
     if(t.privateWorlds) {
       const world=t.privateWorlds;
       const values=Object.entries(world.channels).map(([k,v])=>k+" "+v);
@@ -383,6 +386,14 @@ function ppbOutline(a,b,r,{scale:sx,scaleY:sy=sx}) {
 function ppbReason(key) {
   if(!key)return "";
   const errors={
+    sex_required:T.ppbChooseSex,ambiguous_node:T.ppbAmbiguous,ambiguous_layout:T.ppbBadSlot,
+    unknown_layout:T.ppbBadSlot,unsupported_shape:T.ppbShape,female_only:T.ppbFemaleOnly,
+    disabled_group:T.ppbDisabled,invalid_choice:T.ppbChoice,setting_default:T.ppbDefault,
+    invalid_text:T.ppbBadFile,invalid_filename:T.ppbBadFile,invalid_sculpt:T.ppbBadRules,
+    invalid_target:T.edInvalid,invalid_sex:T.edInvalid,invalid_scope:T.edInvalid,
+    invalid_geometry:T.edInvalid,invalid_angle:T.edInvalid,invalid_index:T.edInvalid,
+    invalid_npc_role:T.ppbBadRules,invalid_npc_slot:T.ppbBadRules,
+    round_trip_failed:T.ppbRoundTrip,sculpt_required:T.ppbActivate,
     wrong_ppb_build:T.ppbWrongProfile,wrong_nif:T.ppbWrongProfile,wrong_hkx:T.ppbWrongProfile,
     different_profile:T.ppbWrongProfile,missing_settings:T.ppbWrongProfile,missing_choices:T.ppbWrongProfile,
     wrong_actor:T.ppbWrongBody,actor_changed:T.ppbWrongBody,wrong_child:T.ppbWrongBody,wrong_family:T.ppbWrongBody,

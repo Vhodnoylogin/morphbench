@@ -25,6 +25,9 @@
 - **Физика.** Переключайтесь между **Havok**, **CBPC** и **FSMP**. Включайте
   любые сочетания слоёв на одном скелете. [Сохраните рабочую область в JSON](development/docs/application/docs/workspace.ru.md)
   или экспортируйте по отдельности скелет NIF, TXT для CBPC и XML для FSMP.
+- **Капсулы NPC.** В панели Havok можно [изменить капсулы Precision Physic Bodies](development/docs/application/docs/ppb.ru.md),
+  проверить выбор настройки для NPC, сравнить исходный NIF с расчётом
+  и изучить замеры движения из Skyrim VR.
 - **Эталонная поза FSMP.** Используйте подходящий скелет HKX для расчёта рамок
   суставов. Модель на экране сохраняет позу NIF. Если HKX находится в BSA,
   [выберите извлечённую копию](development/docs/application/docs/workspace.ru.md#эталонная-поза-fsmp).

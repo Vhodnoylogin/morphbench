@@ -23,6 +23,9 @@ against your installation. [See how to keep your settings and plugins](developme
 - **Physics.** Switch between **Havok**, **CBPC** and **FSMP**. Show any combination
   of layers on the same skeleton. [Save the workspace as JSON](development/docs/application/docs/workspace.md)
   or export the skeleton NIF, CBPC TXT and FSMP XML separately.
+- **NPC capsules.** [Edit Precision Physic Bodies capsules](development/docs/application/docs/ppb.md)
+  in the Havok panel. Check which rule applies to an NPC, compare the saved NIF
+  with the predicted shape and inspect motion samples from Skyrim VR.
 - **FSMP reference pose.** Use a matching skeleton HKX for joint setup while the model
   stays in its NIF pose. For an HKX stored in a BSA, [select an extracted copy](development/docs/application/docs/workspace.md#fsmp-animation-reference-pose).
 - **Plugins.** Read skeleton matrices and selected vertices, draw guides, link preview

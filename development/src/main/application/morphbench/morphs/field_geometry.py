@@ -105,6 +105,13 @@ def spatial_mask(points, spec):
     return 1 - mask if spec.get("invert") else mask
 
 
+def fingerprint(vertices, faces):
+    """A recipe binds both rest positions and ordered triangle indices."""
+    return {"vertices": len(vertices), "triangles": len(faces),
+            "positions": sha256(np.asarray(vertices, dtype="<f4").tobytes()).hexdigest(),
+            "topology": sha256(np.asarray(faces, dtype="<u4").tobytes()).hexdigest()}
+
+
 class FieldMesh:
     """Keep the original indexing. Only neighbour and boundary queries weld UV splits."""
 
@@ -116,9 +123,7 @@ class FieldMesh:
             raise ValueError("Invalid field mesh")
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
-        self.identity = {"vertices": len(v), "triangles": len(f),
-                         "positions": sha256(v.tobytes()).hexdigest(),
-                         "topology": sha256(self.faces.tobytes()).hexdigest()}
+        self.identity = fingerprint(v, self.faces)
 
     @cached_property
     def weld(self):

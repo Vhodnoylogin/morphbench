@@ -7,11 +7,13 @@ const ADDON_PREVIEW_METHODS = Object.freeze([
   "previews.create", "previews.list", "previews.close", "previews.scene.get",
   "previews.geometry", "previews.morphs.get", "previews.morphs.set", "previews.morphs.batch",
   "previews.morphs.reset", "previews.view.get", "previews.view.set",
-  "previews.link", "previews.unlink", "previews.snapshot", "previews.capture"
+  "previews.link", "previews.unlink", "previews.snapshot", "previews.capture",
+  "previews.fields.get", "previews.fields.apply", "previews.fields.reset", "previews.fields.recipe"
 ]);
 
 // At most two flat xyz arrays per vertex. The limit is across the complete response.
 const ADDON_SNAPSHOT_LIMITS=Object.freeze({maxVertices:524288,maxShapes:256,maxCapturePixels:8388608});
+const ADDON_FIELD_LIMITS=Object.freeze({maxFields:64,maxVertices:131072});
 
 class AddonPreviewHost {
   constructor(host) {
@@ -154,13 +156,18 @@ class AddonPreviewHost {
     for(const item of this.items.values())item.surface.dispose();this.items.clear();this.links.clear();
     if(this.stage)this.restoreStage();
   }
-  commitMorphs(items,staged) {
+  commitMorphs(items,staged,immediate=false) {
     // Hold the old buffers until every synchronous upload and draw request succeeds.
     // No event or await can expose the candidate before that point.
     const previous=items.map((item,index)=>item.surface.bench._swapSliderState(staged[index]));
     try {
       for(const {surface} of items)surface.refreshPositions();
-      for(const {surface} of items)surface.requestDraw();
+      for(const {surface} of items) {
+        if (immediate && surface.draw) {
+          if (surface.renderer?.gl?.isContextLost?.()) throw this.host.failure("operationFailed");
+          surface.draw();
+        } else surface.requestDraw();
+      }
     } catch(error) {
       items.forEach((item,index)=>item.surface.bench._swapSliderState(previous[index]));
       for(const {surface} of items) {
@@ -296,6 +303,14 @@ class AddonPreviewHost {
       case "previews.unlink":check([]);this.links.clear();return {previews:[],properties:[]};
       case "previews.snapshot":return this.snapshot(params);
       case "previews.capture":return this.capture(params);
+      case "previews.fields.get":case "previews.fields.apply":
+      case "previews.fields.reset":case "previews.fields.recipe": {
+        const item=this.target(params.preview);
+        this.host.checkRevision(params,this.revision);
+        if(!item.surface.bench._payload.fieldSource)throw this.host.failure("unavailableFieldSource");
+        item.fields??=new PreviewFields(this,item);
+        return item.fields.request(method,params);
+      }
       case "previews.link": {
         check(["previews","properties"]);
         const items=this.selection(params.previews,2),properties=params.properties;

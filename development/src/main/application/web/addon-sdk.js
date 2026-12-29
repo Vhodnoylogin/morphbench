@@ -137,6 +137,10 @@
     create: call("previews.create"), close: call("previews.close"), list: call("previews.list"),
     link: call("previews.link"), unlink: call("previews.unlink"), snapshot: call("previews.snapshot"),
     capture: call("previews.capture"),
+    fields: Object.freeze({
+      get: call("previews.fields.get"), apply: call("previews.fields.apply"),
+      reset: call("previews.fields.reset"), recipe: call("previews.fields.recipe")
+    }),
     geometry: call("previews.geometry"), scene: Object.freeze({get: call("previews.scene.get")}),
     view: Object.freeze({get: call("previews.view.get"), set: call("previews.view.set")}),
     morphs: Object.freeze({

@@ -651,6 +651,46 @@ if (host.capabilities.includes("previews.snapshot")) {
   вернёт `captureBusy`, недоступная поверхность или контекст — `captureUnavailable`.
   Хост не записывает изображения на диск.
 
+## Правка поля в предпросмотре
+
+Проверяйте наличие каждого метода `previews.fields.*` в `host.info.capabilities`.
+SDK v1 принимает номер ревизии **снимка**. В примере уже открыт `preview`,
+а `shape` и `morph` содержат имена формы и ползунка из этой модели.
+
+```js
+const {previews} = MorphbenchAddon;
+const {revision} = await previews.snapshot({previews: [preview], include: ["morphs"]});
+const key = {preview, shape, morph, revision};
+const {indices, deltas} = await previews.fields.get(key);
+for (let i = 0; i < deltas.length; i++) deltas[i] *= 0.75;
+const saved = await previews.fields.apply({...key, indices, deltas});
+const {recipe} = await previews.fields.recipe({preview, revision: saved.revision});
+await previews.fields.reset({preview, revision: saved.revision});
+```
+
+- `get` читает исходное поле при `source: "base"` или текущее при `"effective"`
+  (по умолчанию), даже при нулевом коэффициенте. Ответ содержит копии индексов
+  и плоского массива XYZ для +1, float32 в координатах формы до скиннинга.
+  Опускаются только точные нули. Геометрия снимка остаётся в координатах
+  модели. Также возвращаются `vertexCount`, `shapeBlock`, `topology`, `nifSha256`
+  и `triSha256`.
+- `apply` полностью заменяет поле. Для пропущенных индексов смещение нулевое.
+  Несколько форм меняются одной операцией
+  `{preview,revision,updates:[{shape,morph,indices,deltas}, ...]}`. Индексы строго
+  возрастают, на каждый приходится три конечных числа. Указывайте `create:true`
+  для нового поля формы. Коэффициент нового канала равен нулю. Формы одного
+  канала имеют общий коэффициент. Лимиты полей и общего числа вершин указаны
+  в `host.info.fieldLimits`.
+- После `apply` и `reset` возвращается новая ревизия снимка. Повторите
+  `previews.morphs.batch` с большим `inputRevision`. При `staleRevision`
+  перечитайте пару. Если источник отсутствует или неоднозначен, хост вернёт
+  `unavailableFieldSource`. Не переносите индексы вручную.
+- `reset` восстанавливает указанную пару формы и ползунка, без обоих имён
+  восстанавливается весь предпросмотр. `morphs.reset` обнуляет коэффициенты.
+  Закрытие предпросмотра удаляет временные поля. `recipe` выдаёт запись
+  замен готовой пары NIF/TRI без локальных путей. К исходному проекту
+  BodySlide до Zap такой рецепт неприменим.
+
 ## Данные сеанса дополнения
 
 Страница хоста хранит одно значение JSON на ID дополнения в собственном `sessionStorage`;

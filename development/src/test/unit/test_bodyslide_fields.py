@@ -1,0 +1,139 @@
+"""OSD and OSP controls. All input bytes are generated in a private temporary tree."""
+from __future__ import annotations
+
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import numpy as np
+
+import common
+from morphbench.morphs import bodyslide as bs, osd
+
+SOURCE = r"""<SliderSetInfo version="1">
+<SliderSet name="NeverNude">
+ <DataFolder>Body</DataFolder><SourceFile>Shape.nif</SourceFile>
+ <OutputPath>meshes\actors\character assets</OutputPath><OutputFile>Test</OutputFile>
+ <Shape target="Skin" DataFolder="Base">Body</Shape>
+ <Shape target="Bra">Cloth</Shape>
+ <Slider name="Width" small="0" big="0">
+  <Data name="SkinWidth" target="Skin">Base.osd\SkinWidth</Data>
+  <Data name="BraWidth" target="Bra" local="true">Original.osd\BraWidth</Data>
+ </Slider>
+ <Slider name="UV" uv="true"><Data name="UV" target="Skin">Base.osd\UV</Data></Slider>
+ <Slider name="Crop" zap="true" hidden="true" small="100" big="100">
+  <Data name="Zap" target="Skin" local="true">Original.osd\Zap</Data>
+ </Slider>
+</SliderSet>
+</SliderSetInfo>"""
+
+
+class TestBodySlide(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.lib = self.root/"layer"
+        self.second = self.root/"lower"
+        self.nif = self.lib/"ShapeData/Body/Shape.nif"
+        self.osp = self.lib/"SliderSets/Body.osp"
+        self.osd = self.second/"ShapeData/Base/Base.osd"
+        for path in (self.nif, self.osp, self.osd):
+            path.parent.mkdir(parents=True)
+        self.osp.write_text(SOURCE, encoding="utf-8")
+        self.nif.write_bytes(b"NIF test")
+        self.mesh = common.model(common.grid("Body", 3, 3), common.grid("Cloth", 3, 3))
+        self.mesh.path = self.nif
+        self.mesh.source_sha256 = sha256(self.nif.read_bytes()).hexdigest()
+        mock = patch.object(bs.BodyModel, "from_nif", return_value=self.mesh)
+        self.addCleanup(mock.stop)
+        mock.start()
+        field = np.zeros((9, 3))
+        field[4, 1] = 2
+        self.osd.write_bytes(osd.encode(dict(SkinWidth=field, UV=field)))
+        field[4, 1] = 1
+        self.nif.with_name("Original.osd").write_bytes(osd.encode(dict(BraWidth=field, Zap=field)))
+
+    def project(self):
+        return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
+
+    def test_layers_and_written_overlay(self):
+        p = self.project()
+        self.assertEqual(p.editor.names("Body"), ["Width"])
+        self.assertEqual(p.editor.get("Cloth", "Width")["deltas"], [0, 1, 0])
+        self.assertEqual(p.editor.get("Body", "Width")["deltas"], [0, 2, 0])
+        self.assertEqual(p.visible_rows("Body", 0).tolist(), [0, 1, 2, 3, 5, 6, 7, 8])
+        p.editor.apply([{"op": "gain", "shape": s, "morph": "Width", "amount": -.25}
+                        for s in ("Body", "Cloth")])
+        output = p.export("Study", self.root/"result.zip")
+        with ZipFile(output) as z:
+            self.assertEqual(len(z.infolist()), 3)
+            self.assertFalse(any(n.endswith(".nif") for n in z.namelist()))
+            z.extractall(self.root/"scratch")
+        overlay = self.root/"scratch/CalienteTools/BodySlide"
+        library = bs.Library([overlay, self.lib, self.second])
+        [entry] = [x for x in library.catalog() if x["project"] == "Study"]
+        check = library.open(**entry)
+        self.assertEqual(check.reserved, {"Crop", "UV"})
+        self.assertEqual(check.editor.get("Body", "Width")["deltas"], [0, 1.5, 0])
+        self.assertEqual(check.editor.get("Cloth", "Width")["deltas"], [0, .75, 0])
+        self.assertEqual(ET.parse(next(overlay.rglob("*.xml"))).find("Group/Member").get("name"), "Study")
+        self.assertNotIn(str(self.root), str(p.editor.recipe()))
+        with self.assertRaises(FileExistsError):
+            p.export("Study", output)
+        with self.assertRaises(ValueError):
+            p.export("NeverNude", self.root/"new.zip")
+        with self.assertRaises(ValueError):
+            p.export("Study", self.lib/"new.zip")
+        p.editor.check_files()
+        self.osd.write_bytes(b"new")
+        with self.assertRaisesRegex(ValueError, "Source changed"):
+            p.archive("Study")
+
+    def test_xml_and_unsafe_paths(self):
+        for text in ["../escape", "Body/../foo", "Data/", "NUL.nif", r"D:\target", "/root", r"\\share\foo"]:
+            with self.subTest(path=text), self.assertRaises(ValueError):
+                bs.relative(text)
+        for modified in ['<!DOCTYPE root>' + SOURCE, SOURCE.replace("Body</DataFolder>", "../Body</DataFolder>"),
+                         SOURCE.replace("SkinWidth</Data>", "Missing</Data>"), SOURCE.replace('target="Bra"', 'target="Skin"')]:
+            self.osp.write_text(modified, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self.project()
+
+    def test_never_treat_uv_or_zap_as_spatial_outputs(self):
+        for reserved in ("Crop", "UV"):
+            p = self.project()
+            p.editor.apply(dict(op="gain", shape="Body", morph="Width", target=reserved, amount=.5))
+            with self.assertRaises(ValueError):
+                p.archive("Another")
+
+    def test_remap_rejects_same_count_with_changed_connectivity_or_pose(self):
+        p = self.project()
+        body, cloth = self.mesh.shapes.values()
+        keep = p.visible_rows("Body", 0)
+        faces = body.tris[~(body.tris == 4).any(axis=1)]
+        after = common.Shape("Body", body.verts[keep], faces - (faces > 4), None, None, {})
+        rebuilt = common.model(after, cloth)
+        self.assertEqual(p.compare_build(rebuilt, 0)["Body"]["built"], 8)
+        after.verts[0, 0] += .2
+        with self.assertRaisesRegex(ValueError, "pose"):
+            p.compare_build(rebuilt, 0)
+        after.tris[0, 0] += 1
+        with self.assertRaisesRegex(ValueError, "topology"):
+            p.compare_build(rebuilt, 0)
+
+    def test_osd_binary_layout_and_corruption(self):
+        # One record with a single nonzero vector on vertex 1, generated independently.
+        blob = bytes.fromhex("0044534f 01000000 01000000 0141 0100 0100 0000803f 00000000 00000000")
+        self.assertEqual(osd.encode({"A": [[0., 0, 0], [1., 0, 0]]}), blob)
+        records = osd.records(blob)
+        self.assertEqual(osd.read_field(records, "A", "S", "M", 2).indices.tolist(), [1])
+        with self.assertRaises(ValueError):
+            osd.read_field(records, "A", "S", "M", 1)
+        for bad in [b"bad", blob[:-1], blob+b"\0", b"BAD!"+blob[4:], blob[:8]+b"\2\0\0\0"+blob[12:]*2]:
+            with self.assertRaises(ValueError):
+                osd.records(bad)

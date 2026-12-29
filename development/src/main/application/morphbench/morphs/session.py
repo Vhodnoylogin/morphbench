@@ -12,6 +12,11 @@ from . import SliderState, _unordered_names
 
 
 class MorphSession:
+    def bodyslide(self, roots, osp, project):
+        """Read a named OSP set from the supplied roots in priority order."""
+        from .bodyslide import Library
+        return Library(roots, self.env).open(osp, project, self.cfg)
+
     def field_editor(self):
         """Start an isolated edit on the built NIF/TRI, never an OSD project."""
         from .fields import FieldEditor

@@ -18,7 +18,9 @@ editor and its workspace links remain available.
    `meshes` tree. Imported UTF-8 files override matching names. The raw tuning
    editor takes precedence over discovery. Stage or revert any pending text first.
 3. Select a right or central child of the existing list. Check its slot, role,
-   block, family, sex, race EditorID and skeleton assignment. Use **Check selection**
+   block, family, sex, race EditorID and skeleton assignment. Automatic selection
+   checks the path and the capsule layout. When a shared rig has different
+   assignments for each sex, choose the NPC's sex explicitly. Use **Check selection**
    after changing A, B or radius. Numbers are body-local game units at scale 1.
    The NIF layer shows the saved file. The prediction layer follows the
    configuration. The working edit remains separate until you stage it.

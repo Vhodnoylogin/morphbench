@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0-rc.1]
+
+- **PPB 3.** Edit NPC capsules under Physics → Havok. Check skeleton assignments,
+  slot activation and per-base overrides before saving the affected files.
+- **Motion.** Inspect each endpoint's follow weights and compare predictions
+  with samples from Skyrim VR. The comparison uses the supplied pose and scale.
+- **Mirroring.** Use the matching HKX ragdoll reference for paired capsules,
+  including the werewolf's feet.
+- **NIF.** Preserve unrelated bytes, list indices and distinct end radii when
+  editing supported capsule coordinates.
+
 ## [0.11.1]
 
 - **Havok.** Fixed saves that failed on some skeletons when an unrelated

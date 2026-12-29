@@ -66,16 +66,17 @@ class Capsule:
     capsule in place; -1 on a capsule that has never been written anywhere.
     """
 
-    __slots__ = ("bone", "index", "p1", "p2", "radius", "block", "material")
+    __slots__ = ("bone", "index", "p1", "p2", "radius", "block", "material", "source_radii")
 
     def __init__(self, bone: str, index: int, p1, p2, radius: float, block: int = -1,
-                 material: int = 0):
+                 material: int = 0, *, source_radii=None):
         self.bone = bone
         self.index = int(index)
         self.p1 = np.asarray(p1, dtype=np.float32).reshape(3)
         self.p2 = np.asarray(p2, dtype=np.float32).reshape(3)
         self.radius = float(radius)
         self.block = int(block)
+        self.source_radii = source_radii
         # The Havok material is a number out of the file; a new capsule inherits it from
         # the shape it replaces.
         self.material = int(material)
@@ -233,7 +234,11 @@ class Capsule:
     def copy(self) -> "Capsule":
         """An independent capsule, including the source material and block identity."""
         return Capsule(self.bone, self.index, self.p1.copy(), self.p2.copy(), self.radius,
-                       self.block, self.material)
+                       self.block, self.material, source_radii=self.source_radii)
+
+    def matches(self, other):
+        return (self.block == other.block and self.material == other.material and self.radius == other.radius
+                and np.array_equal(self.p1, other.p1) and np.array_equal(self.p2, other.p2))
 
     def __repr__(self) -> str:
         return "Capsule(%r#%d, length=%.1f, radius=%.1f)" % (
@@ -305,16 +310,17 @@ class CollisionBody:
         self.shape_children = tuple(shape_children) if shape_children is not None else None
         self.editable = bool(editable)
         self.fixed_topology = fixed_topology
-        self.original = [(c.p1.copy(), c.p2.copy(), c.radius, c.material, c.block) for c in capsules]
         self._original_capsules = [cap.copy() for cap in capsules]
 
     @property
+    def original(self):
+        """Expose the initial numeric rows without sharing arrays with the save baseline."""
+        return [(c.p1.copy(), c.p2.copy(), c.radius, c.material, c.block) for c in self._original_capsules]
+
+    @property
     def changed(self) -> bool:
-        if len(self.capsules) != len(self.original):
-            return True
-        return any((cap.radius, cap.material, cap.block) != old[2:]
-                   or not np.array_equal(cap.p1, old[0]) or not np.array_equal(cap.p2, old[1])
-                   for cap, old in zip(self.capsules, self.original))
+        return (len(self.capsules) != len(self._original_capsules)
+                or any(not a.matches(b) for a, b in zip(self.capsules, self._original_capsules)))
 
     def _editor_fields(self, changed):
         return {"kind": self.kind, "shapeKind": self.shape_kind, "editable": self.editable,
@@ -596,7 +602,9 @@ class ColliderSet:
             return [Capsule(bone, index,
                             np.asarray(list(pr.point1), np.float32) * HAVOK_SCALE,
                             np.asarray(list(pr.point2), np.float32) * HAVOK_SCALE,
-                            float(pr.radius1) * HAVOK_SCALE, block, material)]
+                            float(pr.radius1) * HAVOK_SCALE, block, material,
+                            source_radii=tuple(float(r) * HAVOK_SCALE for r in
+                                               (pr.bhkRadius, pr.radius1, pr.radius2)))]
         if kind == "bhkSphereShape":
             z = np.zeros(3, dtype=np.float32)
             return [Capsule(bone, index, z, z, float(pr.bhkRadius) * HAVOK_SCALE, block, material)]
@@ -835,8 +843,13 @@ class ColliderSet:
 
     def _editor_row(self, capsule: Capsule, changed=None) -> dict:
         body = self.body(capsule.bone)
-        return {**capsule._row(precise=True), "material": capsule.material, "sourceBlock": capsule.block,
-                **body._editor_fields(body.changed if changed is None else changed)}
+        result = {**capsule._row(precise=True), "material": capsule.material, "sourceBlock": capsule.block,
+                  **body._editor_fields(body.changed if changed is None else changed)}
+        radii = capsule.source_radii
+        if radii and len(set(radii)) > 1:
+            result["sourceRadii"] = [r if np.isfinite(r) else None for r in radii]
+            result["normalizesRadii"] = capsule.radius != radii[1]
+        return result
 
     def capsule_row(self, bone, index):
         """Snapshot one capsule, including read-only bodies, with strict index validation."""
@@ -1113,14 +1126,27 @@ class ColliderSet:
                 raise ValueError(t("colliderEditor.lastCapsule", bone=bone))
             target = nif.nodes[bone].collision_object.body
             targets.append((body, target, target.shape))
-        if all(body.shape_kind == "bhkCapsuleShape" and len(body.capsules) == 1
-               and body.capsules[0].block == source.id == body._original_capsules[0].block
-               and source_layout.direct_capsule(source.id, target.id)
-               for body, target, source in targets):
-            for body, _, source in targets:
-                props = self._capsule_props(copy.copy(source.properties), body.capsules[0],
-                                            body._original_capsules[0])
-                source_layout.write_capsule(source.id, props)
+        # Plan the whole transaction before mutating any bytes. Numeric edits can
+        # share a save across direct shapes and flat lists with unrelated data.
+        plan = []
+        for body, target, source in targets:
+            original = body._original_capsules
+            ids = [cap.block for cap in original]
+            if not ids or [cap.block for cap in body.capsules] != ids:
+                break
+            edits = [(a, b) for a, b in zip(original, body.capsules) if not a.matches(b)]
+            if body.shape_kind == "bhkCapsuleShape":
+                if ids != [source.id] or not source_layout.direct_capsule(source.id, target.id):
+                    break
+            elif body.shape_kind == "bhkListShape" and not body.fixed_topology:
+                if not source_layout.capsule_list(source.id, target.id, ids, [a.block for a, _ in edits]):
+                    break
+            else:
+                break
+            plan.extend(edits)
+        else:
+            for before, after in plan:
+                source_layout.write_capsule(before.block, before, after, HAVOK_SCALE)
             return source_layout.save(path)
         for body, target, source in targets:
             caps = body.capsules
@@ -1183,9 +1209,7 @@ class ColliderSet:
     @classmethod
     def _write_existing_capsule(cls, target, source, before: Capsule, after: Capsule,
                                 layout: NifPatch) -> None:
-        if (before.material == after.material and before.radius == after.radius
-                and np.array_equal(before.p1, after.p1) and np.array_equal(before.p2, after.p2)
-                and type(target).__name__ == "bhkListShape"):
+        if before.matches(after) and type(target).__name__ == "bhkListShape":
             # Reuse the native block for leaves whose geometry and material did not change.
             target.add_child(source)
             return

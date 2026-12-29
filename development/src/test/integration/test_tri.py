@@ -71,8 +71,7 @@ class TestTripRoundTrip(unittest.TestCase):
         trip.set_morphs("body", body, BODY_VERTS)
         trip.set_morphs("fur", {name: targets(FUR_VERTS, offs)
                                 for name, offs in FUR_MORPHS.items()}, FUR_VERTS)
-        # A morph whose only offset is below the 0.0001 threshold: it is written to the file,
-        # but the reader of the format drops shifts that small - the file holds an empty morph.
+        # A real displacement still matters below the usual Blender import threshold.
         trip.shapes["body"]["Tiny"] = [[0, (0.00005, 0.0, 0.0)]]
         self.path = Path(self.tmp.name) / "claws.tri"
         trip.write(str(self.path))
@@ -125,14 +124,16 @@ class TestTripRoundTrip(unittest.TestCase):
             self.assertAlmostEqual(m.mean_shift, sum(lengths) / len(lengths), delta=tol, msg=name)
 
     def test_matches_raw_tripfile(self):
-        """The same as TripFile.from_filepath itself sees: the workbench adds no reading of
-        its own to the format, it only lays the pairs out into arrays."""
+        """Match PyNifly above its per-component Blender import threshold."""
         raw = self.TripFile.from_filepath(str(self.path)).shapes
         self.assertEqual(sorted(raw), self.ms.shape_names())
         for shape, morphs in raw.items():
             self.assertEqual(sorted(morphs), sorted(self.ms.by_shape[shape]))
             for name, pairs in morphs.items():
                 m = self.ms.get(shape, name)
+                if name == "Tiny":
+                    self.assertAlmostEqual(m.offsets[0, 0], .00005, delta=1e-8)
+                    continue
                 self.assertEqual(m.indices.tolist(), [p[0] for p in pairs], "%s/%s" % (shape, name))
                 want = np.array([p[1] for p in pairs], dtype=np.float64).reshape(-1, 3)
                 self.assertTrue(np.allclose(m.offsets, want, atol=1e-5), "%s/%s" % (shape, name))
@@ -140,12 +141,43 @@ class TestTripRoundTrip(unittest.TestCase):
     def test_empty_morph_from_file(self):
         """A morph that is in the file and moves no vertices reads as empty and lands in the
         list of empty ones - the very silent breakage the analysis is there for."""
-        tiny = self.ms.get("body", "Tiny")
-        self.assertIsNotNone(tiny)
-        self.assertTrue(tiny.is_empty)
-        self.assertEqual([m.name for m in self.ms.empty()], ["Tiny"])
-        listed = [(s.shape, s.morph) for s in Analyzer(common.model(), self.ms).empty_morphs()]
-        self.assertEqual(listed, [("body", "Tiny")])
+        self.path.write_bytes(b"PIRT\x01\x00\x04body\x01\x00\x04Zero" + bytes(6))
+        ms = MorphSet.from_file(self.path, self.cfg)
+        self.assertTrue(ms.get("body", "Zero").is_empty)
+        self.assertEqual([m.name for m in ms.empty()], ["Zero"])
+        listed = [(s.shape, s.morph) for s in Analyzer(common.model(), ms).empty_morphs()]
+        self.assertEqual(listed, [("body", "Zero")])
+
+    def test_utf8_bodyslide_and_legacy_single_byte_names(self):
+        def key(value, encoding="utf-8"):
+            raw = value.encode(encoding)
+            return bytes([len(raw)]) + raw
+
+        prefix = b"PIRT\1\0" + key("Тело") + b"\2\0"
+        legacy = key("Ärmel", "iso-8859-15") + bytes(6)
+        self.path.write_bytes(prefix + key("MB_Правка_Руки") + bytes(6) + legacy)
+        fields = MorphSet.from_file(self.path, self.cfg)
+        self.assertEqual(set(fields.by_shape["Тело"]), {"MB_Правка_Руки", "Ärmel"})
+        self.path.write_bytes(prefix + key("Ärmel") + bytes(6) + legacy)
+        with self.assertRaises(ValueError):
+            MorphSet.from_file(self.path, self.cfg)
+
+    def test_subthreshold_xyz_and_separate_uv_tail(self):
+        from struct import pack
+        fields = b"\x01\x00\x04body\x01\x00\x03Arm"
+        xyz = pack("<fHHhhhHhhh", .000002, 2, 4, -1, 2, 3, 8, 0, 0, 0)
+        uv = b"\x01\x00\x04body\x01\x00\x02UV" + pack("<fHHhh", .001, 1, 2, 3, 4)
+        for signature in (b"PIRT", b"\0IRT"):
+            payload = signature + fields + xyz + uv
+            self.path.write_bytes(payload)
+            ms = MorphSet.from_file(self.path, self.cfg)
+            self.assertEqual(ms.names(), ["Arm"])
+            self.assertEqual(ms.get("body", "Arm").indices.tolist(), [4])
+            np.testing.assert_allclose(ms.get("body", "Arm").offsets, [[-2e-6, 4e-6, 6e-6]], atol=1e-12)
+            self.assertEqual(self.path.read_bytes(), payload)
+        self.path.write_bytes(b"PIRT" + fields + pack("<fH", float("nan"), 0))
+        with self.assertRaises(ValueError):
+            MorphSet.from_file(self.path, self.cfg)
 
     def test_missing_file(self):
         with self.assertRaises(FileNotFoundError):

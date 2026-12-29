@@ -11,6 +11,7 @@ from secrets import token_urlsafe
 
 import numpy as np
 
+from ..common.i18n import t
 from .. import MorphBench
 from ..morphs.bodyslide import Library
 from ..morphs.comparison import FieldComparison
@@ -23,7 +24,7 @@ def _roots(body):
     roots = body["roots"]
     if (not isinstance(roots, list) or not roots
             or any(not isinstance(p, str) or not Path(p).is_absolute() for p in roots)):
-        raise ValueError("Choose one or more absolute BodySlide directories")
+        raise ValueError(t("fields.absolute"))
     return roots
 
 
@@ -91,7 +92,7 @@ class FieldWorkspace:
     def describe(self):
         shapes = self._list(self.original)
         if not any(s["fields"] for s in shapes):
-            raise ValueError("No editable XYZ fields on this model")
+            raise ValueError(t("fields.noFields"))
         for part in shapes:
             key = part["name"]
             mesh = self.original.meshes[key]
@@ -110,7 +111,7 @@ class FieldWorkspace:
             editor = base.fork(recipe)
             if self.project and any(part not in self.project.targets or key in self.reserved
                                     for part, key in editor.changed):
-                raise ValueError("Cannot change a reserved BodySlide slider")
+                raise ValueError(t("fields.reservedSlider"))
             self._cached = (fingerprint, editor)
         return self._cached[1]
 
@@ -118,14 +119,14 @@ class FieldWorkspace:
         common = ("op", "id", "recipe")
         if body["op"] in ("package", "verify"):
             if not self.project:
-                raise ValueError("Select a BodySlide source project first")
+                raise ValueError(t("fields.openProject"))
             project = copy(self.project)
             project.editor = self._editor(body["recipe"])
             if body["op"] == "verify":
                 keys(body, (*common, "weight", "nif"))
                 path = Path(body["nif"]) if isinstance(body["nif"], str) else None
                 if not path or not path.is_absolute() or path.suffix.lower() != ".nif" or not self.bench.env.allows(path):
-                    raise ValueError("Choose a built NIF in a permitted directory")
+                    raise ValueError(t("fields.permitted"))
                 sample = MorphBench(self.bench.cfg)
                 sample.open(path, skeleton="")
                 return {"shapes": project.compare_trip(sample, body["weight"]), "source": sample.morph_source()}
@@ -135,14 +136,14 @@ class FieldWorkspace:
             except FileExistsError as exc:
                 raise ValueError(str(exc)) from exc
         if body["op"] != "preview":
-            raise ValueError("Unknown field request")
+            raise ValueError(t("fields.request"))
         keys(body, (*common, "shape", "morph", "weight", "amount", "mask"),
              ("section", "reference", "combine"))
         editor = self._editor(body["recipe"])
         weight = body["weight"]
         shape, key = name(body["shape"]), name(body["morph"])
         if shape not in editor.meshes or (self.project and shape not in self.project.targets):
-            raise ValueError("Unknown shape")
+            raise ValueError(t("fields.invalidShape"))
         mask = editor.meshes[shape].mask(body["mask"])
         shapes = self._list(editor)
         for part in shapes:
@@ -171,7 +172,7 @@ class FieldService:
 
     def request(self, body):
         if not isinstance(body, dict):
-            raise ValueError("Expected a field request")
+            raise ValueError(t("fields.expected"))
         op = body.get("op")
         if op == "catalog":
             keys(body, ("op", "roots"))
@@ -181,7 +182,7 @@ class FieldService:
             if op == "built":
                 keys(body, ("op", "source"))
                 if not body["source"] or body["source"] != self.bench.morph_source():
-                    raise ValueError("The active NIF/TRI changed. Reload the model.")
+                    raise ValueError(t("fields.selection"))
             else:
                 keys(body, ("op", "roots", "osp", "project"))
                 project = self.bench.bodyslide(_roots(body), body["osp"], body["project"])
@@ -194,16 +195,16 @@ class FieldService:
             return {"id": token, **answer}
         token = body.get("id")
         if not isinstance(token, str) or token not in self.sessions:
-            raise ValueError("Reopen the field editor and load your recipe")
+            raise ValueError(t("fields.expired"))
         if op == "close":
             keys(body, ("op", "id"))
             del self.sessions[token]
             return {}
         operations = body.get("recipe", {}).get("operations") if isinstance(body.get("recipe"), dict) else None
         if not isinstance(operations, list) or len(operations) > int(self.bench.cfg["workspaceActionLimit"]):
-            raise ValueError("Invalid field history")
+            raise ValueError(t("fields.history"))
         self.sessions.move_to_end(token)
         try:
             return self.sessions[token].handle(body)
         except (FloatingPointError, OverflowError) as exc:
-            raise ValueError("Field is outside the supported numeric range") from exc
+            raise ValueError(t("fields.numeric")) from exc

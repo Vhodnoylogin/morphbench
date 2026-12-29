@@ -8,23 +8,25 @@ from sys import float_info
 
 import numpy as np
 
+from ..common.i18n import t
+
 
 def number(value, *, low=-np.inf, high=np.inf):
     if (type(value) not in (int, float) or abs(value) > float_info.max
             or not isfinite(value) or not low <= value <= high):
-        raise ValueError("Expected a finite number in range")
+        raise ValueError(t("fields.number"))
     return float(value)
 
 
 def vector(values):
     if not isinstance(values, list) or len(values) != 3:
-        raise ValueError("Expected three coordinates")
+        raise ValueError(t("fields.vector"))
     return np.array([number(value) for value in values])
 
 
 def keys(obj, required, optional=()):
     if not isinstance(obj, dict) or set(required) - obj.keys() or obj.keys() - set(required) - set(optional):
-        raise ValueError("Missing or unknown field parameter")
+        raise ValueError(t("fields.parameter"))
 
 
 def _ease(t):
@@ -44,7 +46,7 @@ def axis(points, start, end, mirror=False):
     direction = b - a
     length = np.linalg.norm(direction)
     if not isfinite(length) or length < 1e-8:
-        raise ValueError("The axis must have two distinct finite endpoints")
+        raise ValueError(t("fields.axis"))
     direction /= length
     relative = points.copy()
     if mirror:
@@ -64,7 +66,7 @@ def spatial_mask(points, spec):
     keys(spec, (), ("axis", "strokes", "mirror", "protect", "fade", "invert"))
     for key in ("mirror", "invert"):
         if key in spec and type(spec[key]) is not bool:
-            raise ValueError("Expected a boolean mask switch")
+            raise ValueError(t("fields.boolean"))
     mirror = spec.get("mirror", False)
     mask = np.ones(len(points))
     if "axis" in spec:
@@ -79,7 +81,7 @@ def spatial_mask(points, spec):
     if "strokes" in spec:
         strokes = spec["strokes"]
         if not isinstance(strokes, list) or not strokes:
-            raise ValueError("Expected a list of brush strokes")
+            raise ValueError(t("fields.strokes"))
         paint = np.ones(len(points)) if isinstance(strokes[0], dict) and strokes[0].get("erase") else np.zeros(len(points))
         for stroke in strokes:
             keys(stroke, ("points", "radius"), ("feather", "erase", "opacity"))
@@ -88,7 +90,7 @@ def spatial_mask(points, spec):
             strength = number(stroke.get("opacity", 1.), low=0, high=1)
             erase = stroke.get("erase", False)
             if type(erase) is not bool or not isinstance(stroke["points"], list) or not stroke["points"]:
-                raise ValueError("Invalid brush stroke")
+                raise ValueError(t("fields.stroke"))
             coverage = np.zeros(len(points))
             for point in stroke["points"]:
                 center = vector(point)
@@ -113,7 +115,7 @@ class FieldMesh:
         if (v.ndim != 2 or v.shape[1] != 3 or not len(v) or not np.isfinite(v).all()
                 or f.ndim != 2 or f.shape[1] != 3 or f.dtype.kind not in "iu"
                 or (f.size and (f.min() < 0 or f.max() >= len(v)))):
-            raise ValueError("Invalid field mesh")
+            raise ValueError(t("fields.mesh"))
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
         self._distances = {}
@@ -140,7 +142,7 @@ class FieldMesh:
             x, _, z = positions[boundary].T
             boundary = boundary[(z > 108) | ((np.abs(x) > 22) & (z < 81)) | (z < 13)]
         elif protection != "boundary":
-            raise ValueError("Expected joins, boundary or none")
+            raise ValueError(t("fields.protection"))
         return np.isin(ids, boundary)
 
     def _distance_to(self, protection, protected):
@@ -167,7 +169,7 @@ class FieldMesh:
 
     def smooth(self, field, weights, steps):
         if type(steps) is not int or not 1 <= steps <= 64:
-            raise ValueError("Expected 1 to 64 smoothing steps")
+            raise ValueError(t("fields.steps"))
         coords, ids, edges, _ = self.weld
         src, dst = np.concatenate((edges, edges[:, ::-1])).T
         degree = np.bincount(dst, minlength=len(coords))
@@ -202,7 +204,7 @@ class FieldMesh:
             origin, normal = vector(section["origin"]), vector(section["normal"])
             length = np.linalg.norm(normal)
             if length < 1e-8 or not isfinite(length):
-                raise ValueError("Invalid section normal")
+                raise ValueError(t("fields.normal"))
             radius = number(section["radius"], low=1e-8) if "radius" in section else np.inf
             result["section"] = [self.section(xyz, origin, normal / length, radius, contours=contours)
                                  for xyz in (before, after)]

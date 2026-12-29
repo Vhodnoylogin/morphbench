@@ -5,6 +5,7 @@ from copy import copy
 
 import numpy as np
 
+from ..common.i18n import t
 from .field_geometry import FieldMesh, number
 from .fields import dense, name
 
@@ -21,7 +22,7 @@ class FieldComparison:
 
     def mesh(self, part, weight):
         if (weight is not None and type(weight) is not int) or weight not in self.models:
-            raise ValueError("No matching build for that weight")
+            raise ValueError(t("fields.noWeight"))
         slot = part, weight
         if slot not in self._meshes:
             mesh = self.original.meshes[part]
@@ -42,10 +43,10 @@ class FieldComparison:
         """Evaluate a selected shape or one of its clothing layers with the same settings."""
         editor = editor or self.original
         if editor is not self.original and editor.identity != self.original.identity:
-            raise ValueError("Mismatched comparison source")
+            raise ValueError(t("fields.wrongSource"))
         name(shape)
         if shape not in editor.meshes or (self.project and shape not in self.project.targets):
-            raise ValueError("Unknown comparison shape")
+            raise ValueError(t("fields.unknownShape"))
         selected = [name(morph)]
         if combine is not None:
             selected.append(name(combine))
@@ -54,7 +55,7 @@ class FieldComparison:
                 (self.project and any(k in self.project.reserved for k in (*selected, ref))) or
                 (not related and any(k not in editor.names(shape) for k in selected)) or
                 (not related and reference is not None and ref not in editor.base[shape])):
-            raise ValueError("Unknown, duplicate or reserved field")
+            raise ValueError(t("fields.reserved"))
         mesh = self.mesh(shape, weight)
         source = editor.base[shape].get(ref)
         before_field = dense(source, len(mesh.points)) if source is not None else np.zeros_like(mesh.points)

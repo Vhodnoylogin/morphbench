@@ -1,0 +1,142 @@
+"""Analytic controls on a mesh with a UV split and two open rings."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+
+from common import BodyModel, Shape, Morph
+from morphbench.morphs.fields import FieldEditor, read_recipe
+from morphbench.morphs.field_geometry import FieldMesh
+
+
+def tube():
+    ring = [[1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]
+    vertices = np.array([[x, y, z] for z in range(3) for x, y in ring], np.float32)
+    faces = np.array([t for i in (*range(4), *range(5, 9))
+                      for t in ([i, i+1, i+5], [i+5, i+1, i+6])])
+    return vertices, faces
+
+
+def editor():
+    v, f = tube()
+    model = BodyModel(Path("example.nif"), {n: Shape(n, v, f, None, None, {}) for n in ("Body", "Bra")})
+    sources = {s: {n: Morph(n, s, np.arange(len(v)), v * gain) for n, gain in (("Size", .5), ("Smaller", -.25))}
+               for s in model.shapes}
+    return FieldEditor(model, sources, {"nifSha256": "0"*64, "triSha256": "1"*64})
+
+
+def op(kind, **kwargs):
+    return {"op": kind, "morph": "Size", "shape": "Body", **kwargs}
+
+
+class TestFieldEditor(unittest.TestCase):
+    def test_weld_lock_and_taper(self):
+        edit = editor()
+        w = edit.meshes["Body"].mask({})
+        np.testing.assert_equal(w, np.repeat([0., 1., 0.], 5))
+        mask = {"axis": {"start": [0, 0, 0], "end": [0, 0, 2], "radius": 4}}
+        edit.apply(op("radial", target="Taper", amount=-.25, mask=mask))
+        v = edit.delta("Body", "Taper")
+        np.testing.assert_equal(v[:, 2], 0)
+        np.testing.assert_equal(v[:5], 0)
+        np.testing.assert_equal(v[5], [-.25, -.25, 0])
+        np.testing.assert_equal(v[5], v[9])
+        self.assertEqual(edit.preview("Body", "Taper")["metrics"]["joinShift"], 0)
+
+    def test_split_brush_erase_signed_reconstruction(self):
+        edit = editor()
+        mask = {"mirror": True, "strokes": [{"points": [[1, 1, 1]], "radius": 1},
+                                           {"points": [[1, 1, 1]], "radius": 1, "opacity": .26, "erase": True}]}
+        edit.apply(op("split", mask=mask, inside="Core", outside="Rest"))
+        get = lambda n: edit.delta("Body", n)
+        source = get("Size")
+        np.testing.assert_allclose(get("Core")[[5, 8, 9]], source[[5, 8, 9]] * .74)
+        np.testing.assert_equal(get("Core")[[0, 1, 6, 7]], 0)
+        for k in (-.5, 0, 1, 2):
+            np.testing.assert_allclose(k * (get("Core") + get("Rest")), k * source)
+        self.assertEqual(edit.names("Bra"), ["Size", "Smaller"])
+
+    def test_history_replay_and_identities(self):
+        edit = editor()
+        batch = [op("gain", amount=-.26, shape=s) for s in ("Body", "Bra")]
+        edit.apply(batch)
+        batch[0]["amount"] = -1
+        recipe = read_recipe(json.dumps(edit.recipe()))
+        self.assertEqual(recipe["operations"][0]["amount"], -.26)
+        self.assertNotIn("example.nif", str(recipe))
+        before = edit.delta("Body", "Size", source=True)
+        for s in ("Body", "Bra"):
+            np.testing.assert_allclose(edit.delta(s, "Size")[5], before[5]*.74)
+        self.assertTrue(edit.undo())
+        self.assertFalse(edit.changed)
+        self.assertTrue(edit.redo())
+        other = editor().replay(recipe)
+        np.testing.assert_equal(edit.delta("Bra", "Size"), other.delta("Bra", "Size"))
+        for k, value in [("version", True), ("version", 2), ("basis", "source"), ("sources", {}),
+                         ("shapes", {}), ("operations", recipe["operations"] + [op("bad")])]:
+            with self.assertRaises(ValueError):
+                other.replay({**recipe, k: value})
+            self.assertEqual(other.recipe(), recipe)
+        with self.assertRaises(ValueError):
+            read_recipe('{"version":2,"version":1}')
+        edit.undo()
+        edit.apply(op("gain", amount=.3))
+        self.assertFalse(edit.redo())
+
+    def test_mixing_smoothing_and_inversions(self):
+        edit = editor()
+        edit.apply(op("mix", amount=2, other="Smaller"))
+        np.testing.assert_equal(edit.delta("Body", "Size")[5:10], 0)
+        edit.apply(op("smooth", steps=2, amount=1))
+        v = edit.delta("Body", "Size")
+        self.assertTrue(np.any(v[5:10]))
+        np.testing.assert_equal(v[5], v[9])
+        edit.apply(op("replace", indices=[5], deltas=[0, -8, 0]))
+        info = edit.preview("Body", "Size")
+        self.assertTrue(info["metrics"]["inverted"])
+        self.assertGreater(info["metrics"]["joinShift"], 0)
+
+    def test_sparse_replace_create_and_atomic_failures(self):
+        edit = editor()
+        first = op("replace", indices=[1], deltas=[.5, 0, .7])
+        for data in [dict(morph="Typo"), dict(indices=[16]), dict(deltas=[1, 0]), dict(indices=[True]),
+                     dict(indices=[1, 1], deltas=[0]*6), dict(indices=[2, 1], deltas=[0]*6),
+                     dict(deltas=[0, 0, float("nan")]), dict(deltas=[1e45, 0, 0]), dict(create=True),
+                     dict(create=True, morph="size"), dict(create=0)]:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                edit.apply([first, {**first, "shape": "Bra", **data}])
+            self.assertFalse(edit.changed)
+        edit.apply({**first, "morph": "Fresh", "create": True})
+        self.assertEqual(edit.get("Body", "Fresh")["indices"], [1])
+        old = edit.get("Body", "Fresh")
+        old["deltas"][0] = 99
+        self.assertEqual(edit.get("Body", "Fresh")["deltas"][0], .5)
+
+    def test_limits_and_failure_rollback(self):
+        edit = editor()
+        for bad in [op("split", inside="A", outside="Size"), op("gain", amount=True),
+                    op("gain", amount=1, mask={"mirror": 1}), op("gain", amount=1, mask={"bad": True}),
+                    op("smooth", amount=-1, steps=1), op("smooth", steps=0, amount=1),
+                    op("radial", amount=1), op("gain", amount=1, target="  ")]:
+            with self.subTest(operation=bad), self.assertRaises(ValueError):
+                edit.apply(bad)
+            self.assertFalse(edit.changed)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"example.nif"
+            path.write_bytes(b"changed")
+            edit._paths[path] = "a"*64
+            with self.assertRaisesRegex(ValueError, "Source changed"):
+                edit.replay(edit.recipe())
+
+    def test_exact_plane_and_open_cut(self):
+        v, f = tube()
+        mesh = FieldMesh(v, f)
+        for z in (1., .5):
+            result = mesh.diagnostics(v, 1.5*v, section={"origin": [0, 0, z], "normal": [0, 0, 2]})
+            self.assertEqual([x["length"] for x in result["section"]], [8., 12.])
+            self.assertTrue(all(x["closed"] for x in result["section"]))
+        open_cut = mesh.section(v, np.zeros(3), np.array([1., 0, 0]), np.inf)
+        self.assertAlmostEqual(open_cut["length"], 4.)
+        self.assertFalse(open_cut["closed"])

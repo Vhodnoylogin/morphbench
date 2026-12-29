@@ -1,0 +1,252 @@
+"""Non-destructive, replayable editing of XYZ fields on one indexed model."""
+from __future__ import annotations
+
+import copy
+import json
+from hashlib import file_digest
+
+import numpy as np
+
+from . import Morph
+from .field_geometry import FieldMesh, axis, keys, number
+
+
+def name(value):
+    if (not isinstance(value, str) or not value.strip() or value != value.strip()
+            or any(ord(c) < 32 for c in value) or len(value.encode("utf-8")) > 255):
+        raise ValueError("Invalid field name")
+    return value
+
+
+def sparse(delta):
+    """Canonical order, one finite float32 vector per affected vertex."""
+    with np.errstate(over="ignore"):
+        data = np.asarray(delta, np.float32)
+    if data.ndim != 2 or data.shape[1] != 3 or not np.isfinite(data).all():
+        raise ValueError("Field exceeds float32 range")
+    indices = np.flatnonzero(data.any(axis=1))
+    return indices, data[indices]
+
+
+def decode(count, indices, deltas):
+    if (not isinstance(indices, list) or not isinstance(deltas, list) or len(deltas) != 3 * len(indices)
+            or len(indices) > count or any(type(i) is not int or not 0 <= i < count for i in indices)
+            or any(i >= j for i, j in zip(indices, indices[1:]))
+            or any(type(v) not in (int, float) for v in deltas)):
+        raise ValueError("Expected sorted unique vertex indices and flat XYZ triples")
+    data = np.zeros((count, 3), dtype=np.float64)
+    data[indices] = np.asarray(deltas, dtype=float).reshape(-1, 3)
+    return data
+
+
+def dense(morph, count):
+    indices = morph.indices
+    if (indices.ndim != 1 or indices.dtype.kind not in "iu" or morph.offsets.shape != (len(indices), 3)
+            or (len(indices) and (indices.min() < 0 or indices.max() >= count))
+            or len(np.unique(indices)) != len(indices) or not np.isfinite(morph.offsets).all()):
+        raise ValueError(f"Invalid offsets for {morph.shape_name} / {morph.name}")
+    data = np.zeros((count, 3), dtype=float)
+    data[indices] = morph.offsets
+    return data
+
+
+def read_recipe(text):
+    def unique(entries):
+        result = dict(entries)
+        if len(result) != len(entries):
+            raise ValueError("Duplicate recipe key")
+        return result
+    return json.loads(text, object_pairs_hook=unique)
+
+
+def source_id(model, morphs):
+    if not (model.source_sha256 and morphs.source_sha256):
+        raise ValueError("Field editing needs the loaded NIF and TRI identities")
+    return {"nifSha256": model.source_sha256, "triSha256": morphs.source_sha256}
+
+
+class FieldEditor:
+    """Edits never mutate the source model, active slider values or the supplied fields."""
+
+    def __init__(self, model, fields, sources, *, basis="built", paths=None):
+        if model.duplicate_shape_names:
+            raise ValueError("Resolve duplicate shape names before editing fields")
+        self.model = model
+        self.meshes = {s: FieldMesh(sh.verts, sh.tris) for s, sh in model.shapes.items() if len(sh.verts)}
+        if not self.meshes:
+            raise ValueError("No editable shape")
+        self.base = {s: dict(fields.get(s, {})) for s in self.meshes}
+        self.identity = {"format": "morphbench.fields", "version": 1, "basis": basis,
+                         "sources": copy.deepcopy(sources),
+                         "shapes": {s: {**m.identity, "block": model.shapes[s].block} for s, m in self.meshes.items()}}
+        self._paths = dict(paths or {})
+        self._edits = {}
+        self._history = []
+        self._redo = []
+
+    @classmethod
+    def built(cls, model, morphs):
+        return cls(model, morphs.by_shape, source_id(model, morphs),
+                   paths={model.path: model.source_sha256, morphs.path: morphs.source_sha256})
+
+    def check_files(self):
+        for path, digest in self._paths.items():
+            with open(path, "rb") as f:
+                if file_digest(f, "sha256").hexdigest() != digest:
+                    raise ValueError(f"Source changed. Reopen {path.name}")
+
+    def names(self, shape):
+        return sorted(self.base[shape].keys() | {n for s, n in self._edits if s == shape}, key=str.casefold)
+
+    @property
+    def changed(self):
+        return tuple(self._edits)
+
+    def _lookup(self, shape, morph, source=False):
+        if shape not in self.meshes:
+            raise ValueError(f"Unknown shape {shape}")
+        if not source and (shape, morph) in self._edits:
+            return self._edits[shape, morph]
+        return self.base[shape].get(morph)
+
+    def delta(self, shape, morph, *, source=False):
+        record = self._lookup(name(shape), name(morph), source)
+        if record is None:
+            raise ValueError(f"Unknown field {shape} / {morph}")
+        return dense(record, len(self.meshes[shape].points))
+
+    def get(self, shape, morph, *, source=False):
+        indices, xyz = sparse(self.delta(shape, morph, source=source))
+        meta = self.identity["shapes"][shape]
+        return {"shape": shape, "morph": morph, "shapeBlock": meta["block"], "vertexCount": meta["vertices"],
+                "basis": self.identity["basis"], "space": "shape", "precision": "float32",
+                "topology": meta["topology"], "indices": indices.tolist(), "deltas": xyz.ravel().tolist()}
+
+    def _plan(self, op):
+        head = ("op", "shape", "morph")
+        if not isinstance(op, dict) or not all(k in op for k in head):
+            raise ValueError("Expected an operation, shape and morph")
+        kind, shape, morph = op["op"], name(op["shape"]), name(op["morph"])
+        exists = self._lookup(shape, morph) is not None
+        mesh = self.meshes[shape]
+        if kind == "replace":
+            keys(op, (*head, "indices", "deltas"), ("create",))
+            if op.get("create", False) is not (not exists):
+                raise ValueError("Use create only for a new field")
+            return {morph: decode(len(mesh.points), op["indices"], op["deltas"])}
+        # Spatial operations always read a named source. A new target leaves it intact.
+        data = self.delta(shape, morph)
+        spec = op.get("mask", {})
+        weight = mesh.mask(spec)
+        if kind == "split":
+            keys(op, (*head, "inside", "outside"), ("mask",))
+            first, other = name(op["inside"]), name(op["outside"])
+            if first.casefold() == other.casefold():
+                raise ValueError("Split destinations must differ")
+            part = data * weight[:, None]
+            return {first: part, other: data - part}
+        target = name(op["target"]) if "target" in op else morph
+        optional = ("target", "mask")
+        amount = number(op.get("amount"))
+        if kind == "gain":
+            keys(op, (*head, "amount"), optional)
+            result = data * (1 + weight[:, None] * amount)
+        elif kind == "smooth":
+            keys(op, (*head, "amount", "steps"), optional)
+            if not 0 <= amount <= 1:
+                raise ValueError("Smoothing strength must be between 0 and 1")
+            result = mesh.smooth(data, weight * amount, op["steps"])
+        elif kind == "mix":
+            keys(op, (*head, "amount", "other"), optional)
+            result = data + self.delta(shape, name(op["other"])) * (weight * amount)[:, None]
+        elif kind == "radial":
+            keys(op, (*head, "amount"), (*optional, "add"))
+            if "axis" not in spec or type(op.get("add", False)) is not bool:
+                raise ValueError("A radial field needs an axis and an optional add switch")
+            band = spec["axis"]
+            vectors, _, _ = axis(mesh.points, band["start"], band["end"], spec.get("mirror", False))
+            result = (weight * amount)[:, None] * vectors
+            if op.get("add", False):
+                result += data
+            elif target == morph:
+                raise ValueError("Name a new radial field or add it to the current one")
+        else:
+            raise ValueError(f"Unknown field operation {kind}")
+        return {target: result}
+
+    def _step(self, op):
+        changes = self._plan(op)
+        shape = op["shape"]
+        present = {n.casefold() for n in self.names(shape)}
+        for target, delta in changes.items():
+            if op["op"] == "split" or "target" in op or op.get("create"):
+                if target.casefold() in present:
+                    raise ValueError(f"Field already exists on {shape}: {target}")
+            indices, values = sparse(delta)
+            self._edits[shape, target] = Morph(target, shape, indices, values)
+
+    def apply(self, operations):
+        """All shapes succeed or none change. An entire batch undoes in one step."""
+        batch = copy.deepcopy(operations if isinstance(operations, list) else [operations])
+        if not batch:
+            raise ValueError("Empty field operation")
+        prior = self._edits
+        self._edits = prior.copy()
+        try:
+            with np.errstate(invalid="raise", over="raise"):
+                for op in batch:
+                    self._step(op)
+        except Exception:
+            self._edits = prior
+            raise
+        self._history.append((prior, batch))
+        self._redo.clear()
+        return self
+
+    def undo(self):
+        if not self._history:
+            return False
+        prior, batch = self._history.pop()
+        self._redo.append((self._edits, batch))
+        self._edits = prior
+        return True
+
+    def redo(self):
+        if not self._redo:
+            return False
+        following, batch = self._redo.pop()
+        self._history.append((self._edits, batch))
+        self._edits = following
+        return True
+
+    def recipe(self):
+        return copy.deepcopy({**self.identity, "operations": [op for _, batch in self._history for op in batch]})
+
+    def replay(self, recipe):
+        keys(recipe, (*self.identity, "operations"))
+        if (type(recipe["version"]) is not int or any(recipe[k] != value for k, value in self.identity.items())
+                or not isinstance(recipe["operations"], list)):
+            raise ValueError("Recipe version, source, shape or topology mismatch")
+        self.check_files()
+        prior = self._edits, self._history, self._redo
+        self._edits, self._history, self._redo = {}, [], []
+        try:
+            for op in recipe["operations"]:
+                self.apply(op)
+        except Exception:
+            self._edits, self._history, self._redo = prior
+            raise
+        return self
+
+    def preview(self, shape, morph, *, amount=1., reference=None, protection="boundary", section=None):
+        """Compare the same coefficient on the stock and working versions."""
+        after = self.delta(shape, morph)
+        mesh = self.meshes[shape]
+        base = self._lookup(shape, name(reference) if reference else morph, source=True)
+        if base is None and reference:
+            raise ValueError("Unknown source field")
+        before = np.zeros_like(after) if base is None else dense(base, len(after))
+        gain = number(amount)
+        left, right = (mesh.points + delta * gain for delta in (before, after))
+        return {"before": left, "after": right,
+                "metrics": mesh.diagnostics(left, right, protection, section)}

@@ -26,6 +26,7 @@ import common
 from common import main
 from morphbench.colliders import ColliderSet
 from morphbench.ragdoll import RagdollMap
+from morphbench.physics.havok.ppb_mirror import mirror_plan, reflected, unique_bone
 from test_colliders import body, cap, rig, shift, tube
 
 HEAD = "NPC Head [Head]"
@@ -202,6 +203,46 @@ class HkxCase(unittest.TestCase):
 
 
 class TestReadingTheFile(HkxCase):
+    def test_ppb_mirror_uses_ragdoll_parent_chain_and_ignores_mapper_translation(self):
+        for ptr in (8, 4):
+            pack = Packfile(ptr)
+            anim = pack.skeleton("Animation", ["NPC R Foot [Lft ]", "NPC L Foot [Lft ]"])
+            rag = pack.skeleton("Ragdoll", ["hip", "right", "left"])
+            stride = ptr + 8
+            base = rag + pack.at["sk_bones"]
+            parents = pack._array(base - stride, 3, 2)
+            poses = pack._array(base + stride, 3, 48)
+            struct.pack_into("<3h", pack.data, parents, -1, 0, 0)
+            for i, angle in enumerate((90, 0, 0)):
+                struct.pack_into("<12f", pack.data, poses + 48*i, 11, 12, 13, 0,
+                                 *quat_z(angle), 1, 1, 1, 0)
+            pack.mapper(anim, rag, [(i, i + 1, (7, 8, 9), quat_z(0), (1, 1, 1)) for i in (0, 1)])
+            pack.ragdoll(rag)
+            data = self.read(pack.bytes())
+            plan = mirror_plan(data, "Foot")
+            self.assertEqual(plan["mode"], "hkx")
+            geo = dict(p1=[1, 2, 3], p2=[4, 5, 6], radius=7)
+            mirror = reflected(geo, plan)
+            np.testing.assert_allclose(mirror["p1"], [1, -2, 3], atol=1e-6)
+            np.testing.assert_allclose(mirror["p2"], [4, -5, 6], atol=1e-6)
+            self.assertEqual(mirror["radius"], 7)
+            self.assertEqual(geo["p1"], [1, 2, 3])
+            self.assertEqual(mirror_plan(data, "Foot", tolerance=2.1)["mode"], "x")
+            self.assertIsNone(mirror_plan(data, "Com"))
+            data.ragdoll_bones["NPC R Foot [Rft ]"] = "right"
+            self.assertEqual(mirror_plan(data, "Foot")["reason"], "ambiguous_pair")
+            struct.pack_into("<h", pack.data, parents, 0)
+            damaged = self.read(pack.bytes())
+            self.assertEqual(len(damaged), 2)
+            self.assertFalse(mirror_plan(damaged, "Foot")["verified"])
+
+    def test_ppb_mirror_refuses_ambiguous_stems_and_marks_missing_reference(self):
+        self.assertIsNone(unique_bone(["NPC L Hand [X]", "NPC L Hand [Y]"], "NPC L Hand [X]"))
+        self.assertIsNone(unique_bone(["NPC R Hand [LHnd]"], "NPC L Hand [LHnd]"))
+        self.assertEqual(mirror_plan(None, "Hand")["mode"], "fallback")
+        skeleton = self.read(skeleton_hkx().bytes())
+        self.assertEqual(mirror_plan(skeleton, "Fore")["reason"], "missing_reference")
+
     def test_the_pairs_come_out_as_they_went_in(self):
         for ptr in (8, 4):
             with self.subTest(pointer=ptr):

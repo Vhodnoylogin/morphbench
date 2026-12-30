@@ -130,6 +130,9 @@ class _Server(ThreadingHTTPServer):
     Windows."""
 
     allow_reuse_address = False
+    # The bundled Python queues only five connections. Chromium can open six
+    # at once while fetching the scripts and styles that start the editor.
+    request_queue_size = socket.SOMAXCONN
 
 
 class WebServer:

@@ -5,4 +5,5 @@ Compare both weights and check triangle orientation, joins and cross sections.
 Export a separate BodySlide project and verify rebuilt NIF and TRI files after Zap.
 Kept small nonzero XYZ offsets and UTF-8 names when reading TRIP files.
 Added the fields command, Python editing and optional SDK v1 methods for plugin previews.
+Fixed intermittent missing controls when the browser loaded several scripts at once.
 Launcher v3 is unchanged. Update only Morphbench Application.

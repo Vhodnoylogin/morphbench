@@ -107,6 +107,33 @@ class TestWebServer(_ServerFixture):
     def q(**params) -> str:
         return "?" + urllib.parse.urlencode(params)
 
+    def test_browser_uses_two_assets_with_the_exact_standalone_sources(self):
+        page = self.html("/")
+        self.assertEqual(page.count('src="/web/'), 1)
+        self.assertEqual(page.count('href="/web/'), 1)
+        assets = self.server.assets
+        for name, tag, render, mime in (
+            ("viewer.js", "script", assets.scripts, "text/javascript"),
+            ("viewer.css", "style", assets.styles, "text/css"),
+        ):
+            with self.subTest(bundle=name):
+                self.assertIn(render(True), page)
+                code, content, body = get(self.base + "/web/" + name)
+                self.assertEqual((code, content.split(";")[0]), (200, mime))
+                self.assertEqual(render(False), f"<{tag}>\n{body.decode()}\n</{tag}>")
+                expected = "\n".join(assets.read(item).rstrip("\n") for item in assets.BUNDLES[name])
+                self.assertEqual(expected.encode(), body)
+        for part in ("js/core.js", "fields.css", "addon-sdk.js"):
+            self.assertEqual(get(self.base + "/web/" + part)[2], assets.path(part).read_bytes())
+
+    def test_viewer_bundle_refreshes_without_inlining_foreign_assets(self):
+        assets = self.server.assets
+        with mock.patch.object(assets, "read", side_effect=lambda name: "local/" + name + "\n"):
+            code, _, body = get(self.base + "/web/viewer.js")
+        self.assertEqual(code, 200)
+        self.assertEqual(body.decode().splitlines(), ["local/" + name for name in assets.SCRIPTS])
+        self.assertNotIn(b"addon-sdk.js", body)
+
     def test_url_knows_the_port(self):
         """Port 0 is handed to the system: url and port show the real one, not zero."""
         self.assertGreater(self.server.port, 0)

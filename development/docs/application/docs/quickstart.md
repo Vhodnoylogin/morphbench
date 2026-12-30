@@ -138,9 +138,8 @@ and the body changes live. At the bottom of the panel the page shows its own vie
 JSON `--json` gives, and the equivalent `mb.py render` command — so anything found by hand with the
 mouse can be repeated in a script without guessing at numbers.
 
-`morphbench/gui/assets.py` assembles `web/page.html`, `web/style.css` and the
-domain scripts in `PageAssets.SCRIPTS` order. The server uses separate `/web/`
-routes. `save()` embeds the same assets for offline use over `file://`.
+The local server sends the combined viewer script and stylesheet on each reload.
+`save()` embeds both in standalone HTML.
 See the [page guide](page.md).
 
 ## Running it from Mod Organizer 2

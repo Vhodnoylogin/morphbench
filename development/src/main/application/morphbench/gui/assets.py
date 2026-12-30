@@ -71,6 +71,7 @@ class PageAssets:
     #: the texts, `boot.js` starts the page, and everything in between is classes that are
     #: not touched until then.
     SCRIPTS = tuple(SOURCES)
+    BUNDLES = {"viewer.js": SCRIPTS, "viewer.css": STYLES}
     #: What to tell the browser a file is. Anything not listed is not served at all -
     #: the folder holds the page, not a file store.
     TYPES = {
@@ -111,7 +112,9 @@ class PageAssets:
         return path.read_text(encoding="utf-8")
 
     def blob(self, name: str) -> tuple[bytes, str]:
-        """One file as the server sends it: bytes and what they are."""
+        """Serve the two fixed bundles, preserving the original file and SDK URLs."""
+        if name in self.BUNDLES:
+            return self.bundle(name).encode("utf-8"), self.TYPES[Path(name).suffix]
         path = self.path(name)
         kind = self.TYPES.get(path.suffix.lower())
         if kind is None or not path.is_file():
@@ -123,17 +126,19 @@ class PageAssets:
         return [self.MARKUP, *self.STYLES, *self.SCRIPTS]
 
     # ---- the page ---------------------------------------------------------------------
-    def _assets(self, files, linked, tag, ref):
-        if linked:
-            return "\n".join(ref.format(PREFIX + name) for name in files)
-        body = "\n".join(self.read(name).rstrip("\n") for name in files)
-        return f"<{tag}>\n{body}\n</{tag}>"
+    def bundle(self, name):
+        """Share order, whitespace and refresh behaviour with standalone output."""
+        return "\n".join(self.read(item).rstrip("\n") for item in self.BUNDLES[name])
 
     def styles(self, linked: bool) -> str:
-        return self._assets(self.STYLES, linked, "style", '<link rel="stylesheet" href="{}">')
+        if linked:
+            return f'<link rel="stylesheet" href="{PREFIX}viewer.css">'
+        return f"<style>\n{self.bundle('viewer.css')}\n</style>"
 
     def scripts(self, linked: bool) -> str:
-        return self._assets(self.SCRIPTS, linked, "script", '<script src="{}"></script>')
+        if linked:
+            return f'<script src="{PREFIX}viewer.js"></script>'
+        return f"<script>\n{self.bundle('viewer.js')}\n</script>"
 
     def page(self, fields: dict, linked: bool = False) -> str:
         """Replace markup tokens once. Never scan inserted model, script or text content."""

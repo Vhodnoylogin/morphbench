@@ -5,13 +5,13 @@ body/pose dependent corrections are separate observations.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
 import re
 
 from ...common.numbers import NUMBER, float32
 from .ppb import (LEFT, NODES, SLOT_CHILDREN, _PARAMETERS, _number, _prefix,
                   bone_stem, parse_document, unique_bone)
+from .ppb_override import _Override
 from .ppb_catalog import FAMILIES, PATHS, ROLES
 
 SLOT_NAMES = dict(zip(NODES, (
@@ -235,16 +235,6 @@ def _settings(controls, settings, choices, notes):
             controls[field] = 0
     return dict(settings=values, disabled=off, requested=not off and controls["rigWorld"] > 0.5,
                 channels={k: controls[f] for k, f in _PRIVATE.items()})
-
-
-@dataclass(frozen=True)
-class _Override:
-    base: str
-    slot: str
-    child: str
-    geometry: dict
-    spans: tuple
-    line: int
 
 
 def _override(raw, start, number):

@@ -1,14 +1,13 @@
 """Session transactions, history, recipe validation and replay across domains."""
 from __future__ import annotations
 
-import copy
 from contextlib import contextmanager
-from dataclasses import dataclass
 from functools import wraps
 
 from .common.i18n import t
 from .physics.havok import CapsuleIndexError
-from .physics.workspace import PhysicsWorkspace
+from .morphs.preset import MorphPreset
+from .session_edit import SessionEdit
 from .plugins.session import AddonSessionMixin  # Python compatibility
 
 
@@ -77,41 +76,6 @@ def recipe_actions(recipe, source, *, require_source=False):
     return recipe["actions"]
 
 
-class SessionEdit:
-    """A detached editing candidate with one publication point.
-
-    Loaded model/morph data, config, environment and read caches are shared. View,
-    placement/navigation and slider state are isolated; geometry/source-document
-    owners are copied only for actions that edit them. The caller serializes live
-    access (HTTP already holds its session lock). Registry/filesystem writes are
-    deliberately outside this in-memory transaction. commit transfers ownership:
-    the candidate becomes unusable. Callers use facade operations while staged,
-    never retain references to its mutable owner fields beyond publication.
-    """
-
-    def __init__(self, origin, *, editors=False):
-        self._origin = origin
-        self.candidate = copy.copy(origin)
-        names = ("view", "_placements", "_sliders", "_workspace_tabs")
-        if editors:
-            names += ("rig", "_fsmp_workspace", "_cbpc_workspace", "_ppb_workspace", "_ppb_binding")
-        memo = {id(origin.cfg): origin.cfg}  # Keep the same Config across staged owners.
-        for name in names:
-            if (value := getattr(origin, name, None)) is not None:
-                staged = value._stage() if isinstance(value, PhysicsWorkspace) else copy.deepcopy(value, memo)
-                self.candidate.__dict__[name] = staged
-
-    def commit(self):
-        if self.candidate is None:
-            raise ValueError(t("workspace.invalid", field="edit"))
-        # Replacing the mapping also preserves removal of optional owners; a plain
-        # update would retain stale fields deleted from the candidate.
-        state = self.candidate.__dict__
-        self.candidate.__dict__ = {}
-        self.candidate = None
-        self._origin.__dict__ = state
-
-
 @contextmanager
 def _workspace_batch(bench):
     """Commit a staged batch only if its final recovery recipe fits."""
@@ -139,31 +103,6 @@ def workspace_edit(method):
         with _workspace_batch(self) as candidate:
             return method(candidate, *args, **kwargs)
     return guarded
-
-
-@dataclass(frozen=True)
-class MorphPreset:
-    source: object
-    sliders: object
-
-    def matches(self, active):
-        """Compare two dicts, never hashes against whole sources or slider rows."""
-        if not active or not isinstance(self.source, dict) or self.source.keys() != active.keys():
-            return 0, 0
-        return (int(self.source["nifSha256"] == active["nifSha256"]),
-                int(self.source["triSha256"] == active["triSha256"]))
-
-    def values(self):
-        """Validate rows exactly as the original restore path and return a dict."""
-        if not isinstance(self.sliders, list):
-            raise ValueError(t("workspace.invalid", field="sliders"))
-        values = {}
-        for row in self.sliders:
-            if (not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
-                    or row[0] in values or type(row[1]) not in (int, float)):
-                raise ValueError(t("workspace.invalid", field="sliders"))
-            values[row[0]] = row[1]
-        return values
 
 
 class WorkspaceMixin:

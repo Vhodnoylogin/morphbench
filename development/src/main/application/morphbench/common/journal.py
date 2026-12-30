@@ -20,136 +20,14 @@ the tests use).
 """
 from __future__ import annotations
 
-import sys
 import threading
 from pathlib import Path
 
 from .i18n import t
-
-LEVELS = {"debug": 10, "info": 20, "warn": 30, "error": 40}
-_NAMES = {v: k for k, v in LEVELS.items()}
-
-
-def level_of(level) -> int:
-    """A level as a number: a name from `LEVELS`, or a number already. An unknown name is
-    refused at once rather than silently swallowing records."""
-    if isinstance(level, (int, float)):
-        return int(level)
-    key = str(level).strip().lower()
-    if key not in LEVELS:
-        raise ValueError(t("journal.badLevel", level=level, known=", ".join(LEVELS)))
-    return LEVELS[key]
-
-
-def level_name(level) -> str:
-    value = level_of(level)
-    return _NAMES.get(value, str(value))
-
-
-class Sink:
-    """A sink: a threshold and a place. Failure takes this one sink out of service.
-
-    A subclass overrides `emit`; it need not catch anything - the journal does that and
-    marks the sink as dropped out.
-    """
-
-    __slots__ = ("level", "failure")
-
-    def __init__(self, level="info"):
-        self.level = level_of(level)
-        self.failure: str | None = None      # why it dropped out; None while alive
-
-    @property
-    def alive(self) -> bool:
-        return self.failure is None
-
-    def accepts(self, level) -> bool:
-        return self.alive and level_of(level) >= self.level
-
-    def emit(self, line: str) -> None:
-        raise NotImplementedError
-
-    def close(self) -> None:
-        pass
-
-    def __repr__(self) -> str:
-        return "%s(%s%s)" % (type(self).__name__, level_name(self.level),
-                             "" if self.alive else ", down: %s" % self.failure)
-
-
-class StreamSink(Sink):
-    """A stream: the pipe back to the launcher window, or a console.
-
-    A console on a legacy code page chokes on anything but its own alphabet, so an encoding
-    failure is not a failure of the sink - it is a reason to write the same line with
-    replacements. A broken pipe (the window is gone) is a real failure, and the journal
-    handles it.
-    """
-
-    __slots__ = ("stream",)
-
-    def __init__(self, stream=None, level="info"):
-        super().__init__(level)
-        self.stream = stream
-
-    def _target(self):
-        # sys.stderr is taken at write time, not at construction: tests replace it.
-        return self.stream if self.stream is not None else sys.stderr
-
-    def emit(self, line: str) -> None:
-        target = self._target()
-        if target is None:
-            raise OSError(t("journal.noStream"))
-        try:
-            target.write(line + "\n")
-        except UnicodeEncodeError:
-            target.write(line.encode("ascii", "replace").decode("ascii") + "\n")
-        target.flush()
-
-
-class FileSink(Sink):
-    """A file next to the settings. Opened on the first write and kept open: the server
-    runs for hours, and reopening the file for every line buys nothing."""
-
-    __slots__ = ("path", "_handle")
-
-    def __init__(self, path, level="debug"):
-        super().__init__(level)
-        self.path = Path(path)
-        self._handle = None
-
-    def emit(self, line: str) -> None:
-        if self._handle is None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._handle = open(self.path, "a", encoding="utf-8")
-        self._handle.write(line + "\n")
-        self._handle.flush()
-
-    def close(self) -> None:
-        handle, self._handle = self._handle, None
-        if handle is not None:
-            try:
-                handle.close()
-            except OSError:
-                pass
-
-
-class ListSink(Sink):
-    """A sink into memory: for the tests, and for presenters that draw the journal
-    themselves."""
-
-    __slots__ = ("lines", "limit")
-
-    def __init__(self, level="debug", limit: int = 1000):
-        super().__init__(level)
-        self.lines: list[str] = []
-        self.limit = int(limit)
-
-    def emit(self, line: str) -> None:
-        self.lines.append(line)
-        if len(self.lines) > self.limit:
-            del self.lines[:-self.limit]
-
+from .file_sink import FileSink
+from .list_sink import ListSink
+from .sink import LEVELS, Sink, level_name, level_of
+from .stream_sink import StreamSink
 
 class Journal:
     """A set of sinks and a single point of writing.

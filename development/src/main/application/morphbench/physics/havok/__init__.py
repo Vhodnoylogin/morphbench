@@ -523,14 +523,22 @@ class ColliderSet:
     def set_capsule(self, bone: str, index: int, changes: dict) -> dict:
         """Validate all fields before changing anything, including the selected capsule."""
         cap = self._editor_capsule(bone, index)
+        return self._commit_geometry(bone, index, *self._checked_geometry(cap, changes))
+
+    def _checked_geometry(self, cap, changes):
+        """Stage just the three mutable values for NIF-only and linked PPB edits."""
         if type(changes) is not dict or not set(changes) <= {"p1", "p2", "radius"}:
             raise ValueError(t("colliderEditor.changes"))
         p1 = self._editor_vector(changes["p1"], "p1") if "p1" in changes else cap.p1.copy()
         p2 = self._editor_vector(changes["p2"], "p2") if "p2" in changes else cap.p2.copy()
         radius = self._editor_radius(changes["radius"]) if "radius" in changes else cap.radius
+        return p1, p2, radius
+
+    def _commit_geometry(self, bone, index, p1, p2, radius):
+        cap = self.bodies[bone].capsules[int(index)]
         cap.p1, cap.p2, cap.radius = p1, p2, radius
         self.selected = (bone, int(index))
-        self._record_edit("collider_set", [bone, int(index),
+        self._record_edit("collider_set", [*self.selected,
                           {"p1": p1.tolist(), "p2": p2.tolist(), "radius": radius}])
         return self._editor_row(cap)
 
@@ -557,8 +565,12 @@ class ColliderSet:
     def translate(self, bone: str, index: int, delta) -> dict:
         """Move both ends rigidly by a body-local displacement."""
         cap = self._editor_capsule(bone, index)
+        changes = self._translated(cap, delta)
+        return self._commit_geometry(bone, index, *self._checked_geometry(cap, changes))
+
+    def _translated(self, cap, delta):
         offset = self._editor_vector(delta, "delta").astype(np.float64)
-        return self.set_capsule(bone, index, {"p1": cap.p1 + offset, "p2": cap.p2 + offset})
+        return {"p1": cap.p1 + offset, "p2": cap.p2 + offset}
 
     def add_capsule(self, bone: str, p1, p2, radius) -> dict:
         """Append a capsule to an existing supported body, inheriting its material."""

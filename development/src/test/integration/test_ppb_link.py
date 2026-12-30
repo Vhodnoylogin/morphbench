@@ -124,6 +124,18 @@ class TestPPBLink(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
         self.assertEqual(self.bench.ppb_export(), self.text)
 
+    def test_one_linked_edit_stages_only_geometry_and_keeps_original_on_source_failure(self):
+        bench = self.bench
+        with mock.patch.object(ColliderSet, "__deepcopy__", create=True, side_effect=AssertionError("rig copy")):
+            bench.ppb_link(self.group, "A", 0)
+            bench.ppb_set(self.field("R")["id"], 7)
+            bench.collider_translate("A", 0, [1, 2, 3])
+            before = self.snapshot()
+            with mock.patch.object(bench._ppb_owner(), "_stage", side_effect=ValueError("rejected")):
+                with self.assertRaisesRegex(ValueError, "rejected"):
+                    bench.collider_set("A", 0, radius=9)
+            self.assertEqual(self.snapshot(), before)
+
     def test_invalid_link_or_geometry_keeps_owners_selection_and_history(self):
         self.bench.ppb_link(self.group, "A", 0)
         self.bench.collider_select("B", 0)

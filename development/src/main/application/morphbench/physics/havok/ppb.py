@@ -354,3 +354,11 @@ class PpbDocument(PhysicsWorkspace):
         if values[-1] <= 0:
             raise ValueError(t("ppbw.transfer"))
         return ids, {"p1": values[:3], "p2": values[3:6], "radius": values[6]}
+
+    def stage_geometry(self, ids, p1, p2, radius, touched=("p1", "p2", "radius")):
+        """Validate the whole capsule, but keep the exact tokens of untouched fields."""
+        if radius <= 0:
+            raise ValueError(t("ppbw.transfer"))
+        values = [ppb_value(float(v)) for v in (*p1, *p2, radius)]
+        parts = ("p1",) * 3 + ("p2",) * 3 + ("radius",)
+        return self._stage((key, value) for key, value, part in zip(ids, values, parts) if part in touched)

@@ -725,6 +725,30 @@ const pair={shape:"body",morph:"Up"};
 const original=(await field("get",pair)).result;
 assert(original.indices.length>0);
 assert.equal(original.deltas[2],1);
+assert(info.capabilities.includes("previews.fields.getMany"));
+const fur={shape:"fur",morph:"Up"},pairs=[fur,pair];
+const many=async(args={})=>field("getMany",{fields:pairs,...args});
+const copy=(await many()).result;
+assert.equal(copy.preview,b);
+assert.equal(copy.revision,initial.revision);
+assert.deepEqual(copy.fields.map(x=>x.shape),["fur","body"]);
+assert.deepEqual(copy.fields[1].indices,original.indices);
+copy.fields[1].indices[0]=333;
+copy.fields[1].deltas[2]=42;
+assert.deepEqual((await field("get",pair)).result,original);
+for(const args of [
+  {fields:[]},{fields:[pair,pair]},{fields:[pair,null]},{fields:[pair,{...fur,morph:"missing"}]},
+  {fields:[pair,{...fur,extra:1}]},{fields:[pair,{...fur,shape:"absent"}]},
+  {fields:new Array(2)},{fields:new Array(info.fieldLimits.maxFields+1).fill(pair)},
+  {source:null},{revision:undefined}
+]){
+  const response=await many(args);
+  assert(response.error && !response.result);
+}
+assert.deepEqual((await snap({inputRevision:42})).result,initial);
+const outOfOrder={indices:Uint32Array.of(3,1,2),offsets:Float32Array.of(1,2,3,4,5,6,0,0,0),count:3};
+assert.deepEqual(sparseField(outOfOrder),{indices:[1,3],deltas:[4,5,6,1,2,3]});
+assert.deepEqual([...outOfOrder.indices],[3,1,2]);
 const at=original.indices[0],doubled={...pair,indices:[at],deltas:[0,0,2]};
 const batch=[doubled,{...doubled,shape:"fur",deltas:[0,0,3]}];
 for(const row of [
@@ -759,6 +783,14 @@ const right=after.previews[1],body=right.shapes.find(s=>s.name==="body");
 assert.equal(body.vertices[at*3+2]-body.baseVertices[at*3+2],2);
 assert.equal((await field("get",{...pair,source:"base"})).result.deltas[2],1);
 assert.equal((await field("get",pair)).result.deltas[2],2);
+assert.deepEqual((await many()).result.fields.map(row=>row.deltas[2]),[3,2]);
+assert.equal((await many({source:"base"})).result.fields[1].deltas[2],1);
+assert.equal((await many({revision:initial.revision})).error.code,"staleRevision");
+const fieldsOwner=c.manager.target(b).fields;
+const stored=fieldsOwner.edits.get(fieldsOwner.key("body","Up")).field;
+const count=stored.count;
+stored.count=info.fieldLimits.maxVertices;
+try{assert.equal((await many()).error.code,"limitExceeded");}finally{stored.count=count;}
 await field("apply",doubled);
 assert.deepEqual((await snap()).result.previews[1].shapes,right.shapes);
 await field("apply",{...doubled,morph:"New",create:true});

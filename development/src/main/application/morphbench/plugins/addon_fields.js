@@ -1,5 +1,27 @@
 "use strict";
 
+// Most TRIP streams already have ascending indices. Keep the original arrays private.
+function sparseField(field) {
+  const indices=[],deltas=[];
+  if(field){
+    const {count,indices:ids,offsets:v}=field;
+    let order;
+    for(let i=1;i<count;i++){
+      if(ids[i]<ids[i-1]){
+        order=Array.from(ids.keys()).sort((a,b)=>ids[a]-ids[b]);
+        break;
+      }
+    }
+    for(let row=0;row<count;row++){
+      const i=order?order[row]:row,j=3*i;
+      if(v[j]===0&&v[j+1]===0&&v[j+2]===0)continue;
+      indices.push(ids[i]);
+      deltas.push(v[j],v[j+1],v[j+2]);
+    }
+  }
+  return {indices,deltas};
+}
+
 // A preview owns its overlays. Source arrays are shared read-only, and never
 // leave the host. Recipes contain the final replacement per field, not meshes.
 class PreviewFields {
@@ -21,30 +43,41 @@ class PreviewFields {
     return JSON.stringify([shape,morph]);
   }
   hasBase(shape,morph) {return this.source.fields[shape].includes(morph);}
-  read(shape,morph,source) {
-    const key=this.key(shape,morph);
-    if(!["effective","base"].includes(source))this.fail();
-    const edit=source==="effective"&&this.edits.get(key);
-    if(!edit&&!this.hasBase(shape,morph))this.fail("unknownField");
-    const field=edit?edit.field:this.base[morph]?.[shape];
-    const meta=this.source.identity.shapes[shape],indices=[],deltas=[];
-    if(field){
-      if(field.count>ADDON_FIELD_LIMITS.maxVertices)this.fail("limitExceeded");
-      const order=Array.from(field.indices.keys()).sort((a,b)=>field.indices[a]-field.indices[b]);
-      for(const i of order){
-        const v=field.offsets,j=3*i;
-        if(v[j]===0&&v[j+1]===0&&v[j+2]===0)continue;
-        indices.push(field.indices[i]);deltas.push(v[j],v[j+1],v[j+2]);
-      }
+  batch(rows,keys,visit) {
+    if(!Array.isArray(rows)||!rows.length)this.fail();
+    if(rows.length>ADDON_FIELD_LIMITS.maxFields)this.fail("limitExceeded");
+    const seen=new Set();
+    let remaining=ADDON_FIELD_LIMITS.maxVertices;
+    for(const row of rows){
+      if(keys)this.host.params(row,keys.allowed,keys.required);
+      const key=this.key(row.shape,row.morph);
+      if(seen.has(key))this.fail();
+      seen.add(key);
+      remaining-=visit(row,key,remaining);
     }
-    return {shape,morph,source,vertexCount:meta.vertices,shapeBlock:meta.block,
-      topology:meta.topology,...this.source.identity.sources,basis:"built",space:"shape",
-      precision:"float32",indices,deltas};
   }
-  replacement(update,staged) {
-    const {shape,morph,indices,deltas,create=false}=update,key=this.key(shape,morph);
+  read(params,many) {
+    const source=Object.hasOwn(params,"source")?params.source:"effective";
+    if(!["effective","base"].includes(source))this.fail();
+    const pair=["shape","morph"],fields=[];
+    this.batch(many?params.fields:[params],many?{allowed:pair,required:pair}:null,({shape,morph},key,remaining)=>{
+      const edit=source==="effective"&&this.edits.get(key);
+      if(!edit&&!this.hasBase(shape,morph))this.fail("unknownField");
+      const field=edit?edit.field:this.base[morph]?.[shape];
+      const count=field?.count??0,meta=this.source.identity.shapes[shape];
+      if(count>remaining)this.fail("limitExceeded");
+      fields.push({shape,morph,source,vertexCount:meta.vertices,shapeBlock:meta.block,
+        topology:meta.topology,...this.source.identity.sources,basis:"built",space:"shape",
+        precision:"float32",...sparseField(field)});
+      return count;
+    });
+    return many?{fields}:fields[0];
+  }
+  replacement(update,staged,key,remaining) {
+    const {shape,morph,indices,deltas,create=false}=update;
     if(typeof create!=="boolean"||!Array.isArray(indices)||!Array.isArray(deltas)||
        deltas.length!==3*indices.length)this.fail();
+    if(indices.length>remaining)this.fail("limitExceeded");
     const original=this.hasBase(shape,morph);
     const exists=original||staged.has(key);
     if(exists===create)this.fail(create?"fieldExists":"unknownField");
@@ -104,9 +137,10 @@ class PreviewFields {
     const base=["preview","revision"],pair=["shape","morph"],single=[...base,...pair];
     const fieldKeys=[...pair,"indices","deltas"];
     const result={preview,revision:this.manager.revision};
-    if(method==="previews.fields.get"){
-      this.host.params(params,[...single,"source"],single);
-      return {...result,...this.read(shape,morph,Object.hasOwn(params,"source")?params.source:"effective")};
+    if(method==="previews.fields.get"||method==="previews.fields.getMany"){
+      const many=method==="previews.fields.getMany",required=many?[...base,"fields"]:single;
+      this.host.params(params,[...required,"source"],required);
+      return {...result,...this.read(params,many)};
     }
     if(method==="previews.fields.recipe"){
       this.host.params(params,base,base);
@@ -124,19 +158,12 @@ class PreviewFields {
       const batch=Object.hasOwn(params,"updates");
       const required=batch?[...base,"updates"]:[...base,...fieldKeys];
       this.host.params(params,batch?required:[...required,"create"],required);
-      const updates=batch?params.updates:[params],seen=new Set();
-      if(!Array.isArray(updates)||!updates.length)this.fail();
-      if(updates.length>ADDON_FIELD_LIMITS.maxFields)this.fail("limitExceeded");
-      let total=0;
-      for(const update of updates){
-        if(batch)this.host.params(update,[...fieldKeys,"create"],fieldKeys);
-        const key=this.key(update.shape,update.morph);
-        if(seen.has(key))this.fail();
-        seen.add(key);
-        if(Array.isArray(update.indices))total+=update.indices.length;
-        if(total>ADDON_FIELD_LIMITS.maxVertices)this.fail("limitExceeded");
-        staged.set(key,this.replacement(update,staged));
-      }
+      const keys=batch?{allowed:[...fieldKeys,"create"],required:fieldKeys}:null;
+      this.batch(batch?params.updates:[params],keys,(update,key,remaining)=>{
+        const edit=this.replacement(update,staged,key,remaining);
+        staged.set(key,edit);
+        return edit.field.count;
+      });
     }
     return this.commit(method,staged);
   }

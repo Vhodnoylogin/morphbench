@@ -650,6 +650,14 @@ await previews.fields.reset({preview, revision: saved.revision});
   decoded to float32 in unposed **shape** coordinates. Only exact zero vectors are
   omitted. Geometry snapshots remain in model space. The response includes
   `vertexCount`, `shapeBlock`, `topology`, `nifSha256` and `triSha256`.
+- Check `host.info.capabilities` for `previews.fields.getMany` before requesting several
+  fields together. Pass one `preview`, its `revision`, an optional `source` and an ordered
+  `fields` array of distinct `{shape, morph}` pairs. The response has one `preview` and
+  `revision` and a `fields` array of the same length and order, with the same data as
+  `get` for each pair. A stale revision, an invalid item or a request beyond
+  `host.info.fieldLimits` rejects the entire read. The vertex budget counts the stored
+  rows across all requested fields. The read preserves the current input revision.
+  On older hosts issue separate `get` calls with the same revision.
 - `apply` replaces one complete field. Omitted vertices become zero. For an atomic
   edit of several parts send `{preview,revision,updates:[{shape,morph,indices,deltas}, ...]}`.
   Require ascending unique indices and exactly three finite components per row.

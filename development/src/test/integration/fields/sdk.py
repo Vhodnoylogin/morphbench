@@ -40,7 +40,12 @@ def run(opts, work):
             for weight in (0, 1):
                 [entry] = [n for n in entries if n.startswith(prefix+"-"+family+"/") and
                            n.endswith("body_"+str(weight)+".nif")]
-                cases.append(dict(name=entry, known=control if prefix == "stock" else None,
+                check = MorphBench(cfg)
+                check.open_entry(entry, str(root))
+                editor = check.field_editor()
+                garment = next((s, m) for s in editor.meshes if s != control[0]
+                               for m in editor.names(s) if editor.get(s, m)["indices"])
+                cases.append(dict(name=entry, garment=garment, known=control if prefix == "stock" else None,
                                   shape=control[0], morph=control[1] if prefix == "stock" else "EYS_ForearmTaper"))
     server = WebServer(bench, root=str(root), host="127.0.0.1", port=0, journal=Journal()).start()
     try:

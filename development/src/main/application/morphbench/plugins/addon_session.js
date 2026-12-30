@@ -22,26 +22,33 @@ Object.assign(BenchMirror.prototype, {
     };
     const check=(item,depth)=>{
       if(depth>limits.maxDepth)fail("limitExceeded");
-      if(item===null||typeof item==="boolean")return;
-      if(typeof item==="string"){text(item);return;}
-      if(typeof item==="number"&&Number.isFinite(item))return;
+      if(item===null||typeof item==="boolean")return item;
+      if(typeof item==="string"){text(item);return item;}
+      if(typeof item==="number"&&Number.isFinite(item))return item||0;
       if(typeof item!=="object"||ancestors.has(item)||(!Array.isArray(item)&&Object.getPrototypeOf(item)!==Object.prototype&&Object.getPrototypeOf(item)!==null))fail();
       ancestors.add(item);
-      try{
-        if(Array.isArray(item)){
-          for(let i=0;i<item.length;i++){if(!Object.hasOwn(item,i))fail();check(item[i],depth+1);}
-        }else for(const [key,child] of Object.entries(item)){text(key);check(child,depth+1);}
-      }finally{ancestors.delete(item);}
+      let copy;
+      if(Array.isArray(item)){
+        copy=[];
+        for(let i=0;i<item.length;i++){if(!Object.hasOwn(item,i))fail();copy.push(check(item[i],depth+1));}
+      }else copy=Object.fromEntries(Object.entries(item).map(([key,child])=>{
+        text(key);return [key,check(child,depth+1)];
+      }));
+      ancestors.delete(item);
+      return copy;
     };
-    check(value,0);
-    return cloneJSON(value);
+    return check(value,0);
   },
-  addon_decode_state(data) {
+  addon_state_text(data) {
     if(typeof data!=="string")throw Object.assign(Error(T.addonParams),{code:"invalidState"});
     if(new TextEncoder().encode(data).length>this.addon_state_limits().maxBytes)
       throw Object.assign(Error(T.addonParams),{code:"limitExceeded"});
+    return data;
+  },
+  addon_decode_state(data) {
+    this.addon_state_text(data);
     let value;
-    try{value=JSON.parse(data);}catch(error){throw Object.assign(Error(T.addonParams),{code:"invalidState"});}
+    try{value=parseDocument(data);}catch{throw Object.assign(Error(T.addonParams),{code:"invalidState"});}
     return this.addon_validate_state(value);
   },
   addon_scene() {

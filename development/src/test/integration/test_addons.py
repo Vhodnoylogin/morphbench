@@ -491,6 +491,24 @@ class TestInstalledValidation(RegistryCase):
         self.assert_error("unsafePath", self.registry.asset, "sample-tool", "index.html")
         self.assertEqual(payload.read_bytes(), original)
 
+    @unittest.skipUnless(os.name == "nt", "Windows directory junction")
+    def test_junction_cannot_supply_installed_assets(self):
+        import _winapi
+        self.registry.install_bytes(package())
+        outside = self.root / "outside"
+        outside.mkdir()
+        document = outside / "data.js"
+        document.write_text("unrelated", encoding="utf-8")
+        target = self.installed_folder() / "linked"
+        _winapi.CreateJunction(str(outside), str(target))
+        try:
+            self.assertEqual(self.registry.list()[0]["error"]["code"], "unsafePath")
+            self.assert_error("unsafePath", self.registry.set_enabled, "sample-tool", True)
+            self.assert_error("unsafePath", self.registry.asset, "sample-tool", "linked/data.js")
+            self.assertEqual(document.read_text(encoding="utf-8"), "unrelated")
+        finally:
+            target.rmdir()
+
     def test_symlink_asset_or_package_is_invalid_and_outside_file_is_untouched(self):
         self.registry.install_bytes(package())
         outside = self.root / "outside.html"

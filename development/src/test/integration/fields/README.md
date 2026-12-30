@@ -24,7 +24,7 @@ foreach ($family in 'himbo','cbbe','3ba') {
 }
 ```
 
-- `eys.py` applies a mirrored gain, splits an axis region and computes a radial taper, exports each sibling project, and replays the recipes. With `--build` it runs three group builds per family and compares the output of a fourth, single-project build byte for byte with the group-built overlay, including UV data. It compares both neutral endpoint NIFs byte for byte, checks the edited TRIP against surviving source indices and applies the radial slider alone at 45% and 100%. The per-component tolerance is 0.0002 game units.
+- `eys.py` expects ten EYS sliders per body by default. Pass `--eys-channels 22` for the separate EYS morph-range inputs (generator `23ac893`). It checks the input count and every output name at both weights. It applies a mirrored gain, splits an axis region and computes a radial taper, exports each sibling project, and replays the recipes. With `--build` it runs three group builds per family and compares the output of a fourth, single-project build byte for byte with the group-built overlay, including UV data. It compares both neutral endpoint NIFs byte for byte, checks the edited TRIP against surviving source indices and applies the radial slider alone at 45% and 100%. The per-component tolerance is 0.0002 game units.
 - `sdk.py` runs a plugin in its own iframe for all twelve catalogue entries. It checks sparse offsets, a half-size vector, the untouched neighbour, the other preview and the main scene. It compares signed snapshots, verifies resets and replays the exported recipes in Python. For the stock test inputs the forearm fields contain 1,006, 864 and 858 nonzero offsets respectively. Exact zeros are excluded. Very small nonzero offsets matter.
 - `studio.py` picks a vertex on an actual model, edits one vector at coefficient zero and compares the downloaded TRI with the Python encoding. It then tests split reconstruction and radial edits on the pre-Zap source. With `--build` it installs the downloaded overlay in the private copy, builds it, reopens the recipe and checks each weight in a new browser session. The background-build action uses the same preset. The downloaded NIF and TRI bytes must match the group-built files. The reference 3BA body goes from 18,436 source vertices to 16,277 surviving vertices. `--pictures` is optional and for local clothed-model review only.
 
@@ -36,6 +36,21 @@ Use an isolated copy of the verified Windows 6.2.0 tools, separate output files 
 fresh configuration. Record SHA-256 before and after. The checks below used the Nexus
 archive `f3c1ab6a6dd9d544bb0dfdc12f62cd5c89ffaf8994849ba6fd3a2a0fd994032d`.
 They require no mouse input, game, MCP session or installation in a profile.
+To repeat the three body controls and four standalone skeleton checks, use
+the stock entries above and point `$actors` at a local XP32 `meshes/actors`
+directory containing the character, canine and werewolf skeletons.
+
+```powershell
+python -IB outfit_automation.py $library $catalog $actors
+```
+
+The test runs both a no-edit export and a sign change. It compares each output
+to the intended field, counts missing nonzero rows and checks the UV tail
+separately. It expects the documented losses with this specific Studio build.
+Remeasure that baseline before changing the dependency. Skeleton comparisons
+use a private copy of the input as the reference. The test also checks both
+exit codes and the exported block data after attempts to edit the pelvis and
+add a new node. The face and alternate-reference controls below are separate.
 
 1. In `Automations/Transfer.xml` use an `AutomationScript` named `Transfer` with
    active steps. Run `OutfitStudio.exe --automation Transfer`. In a copy of the

@@ -49,6 +49,18 @@ def copy_json(value, *, max_depth=None, plain_containers=True):
     return visit(value, 0)
 
 
+def same_json(a, b):
+    """Compare decoded JSON trees without equating true, 1 and 1.0."""
+    kind = type(a)
+    if kind is not type(b):
+        return False
+    if kind is dict:
+        return a.keys() == b.keys() and all(same_json(v, b[k]) for k, v in a.items())
+    if kind is list:
+        return len(a) == len(b) and all(map(same_json, a, b))
+    return a == b
+
+
 def unique_keys(pairs):
     result = {}
     for key, value in pairs:
@@ -58,16 +70,23 @@ def unique_keys(pairs):
     return result
 
 
+def strict_json(data):
+    """Reject repeated names and the non-JSON numeric literals accepted by Python."""
+    def refuse(value):
+        raise ValueError(value)
+    return json.loads(data, object_pairs_hook=unique_keys, parse_constant=refuse)
+
+
 def decode_json(data, *, error="workspace.invalid"):
     """Use one parser for recipes, CLI actions and local requests."""
     def refuse(field):
         raise ValueError(t(error, field=field))
     try:
         text = data.decode("utf-8") if isinstance(data, bytes) else data
-        return json.loads(text, object_pairs_hook=unique_keys, parse_constant=refuse)
+        return strict_json(text)
     except DuplicateKey:
         refuse("duplicate JSON field")
-    except (UnicodeError, json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):
         refuse("JSON")
 
 

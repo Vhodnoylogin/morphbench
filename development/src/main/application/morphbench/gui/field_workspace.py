@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from base64 import b64encode
 from copy import copy
-import json
 from pathlib import Path
 import re
 
@@ -52,7 +51,7 @@ class FieldWorkspace:
         self.label = project.project.get("name") if project else Path(bench.model.path).name
         self.weight = None
         self.models = {}
-        self._cached = None
+        self._cached = self.original
         self.warning = ""
         if project:
             self.weight = 0
@@ -94,15 +93,11 @@ class FieldWorkspace:
                 "weight": self.weight, "warning": self.warning, "recipe": self.original.recipe()}
 
     def _editor(self, recipe):
-        fingerprint = json.dumps(recipe, allow_nan=False, separators=(",", ":"))
-        if self._cached is None or fingerprint != self._cached[0]:
-            base = self._cached[1] if self._cached else self.original
-            editor = base.fork(recipe)
-            if self.project and any(part not in self.project.targets or key in self.reserved
-                                    for part, key in editor.changed):
-                raise ValueError(t("fields.reservedSlider"))
-            self._cached = (fingerprint, editor)
-        return self._cached[1]
+        editor = self._cached.fork(recipe, reuse_unchanged=True)
+        if self.project and any(part not in self.project.targets or key in self.reserved for part, key in editor.changed):
+            raise ValueError(t("fields.reservedSlider"))
+        self._cached = editor
+        return editor
 
     def handle(self, body):
         common = ("op", "id", "recipe")

@@ -134,3 +134,13 @@ The optional JSON file accepts width and height (16?4096), yaw and pitch in degr
 and morphs keyed by TRIP name, e.g. `{"morphs":{"ArmsFore":0.5}}`.
 The front view looks toward -Y. This export fits all shapes to the image.
 It does not reproduce WebGL materials, overlays or a game's camera.
+### Local viewer
+
+`Morphbench serve first.nif --tri first.tri --catalog models.json --port 0`
+prints a loopback URL. Open it in the browser and stop the server with Ctrl+C.
+The optional UTF-8 catalog lists additional models relative to its own directory.
+
+    [{"name":"Second/body.nif","nif":"other/body_1.nif","tri":"other/body.tri"}]
+
+Only the command line and local manifest select paths. HTTP names select existing
+entries. Preview requests leave the current model unchanged.

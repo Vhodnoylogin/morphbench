@@ -16,6 +16,7 @@ int usage() {
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
+                 "       Morphbench serve model.nif [--tri body.tri] [--ru] [--port number]\n"
                  "       Morphbench web|payload|png model.nif [--tri body.tri] [--ru] --out new-file\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
@@ -27,27 +28,38 @@ int wmain(int argc, wchar_t** argv) {
     if (argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
-        if (cmd==L"web" || cmd==L"payload" || cmd==L"png") {
+        if (cmd==L"web" || cmd==L"payload" || cmd==L"serve" || cmd==L"png") {
             wchar_t path[32768];
             auto len=GetModuleFileNameW(nullptr,path,32768);
             if (!len || len>=32768) throw std::runtime_error("missing application path");
             bool ru=false;
-            std::filesystem::path tri,out,options;
+            unsigned short port=0;
+            std::filesystem::path tri,out,options,manifest;
             for(int i=3;i<argc;++i) {
                 std::wstring_view arg=argv[i];
                 if(arg==L"--tri" && tri.empty() && i+1<argc) tri=argv[++i];
                 else if(arg==L"--out" && out.empty() && i+1<argc) out=argv[++i];
+                else if(arg==L"--catalog" && cmd==L"serve" && manifest.empty() && i+1<argc) manifest=argv[++i];
+                else if(arg==L"--port" && cmd==L"serve" && i+1<argc) {
+                    std::wstring value=argv[++i];
+                    if(value.empty() || value.size()>5 || value.find_first_not_of(L"0123456789")!=std::wstring::npos || std::stoi(value)>65535) return usage();
+                    port=static_cast<unsigned short>(std::stoi(value));
+                }
                 else if(arg==L"--options" && cmd==L"png" && options.empty() && i+1<argc) options=argv[++i];
                 else if(arg==L"--ru" && !ru) ru=true;
                 else return usage();
             }
-            if(out.empty()) return usage();
+            if(out.empty()!=(cmd==L"serve")) return usage();
             if(cmd==L"png") {
                 auto cfg=options.empty()?nlohmann::json::object():nlohmann::json::parse(mb::read_input(options).bytes);
                 mb::write_new(out,mb::render_png(argv[2],tri,cfg));
                 return 0;
             }
             auto assets=std::filesystem::path(path).parent_path()/"viewer"/(ru?"ru.json":"en.json");
+            if(cmd==L"serve") {
+                mb::serve(assets,mb::catalog(argv[2],tri,manifest),port);
+                return 0;
+            }
             auto data=mb::payload(assets,argv[2],tri);
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
             return 0;

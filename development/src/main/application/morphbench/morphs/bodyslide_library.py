@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from io import BytesIO
 import os
 from pathlib import Path, PureWindowsPath
 import re
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from ..common.environment import dir_exists, file_exists
 from ..common.i18n import t
@@ -20,6 +22,7 @@ def relative(text):
     if any(s in ("", ".", "..") or s.endswith((" ", ".")) or PureWindowsPath(s).is_reserved() for s in parts):
         raise ValueError(t("fields.component"))
     return Path(*parts)
+
 
 def document(data, expected):
     if re.search(br"<!\s*(DOCTYPE|ENTITY)\b", data.replace(b"\0", b""), re.I):
@@ -36,6 +39,24 @@ def document(data, expected):
 def xml(tree):
     ET.indent(tree, space="    ")
     return ET.tostring(tree, encoding="utf-8", xml_declaration=True) + b"\n"
+
+
+def zip_files(files, prefix=""):
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        for key, value in files.items():
+            archive.writestr(ZipInfo(prefix + key.as_posix()), value, compress_type=ZIP_DEFLATED)
+    return stream.getvalue()
+
+
+def export_zip(roots, path, data):
+    target = Path(path).resolve()
+    if target.suffix.lower() != ".zip" or any(target.is_relative_to(root) for root in roots):
+        raise ValueError(t("fields.outside"))
+    with target.open("xb") as stream:
+        stream.write(data)
+    return target
+
 
 class Library:
     """Look up exact relative filenames in highest-priority-first order."""

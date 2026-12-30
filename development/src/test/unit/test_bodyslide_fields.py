@@ -16,6 +16,7 @@ import numpy as np
 
 import common
 from morphbench.morphs import bodyslide as bs, osd
+from morphbench.morphs import bodyslide_build as batch
 
 SOURCE = r"""<SliderSetInfo version="1">
 <SliderSet name="NeverNude">
@@ -294,3 +295,77 @@ class TestBodySlide(unittest.TestCase):
         for bad in [b"bad", blob[:-1], blob+b"\0", b"BAD!"+blob[4:], blob[:8]+b"\2\0\0\0"+blob[12:]*2]:
             with self.assertRaises(ValueError):
                 osd.records(bad)
+
+    def test_osd_component_threshold_is_distinct_from_trip_quantization(self):
+        tiny = np.nextafter(np.float32(.0001), np.float32(0))
+        raw = np.array([[tiny, -tiny, 0], [.0001, -.0001, -2], [.16, -.16, tiny]], dtype=np.float32)
+        before = raw.copy()
+        src = osd.read_field(osd.records(osd.encode({"A": raw})), "A", "S", "M", 3)
+        np.testing.assert_array_equal(src.offsets, raw)
+        loaded = osd.build_offsets(src.offsets)
+        np.testing.assert_array_equal(raw, before)
+        np.testing.assert_array_equal(loaded[0], [0, 0, 0])
+        np.testing.assert_array_equal(loaded[1], raw[1])
+        self.assertEqual(loaded[2, 2], 0.)
+        step = np.float32(2 / 32767)
+        np.testing.assert_array_equal(osd.trip_offsets(loaded)[1], [step, -step, -2])
+        # A quantized component below the OSD threshold remains legitimate in TRIP.
+        self.assertLess(step, tiny)
+
+    def test_body_slide_does_not_run_an_unrecognized_binary_or_trust_exit_zero(self):
+        p = self.project()
+        (self.lib / "BodySlide.exe").write_bytes(b"unrecognized binary")
+        with patch.object(batch.tool, "run_hidden") as launch:
+            with self.assertRaisesRegex(ValueError, "6.2.0"):
+                p.build()
+            launch.assert_not_called()
+        folder = self.root / "output"
+        folder.mkdir()
+        with self.assertRaisesRegex(ValueError, "two weight"):
+            batch._readback(p, folder, batch._outputs(p))
+        with patch.object(batch.tool, "run_hidden") as launch:
+            launch.side_effect = batch.tool.subprocess.TimeoutExpired(["BodySlide"], 1)
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                batch.tool.run(folder, folder, None)
+            launch.side_effect = batch.tool.subprocess.CalledProcessError(17, ["BodySlide"])
+            with self.assertRaisesRegex(RuntimeError, "17"):
+                batch.tool.run(folder, folder, None)
+
+    def test_staging_limits_scope_to_selected_inputs_and_edited_fields(self):
+        self.preset('<SetSlider name="Width" size="both" value="25"/>')
+        extra = self.lib / "ShapeData" / "Ignored.osd"
+        extra.write_bytes(b"not referenced")
+        p = self.project().with_preset("Control.xml", "Test")
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        stage = self.root / "private"
+        batch._stage_project(p, stage)
+        self.assertEqual({f.relative_to(stage).as_posix() for f in stage.rglob("*") if f.is_file()},
+                         {"SliderSets/MorphBench.osp", "Selected.xml", "ShapeData/Body/Shape.nif",
+                          "ShapeData/Body/Original.osd", "ShapeData/Base/Base.osd", "ShapeData/Body/MorphBench.osd"})
+        preset = ET.parse(stage / "Selected.xml").find("Preset")
+        self.assertEqual(preset.get("name"), "MorphBench")
+        self.assertEqual(preset.find("SetSlider").get("value"), "25")
+        fresh = bs.Library([stage]).open("MorphBench.osp", "MorphBench")
+        np.testing.assert_array_equal(fresh.editor.delta("Body", "Width"), p.editor.delta("Body", "Width"))
+
+    def test_build_rejects_wrong_output_and_unsupported_single_weight(self):
+        for output in ('<OutputFile GenWeights="false">', '<OutputFile PreventMorphFile="true">',
+                       '<OutputFile KeepZappedShapes="true">'):
+            self.osp.write_text(SOURCE.replace("<OutputFile>", output), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "paired"):
+                self.project().build()
+        self.osp.write_text(SOURCE.replace("meshes", "scripts"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "paired"):
+            self.project().build()
+
+    def test_shared_trip_fails_if_even_one_component_differs_from_prediction(self):
+        from morphbench.morphs import Morph, MorphSet
+        p = self.project()
+        trip = MorphSet(self.root / "Test.tri", "TRIP", {
+            "Cloth": {"Width": Morph("Width", "Cloth", np.array([4]), np.array([[0., 1., 0.]], dtype="f"))}})
+        report = {"Cloth": {}, "Body": {}}
+        p._compare_fields(report, trip)
+        self.assertEqual(report["Cloth"]["fields"]["Width"], 0.)
+        trip.get("Cloth", "Width").offsets[0, 1] = np.nextafter(np.float32(1), np.float32(0))
+        with self.assertRaisesRegex(ValueError, "TRIP"):
+            p._compare_fields(report, trip)

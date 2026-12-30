@@ -15,6 +15,7 @@ def flag(tag, key, default=False):
         raise ValueError(t("fields.flag", item=key))
     return value in ("true", "1")
 
+
 def _percent(tag, attr, default="0"):
     try:
         value = float32(float(tag.get(attr, default)))

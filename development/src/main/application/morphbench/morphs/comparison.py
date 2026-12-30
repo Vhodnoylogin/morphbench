@@ -6,6 +6,7 @@ from copy import copy
 import numpy as np
 
 from ..common.i18n import t
+from .osd import build_offsets
 from .field_geometry import FieldMesh, number
 from .fields import dense, name
 
@@ -59,10 +60,13 @@ class FieldComparison:
         mesh = self.mesh(shape, weight)
         source = editor.base[shape].get(ref)
         before_field = dense(source, len(mesh.points)) if source is not None else np.zeros_like(mesh.points)
+        if self.project:
+            before_field = build_offsets(before_field)
         after_field = np.zeros_like(mesh.points)
         for key in selected:
             if editor._lookup(shape, key) is not None:
-                after_field += editor.delta(shape, key)
+                field = editor.delta(shape, key)
+                after_field += build_offsets(field) if self.project else field
         left = right = mesh.points
         if self.project:
             working = copy(self.project)

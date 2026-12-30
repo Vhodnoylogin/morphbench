@@ -36,6 +36,7 @@ import uuid
 import zipfile
 import zlib
 
+from ..config import DEFAULTS
 from ..common.documents import unique_keys
 from ..common.numbers import is_number
 from ..common.i18n import t
@@ -44,15 +45,7 @@ from .state import decode_state, state_limits, validate_state
 
 
 API_VERSION = 1
-# Callers can supply settings from Config; these defaults also support standalone use.
-DEFAULT_LIMITS = {
-    "maxArchiveBytes": 16 * 1024 * 1024,
-    "maxFiles": 256,
-    "maxFileBytes": 4 * 1024 * 1024,
-    "maxTotalBytes": 16 * 1024 * 1024,
-    "maxCompressionRatio": 200,
-    "maxManifestBytes": 64 * 1024,
-}
+DEFAULT_LIMITS = DEFAULTS["addonLimits"].copy()
 _MIME = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -70,6 +63,19 @@ _RESERVED |= {prefix + number for prefix in ("COM", "LPT")
               for number in "123456789¹²³"}
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
+
+
+def package_limits(limits):
+    """Resolve partial overrides before reading a ZIP, including HTTP uploads."""
+    values = DEFAULT_LIMITS.copy()
+    if limits is not None:
+        if not isinstance(limits, Mapping) or set(limits) - values.keys():
+            raise AddonError("invalidLimits", t("err.addonLimits"))
+        values.update(limits)
+    for key, value in values.items():
+        if not is_number(value) or value <= 0 or (key != "maxCompressionRatio" and not isinstance(value, int)):
+            raise AddonError("invalidLimits", t("err.addonLimits"))
+    return values
 
 
 def _storage_error():
@@ -133,18 +139,7 @@ class AddonRegistry:
     """
 
     def __init__(self, folder, limits=None):
-        self.limits = dict(DEFAULT_LIMITS)
-        if limits is not None:
-            try:
-                if not isinstance(limits, Mapping) or set(limits) - set(self.limits):
-                    raise ValueError()
-                self.limits.update(limits)
-            except (TypeError, ValueError):
-                raise AddonError("invalidLimits", t("err.addonLimits")) from None
-        for key, value in self.limits.items():
-            if (not is_number(value) or value <= 0 or
-                    key != "maxCompressionRatio" and not isinstance(value, int)):
-                raise AddonError("invalidLimits", t("err.addonLimits"))
+        self.limits = package_limits(limits)
         try:
             self.folder = Path(folder).resolve()
         except (TypeError, ValueError, OSError):

@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from ..common.documents import decode_json
 from ..common.i18n import t
+from ..plugins import package_limits
 from .assets import PREFIX
 from .request_error import RequestError, _message, _status_of
 from .request import Query, SERVER_NAME
@@ -150,7 +151,7 @@ class _Handler(BaseHTTPRequestHandler):
                     ("application/zip" if uploading else "application/json")):
                 raise RequestError(403, t("workspace.origin"))
             length = int(self.headers.get("Content-Length", "0"))
-            limit = (owner.cfg["addonLimits"]["maxArchiveBytes"] if uploading
+            limit = (package_limits(owner.cfg["addonLimits"])["maxArchiveBytes"] if uploading
                      else owner.cfg["workspaceRequestLimit"])
             if length <= 0 or length > int(limit):
                 raise RequestError(413, t("workspace.large"))

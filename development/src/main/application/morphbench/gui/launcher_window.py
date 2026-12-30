@@ -20,6 +20,7 @@ import queue
 import threading
 import uuid
 
+from ..config import positive_limit
 from ..common.i18n import t
 from ..common.environment import mb_paths
 from .win32_api import _Windows
@@ -79,11 +80,8 @@ class Win32Window:
         self._class_name = "MorphbenchLauncher_" + uuid.uuid4().hex
         self._instance = self.api.GetModuleHandleW(None)
         # This strong reference must outlive the registered class and every HWND.
+        self._poll_ms = positive_limit(self.session.cfg, "launcherWindowPollMs")
         self._callback = self.api.WNDPROC(self._dispatch)
-
-    def _setting(self, key, fallback):
-        value = self.session.cfg.get(key, fallback)
-        return value if type(value) is int and value > 0 else fallback
 
     def _scaled(self, value):
         return round(value * self.api.dpi / 96)
@@ -112,8 +110,8 @@ class Win32Window:
         if not api.RegisterClassExW(ctypes.byref(window_class)):
             raise ctypes.WinError(ctypes.get_last_error())
         self._class_registered = True
-        width = self._scaled(self._setting("launcherWindowWidth", 760))
-        height = self._scaled(self._setting("launcherWindowHeight", 480))
+        width = self._scaled(positive_limit(self.session.cfg, "launcherWindowWidth"))
+        height = self._scaled(positive_limit(self.session.cfg, "launcherWindowHeight"))
         left = max(0, (api.GetSystemMetrics(0) - width) // 2)
         top = max(0, (api.GetSystemMetrics(1) - height) // 2)
         self.hwnd = api.CreateWindowExW(0, self._class_name, "Morphbench", WS_OVERLAPPEDWINDOW,
@@ -138,7 +136,7 @@ class Win32Window:
                       edge=True)
         api.SendMessageW(self.controls["log"], EM_SETLIMITTEXT, self.session.max_log_chars, 0)
         self._layout()
-        if not api.SetTimer(self.hwnd, 1, self._setting("launcherWindowPollMs", 100), None):
+        if not api.SetTimer(self.hwnd, 1, self._poll_ms, None):
             raise ctypes.WinError(ctypes.get_last_error())
 
     def _control(self, name, kind, label, style=0, *, identity=0, edge=False):
@@ -360,7 +358,7 @@ class Win32Window:
         def watch():
             try:
                 while not self._closing.is_set():
-                    result = self.api.WaitForSingleObject(handle, self._setting("launcherWindowPollMs", 100))
+                    result = self.api.WaitForSingleObject(handle, self._poll_ms)
                     if result != 0x00000102:
                         self._parent_gone.set()
                         return
@@ -457,9 +455,9 @@ class Win32Window:
         finally:
             self._begin_close()
             if self._closer is not None:
-                self._closer.join(self._setting("launcherStopWaitMs", 5000) / 1000 + 1)
+                self._closer.join(positive_limit(self.session.cfg, "launcherStopWaitMs") / 1000 + 1)
             if self._parent_thread is not None:
-                self._parent_thread.join(self._setting("launcherWindowPollMs", 100) / 1000 + 1)
+                self._parent_thread.join(self._poll_ms / 1000 + 1)
             if self._class_registered:
                 self.api.UnregisterClassW(self._class_name, self._instance)
                 self._class_registered = False

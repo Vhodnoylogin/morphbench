@@ -264,6 +264,14 @@ class TestAddonUpdateInterfaces(RegistryCase):
         self.assertEqual(len(replies), 1)
         return replies[0]
 
+    def test_partial_package_limits_match_the_registry(self):
+        self.bench.cfg.set("addonLimits", {"maxFiles": 9})
+        self.assertEqual(self.request("/api/addons/install", package())[0], 200)
+        for bad in (True, -1, "1000"):
+            self.bench.cfg.set("addonLimits", {"maxArchiveBytes": bad})
+            status, _, error = self.request("/api/addons/update", package())
+            self.assertEqual((status, error["code"]), (400, "invalidLimits"))
+
     def test_http_update_bounds_origin_disable_gate_and_pinned_assets(self):
         status, _, original = self.request("/api/addons/install", package())
         self.assertEqual(status, 200)

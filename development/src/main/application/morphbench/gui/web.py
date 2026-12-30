@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..config import DEFAULTS
+from ..config import positive_limit
 from ..morphs.morph import _offset_rows
 from ..common.i18n import language, section, t
 
@@ -150,15 +150,12 @@ class WebPage:
     def _settings(self) -> dict:
         """The only source of numbers for the page: not one of them is fixed in the script."""
         cfg = self.cfg
-        page_size = cfg["sliderPageSize"]
-        if type(page_size) is not int or not 0 < page_size < 2**53:  # positive JS safe integer
-            page_size = DEFAULTS["sliderPageSize"]
         return {
             **{key: cfg[key] for key in (
                 "addonStateMaxBytes", "addonStateMaxDepth", "addonExportMaxBytes",
                 "addonExportAuthorizeTimeoutMs", "addonExportPendingTtlMs", "addonExportUrlTtlMs",
                 "addonMaxPreviews", "addonPreviewLoadTimeoutMs", "addonFrameLoadTimeoutMs")},
-            "sliderPageSize": page_size,
+            "sliderPageSize": positive_limit(cfg, "sliderPageSize"),
             **{key: [float(x) for x in cfg[key]] for key in (
                 "background", "lightCameraDirection", "lightDirection", "sliderRange", "colliderColour")},
             **{key: float(cfg[key]) for key in (

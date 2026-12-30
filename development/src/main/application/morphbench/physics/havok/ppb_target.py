@@ -11,6 +11,7 @@ import re
 from ...common.numbers import NUMBER, float32
 from .ppb import (LEFT, NODES, SLOT_CHILDREN, _PARAMETERS, _number, _prefix,
                   bone_stem, parse_document, unique_bone)
+from .ppb_error import PpbError
 from .ppb_override import _Override
 from .ppb_catalog import FAMILIES, PATHS, ROLES
 
@@ -26,14 +27,6 @@ _CONTROLS = dict(capMirrorL=1, capMirrorComputedTol=0.05, capAutoFit=0, pelvisFo
 _PRIVATE = dict(bFurniture="rigWorldRoom", bOtherPeople="pcwOthers",
                 bCreatures="pcwCreatures", bYourBody="rigWorldPlayerBody")
 _RACE_KEYS = {"F": ("race", "femaleModelContains"), "M": ("maleRace", "maleModelContains")}
-
-
-class PpbError(ValueError):
-    """Stable diagnostic for the CLI, SDK and translated editor."""
-
-    def __init__(self, code, detail=""):
-        self.code = code
-        super().__init__(code + (" (" + str(detail) + ")" if detail else ""))
 
 
 def _text(value):

@@ -44,6 +44,17 @@ _WAIT_TIMEOUT = 0x00000102
 _INFINITE = 0xFFFFFFFF
 
 
+def sibling(path: Path, filename: str) -> Path | None:
+    """A VFS directory listing preserves provider casing even for virtual files."""
+    if filename:
+        try:
+            wanted = filename.lower()
+            return next((path.parent / name for name in os.listdir(path.parent) if name.lower() == wanted), None)
+        except OSError:
+            pass
+    return None
+
+
 def dir_exists(path) -> bool:
     """Is the folder there - in a way that holds under usvfs as well.
 

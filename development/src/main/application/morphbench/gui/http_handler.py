@@ -3,30 +3,19 @@ from __future__ import annotations
 
 import json
 import os
-import socket
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote, urlsplit
 
 from ..common.documents import decode_json
 from ..common.i18n import t
 from .assets import PREFIX
-from .request import Query, RequestError, SERVER_NAME, _message, _status_of
+from .request_error import RequestError, _message, _status_of
+from .request import Query, SERVER_NAME
 
 
 # Compatibility adapters are Application-owned, independent of internal/public routes.
 _LAUNCHER_ROUTES = {"/api/launcher/v1/" + name: "/api/" + name
                     for name in ("environment", "root", "shutdown")}
-
-
-class _Server(ThreadingHTTPServer):
-    """A second server on the same port has to fail, not sit down quietly beside the first:
-    SO_REUSEADDR, which http.server turns on by default, lets that second bind through on
-    Windows."""
-
-    allow_reuse_address = False
-    # The bundled Python queues only five connections. Chromium can open six
-    # at once while fetching the scripts and styles that start the editor.
-    request_queue_size = socket.SOMAXCONN
 
 
 class _Handler(BaseHTTPRequestHandler):

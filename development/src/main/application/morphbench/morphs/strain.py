@@ -14,10 +14,6 @@ from .strain_search import amplitude_probe, edge_change, pair_extent, pair_plan
 from .strain_stat import StrainStat
 
 
-class _UnorderedPair(Exception):
-    """A NaN score requires the original full sort to preserve its ordering."""
-
-
 class StrainAnalysis:
     """The edge measurements of an Analyzer over one mesh and morph set."""
 
@@ -240,15 +236,18 @@ class StrainAnalysis:
         else:
             singles = {n: max((s[n].peak for s in plan.values() if n in s), default=0.) for n in names}
 
-        def scores(*, bounded=False):
+        ordered = True
+
+        def scores():
+            nonlocal ordered
             for a, b in itertools.combinations(names, 2):
                 if plan is None:
                     mx, over, where = self.strain_extent({a: amount, b: amount}, threshold)
                 else:
                     mx, over, where = pair_extent(plan, a, b, threshold)
                 gain = mx - max(singles[a], singles[b])
-                if bounded and (math.isnan(mx) or math.isnan(gain)):
-                    raise _UnorderedPair
+                if math.isnan(mx) or math.isnan(gain):
+                    ordered = False
                 yield a, b, mx, gain, over, where
 
         def rank(pair):
@@ -259,11 +258,8 @@ class StrainAnalysis:
         # slice limits still use the original stable ordering, as do unordered scores.
         selected = None
         if isinstance(top, int) and 0 < top < math.comb(len(names), 2):
-            try:
-                selected = heapq.nsmallest(top, scores(bounded=True), key=rank)
-            except _UnorderedPair:
-                pass
-        if selected is None:
+            selected = heapq.nsmallest(top, scores(), key=rank)
+        if selected is None or not ordered:
             selected = sorted(scores(), key=rank)
             if top:
                 del selected[top:]

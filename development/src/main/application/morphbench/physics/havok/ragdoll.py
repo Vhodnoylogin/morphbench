@@ -30,15 +30,14 @@ from __future__ import annotations
 
 import hashlib
 import math
-import os
 from pathlib import Path
 
 import numpy as np
 
 from ...config import Config
-from ...common.environment import file_exists
+from ...common.environment import file_exists, sibling
 from ...common.i18n import t
-from ...common.model import load_nifly
+from ...common.nif_source import load_nifly
 from .packfile import VERSION, _Layout, _Packfile
 
 class RagdollMap:
@@ -62,18 +61,8 @@ class RagdollMap:
 
     @staticmethod
     def beside(skeleton) -> Path | None:
-        """The .hkx of the same name in the skeleton's folder, matched with no regard to case;
-        None when there is none. The folder is listed rather than asked about one name: under
-        MO2 it is virtual, and a listing is what always sees its files."""
-        skeleton = Path(skeleton)
-        want = (skeleton.stem + ".hkx").lower()
-        try:
-            for name in os.listdir(skeleton.parent):
-                if name.lower() == want:
-                    return skeleton.parent / name
-        except OSError:
-            pass
-        return None
+        path = Path(skeleton)
+        return sibling(path, path.stem + ".hkx")
 
     @classmethod
     def from_hkx(cls, path, cfg: Config | None = None) -> "RagdollMap":

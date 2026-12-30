@@ -18,8 +18,10 @@ from ..common.i18n import t
 from ..common.journal import Journal, from_config
 from .assets import PageAssets
 from .field_service import FieldService
-from .http_handler import _Handler, _Server
-from .request import Query, RequestError, SERVER_NAME, _message, _status_of, dial_host
+from .http_handler import _Handler
+from .http_server import _Server
+from .request_error import RequestError, _message, _status_of
+from .request import Query, SERVER_NAME, dial_host
 from .server_link import ServerLink
 from .web import WebPage
 

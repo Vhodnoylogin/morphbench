@@ -14,7 +14,7 @@ import numpy as np
 
 from .common.bounds import box_dict
 from .common.catalog import Catalog, resolve_morph_source
-from .common.environment import Environment, file_exists
+from .common.environment import Environment, file_exists, sibling
 from .common.i18n import t
 from .common.model import BodyModel, vertex_normals
 from .common.nif_source import NifSource
@@ -138,7 +138,7 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
         if skeleton is None:
             # A node/collision-only NIF is itself the selected skeleton. Guessing its
             # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
-            skeleton = path if standalone else self._skeleton_beside(path)
+            skeleton = path if standalone else sibling(path, str(self.cfg["skeletonFile"] or ""))
         rig = None
         if skeleton:
             rig = ColliderSet.from_nif(source if Path(skeleton) == path else skeleton, self.cfg)
@@ -147,20 +147,6 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
             rig = None                       # a valid root-only NIF, without a skeleton
         return self._attach(model, morph_set, rig, morph_source=morph_source,
                             explicit_skeleton=explicit_skeleton, standalone=standalone)
-
-    def _skeleton_beside(self, nif: Path) -> Path | None:
-        """The skeleton file in the mesh's folder, matched with no regard to case; None when
-        it is not there."""
-        want = str(self.cfg["skeletonFile"] or "").lower()
-        if not want:
-            return None
-        try:
-            for name in os.listdir(nif.parent):
-                if name.lower() == want:
-                    return nif.parent / name
-        except OSError:
-            pass
-        return None
 
     def attach(self, model: BodyModel, morph_set: MorphSet | None = None,
                rig: ColliderSet | None = None) -> dict:

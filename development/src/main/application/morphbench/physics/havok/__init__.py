@@ -16,6 +16,7 @@ import numpy as np
 from ...common.mesh import xyz_rows
 from .capsule import Capsule, SPLIT_METHODS, _capsule_frame, principal_axis, project_capsules, split_points
 from .collision_body import CollisionBody
+from .capsule_index import CapsuleIndexError, check_index
 from ...config import Config
 from ...common.environment import file_sha256, same_file
 from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
@@ -27,10 +28,6 @@ from .ragdoll import RagdollMap
 #: Havok measures lengths in its own units; the game in its own. This is a property of the
 #: NIF format, not a setting: it cannot be changed, it can only be used.
 HAVOK_SCALE = 69.99125
-
-
-class CapsuleIndexError(IndexError):
-    """A caller supplied an invalid capsule index."""
 
 
 class ColliderSet:
@@ -467,11 +464,7 @@ class ColliderSet:
 
     def _editor_capsule(self, bone: str, index: int, editable: bool = True) -> Capsule:
         body = self.body(bone)
-        if (isinstance(index, (bool, np.bool_))
-                or not isinstance(index, (int, np.integer))
-                or not 0 <= index < len(body.capsules)):
-            raise CapsuleIndexError(t("core.capsuleIndex", bone=bone,
-                                      count=len(body.capsules), index=index))
+        check_index(index, bone, len(body.capsules))
         if editable:
             body.require_editable()
         return body.capsules[int(index)]

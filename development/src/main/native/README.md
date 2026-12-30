@@ -109,3 +109,9 @@ is `{"sourceSha256":"<digest>","changes":[{"field":0,"value":1.25}]}`.
 The input digest and all changes are checked before writing. The XML
 source must be a UTF-8 FSMP system. Numeric weapon triangle records in
 CBPC text can be edited without treating them as contact capsules.
+
+For a mesh with an explicit HDT XML binding, add `--mesh body.nif` to
+`fsmp-frames` with the corresponding XML path. The binding path must match
+the selected file. A direct mesh root to shared parent to additional node
+can yield a conditional attachment_setup. This prediction is isolated from
+the base skeleton and does not observe a live attachment.

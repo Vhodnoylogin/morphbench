@@ -132,3 +132,42 @@ with tempfile.TemporaryDirectory(dir=exe.parent) as tmp:
         p=subprocess.run([exe,"fsmp-frames",nif,hkx,xml],capture_output=True)
         assert p.returncode==1 and not p.stdout
     print("Saved XML and TXT reloaded and projected")
+
+# Conditional attachment requires the real mesh binding and a direct root-parent-child path.
+
+from morphbench.common.model import BodyModel
+fixture=mo/"mo2 se test/mods/test_CLAW_0130_RC4_Stock_FSMP_NoAVX"
+wolf=mods/"XP32 Maximum Skeleton Special Extended/meshes/actors/werewolfbeast/character assets"
+nif=wolf/"skeleton.nif"
+hkx=wolf/"skeleton.hkx"
+for sex,file,expected in (("female","CLAWAnatomyFemale.xml",4),("male","CLAWAbdomenTrial.xml",1)):
+    path=next(fixture.rglob(file))
+    mesh=next(fixture.rglob(sex+"bodywerewolf_1.nif"))
+    result=run("fsmp-frames",nif,hkx,path,"--mesh",mesh)
+    baseline=run("fsmp-frames",nif,hkx,path)
+    assert result["frames"]==baseline["frames"]
+    model=BodyModel.from_nif(mesh)
+    total=0
+    for row,base,req in zip(result["joints"],baseline["joints"],result["requests"],strict=True):
+        attachment=row.pop("attachment_setup",None)
+        assert row==base
+        if not attachment:
+            continue
+        assert row["status"]=="missing_frame"
+        total+=1
+        frames=dict(result["frames"])
+        for node,source in attachment["parents"].items():
+            rest_node=model.rest_nodes[source["block"]]
+            parent=model.rest_nodes[rest_node.parents[0]]
+            assert rest_node.name==node and parent.name==source["parent"]=="NPC Spine [Spn0]"
+            frames[node]={"matrix":np.asarray(frames[parent.name]["matrix"])@rest_node.local}
+        anchor=req[req["source"][-1].lower()]
+        common=np.asarray(frames[anchor]["matrix"])@req["local"]
+        for side in ("a","b"):
+            relative=np.linalg.solve(frames[req[side]]["matrix"],common)
+            relative[:3,:3]/=np.linalg.norm(relative[:3,:3],axis=0)
+            np.testing.assert_allclose(relative,attachment["setup"][side],atol=1e-6,rtol=0)
+    assert total==expected,(sex,total)
+    bad=next(fixture.rglob("CLAWMotionFemale.xml"))
+    assert subprocess.run([exe,"fsmp-frames",nif,hkx,bad,"--mesh",mesh],capture_output=True).returncode==1
+    print(sex,total,"conditional attachment joints")

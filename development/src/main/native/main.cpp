@@ -7,7 +7,7 @@
 namespace {
 int usage() {
     std::cerr << "usage: Morphbench scene file.nif [--weights] [--out new.json]\n"
-                 "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json|source.xml [--out new.json]\n"
+                 "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json|source.xml [--mesh body.nif] [--out new.json]\n"
                  "       Morphbench havok skeleton.nif [--hkx skeleton.hkx] [--out new.json]\n"
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
@@ -51,10 +51,11 @@ int wmain(int argc, wchar_t** argv) {
         if (physics && argc<5) return usage();
         if (!physics && cmd!=L"config-fields" && cmd!=L"havok" && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
         bool weights = false;
-        std::filesystem::path out,hkx;
+        std::filesystem::path out,hkx,mesh;
         for (int i = physics?5:3; i < argc; ++i) {
             std::wstring_view arg = argv[i];
             if (arg == L"--weights" && !weights && cmd==L"scene") weights = true;
+            else if (arg==L"--mesh" && cmd==L"fsmp-frames" && mesh.empty() && i+1<argc && *argv[i+1]) mesh=argv[++i];
             else if (arg==L"--hkx" && cmd==L"havok" && hkx.empty() && i+1<argc && *argv[i+1]) hkx=argv[++i];
             else if (arg == L"--out" && out.empty() && i+1 < argc && *argv[i+1]) out = argv[++i];
             else return usage();
@@ -77,7 +78,8 @@ int wmain(int argc, wchar_t** argv) {
                 auto input=mb::read_input(argv[4]);
                 auto joints=_wcsicmp(std::filesystem::path(argv[4]).extension().c_str(),L".xml")==0
                     ?mb::fsmp_joints(input):nlohmann::json::parse(input.bytes);
-                result=mb::physics_frames(scene,source,joints);
+                result=mb::physics_frames(scene,source,joints,mesh.empty()?nlohmann::json(nullptr):
+                    mb::inspect_scene(mesh,false),argv[4]);
                 result["sourceSha256"]=input.sha256;
                 result["requests"]=std::move(joints);
             }

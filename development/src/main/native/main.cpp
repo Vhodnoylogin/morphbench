@@ -1,10 +1,12 @@
-#include "commands.hpp"
+#include "physics_frames.hpp"
 #include "scene.hpp"
 #include <iostream>
 
 namespace {
 int usage() {
     std::cerr << "usage: Morphbench scene file.nif [--weights] [--out new.json]\n"
+                 "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json [--out new.json]\n"
+                 "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
     return 2;
@@ -22,16 +24,30 @@ int wmain(int argc, wchar_t** argv) {
             mb::write_new(argv[5],result);
             return 0;
         }
-        if (cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
+        const bool physics=cmd==L"fsmp-frames" || cmd==L"cbpc";
+        if (physics && argc<5) return usage();
+        if (!physics && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
         bool weights = false;
         std::filesystem::path out;
-        for (int i = 3; i < argc; ++i) {
+        for (int i = physics?5:3; i < argc; ++i) {
             std::wstring_view arg = argv[i];
             if (arg == L"--weights" && !weights && cmd==L"scene") weights = true;
             else if (arg == L"--out" && out.empty() && i+1 < argc && *argv[i+1]) out = argv[++i];
             else return usage();
         }
-        auto result=cmd==L"scene" ? mb::inspect_scene(argv[2], weights)
+        nlohmann::json result;
+        if (physics) {
+            auto scene=mb::inspect_scene(argv[2],false);
+            auto source=mb::read_input(argv[3]);
+            if (cmd==L"cbpc") {
+                size_t end;
+                auto weight=std::stod(argv[4],&end);
+                if (end!=std::wstring_view(argv[4]).size()) return usage();
+                result=mb::contacts(scene,source,weight);
+            } else {
+                result=mb::physics_frames(scene,source,nlohmann::json::parse(mb::read_input(argv[4]).bytes));
+            }
+        } else result=cmd==L"scene" ? mb::inspect_scene(argv[2], weights)
                    : cmd==L"rig" ? mb::inspect_rig(mb::read_input(argv[2]))
                                   : mb::inspect_tri(mb::read_input(argv[2]));
         auto report = result.dump() + "\n";

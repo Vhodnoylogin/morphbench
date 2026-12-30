@@ -8,7 +8,8 @@ import numpy as np
 
 from .bounds import Sphere
 from .bone import Bone
-from .mesh import sphere_of, vertex_normals, xyz_rows
+from .mesh import sphere_of, vertex_normals
+from .nif_buffers import mesh_buffers, texture_coordinates
 from .rest_node import MeshRestNode, _mesh_rest_nodes
 from .shape import Shape
 from ..config import Config
@@ -19,26 +20,6 @@ from .i18n import t
 
 
 BODY_TRI_KEY = b"BODYTRI"
-
-
-def texture_coordinates(shape):
-    """The texture coordinates of a shape - or none, when it has none.
-
-    Geometry that is never drawn carries no texture coordinates, and the format allows their
-    absence: `BS Vector Flags` simply has the bit clear. The mesh a particle system emits
-    from is such geometry - positions and triangles and nothing else. nifly hands back a null
-    pointer for the missing array and the wrapper walks into it, so asking a perfectly sound
-    file for coordinates it never had ended in an access violation out of a DLL.
-
-    The workbench keeps the coordinates and looks at nothing else in them, so nothing is lost
-    by answering "it has none". The catch is around one optional field, not around the
-    reading: anything else that goes wrong still travels up to `reading_nif`.
-    """
-    try:
-        uvs = shape.uvs
-    except Exception:                       # noqa: BLE001 - nifly walks off a null pointer
-        return None
-    return np.asarray(uvs, dtype=np.float32).reshape(-1, 2) if uvs else None
 
 
 def _read_string_bindings(nif, pynifly, graph: NifSceneGraph,
@@ -88,10 +69,10 @@ def read_body_tri_bindings(path: Path, cfg: Config) -> tuple[str, ...] | None:
         return None
 
 
-def _skin_bones(shape, graph: NifSceneGraph) -> dict[int, Bone]:
+def _skin_bones(shape, graph: NifSceneGraph, weights=None) -> dict[int, Bone]:
     """Keep palette identity even when PyNifly's combined list of labels loses characters."""
     blocks = getattr(shape, "bone_ids", ())
-    get_weights = getattr(shape, "_bone_weights", None)
+    get_weights = weights or getattr(shape, "_bone_weights", None)
     if (not blocks or get_weights is None
             or any(not 0 <= block <= 0x7FFFFFFF for block in blocks)):
         return {}
@@ -185,11 +166,8 @@ class BodyModel:
             fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
             body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, BODY_TRI_KEY)
             for s in nif.shapes:
-                verts = xyz_rows(s.verts)
-                tris = xyz_rows(s.tris, np.int32)
-                normals = xyz_rows(s.normals) if s.normals else None
-                uvs = texture_coordinates(s)
-                skin_bones = _skin_bones(s, graph)
+                verts, tris, normals, uvs, weights = mesh_buffers(s, pynifly)
+                skin_bones = _skin_bones(s, graph, weights)
                 if skin_bones:
                     bones = _skin_bones_by_name(skin_bones)
                 else:

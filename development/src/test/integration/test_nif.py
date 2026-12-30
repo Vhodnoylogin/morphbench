@@ -81,6 +81,44 @@ class TestFromNif(unittest.TestCase):
         left, right = order.index("NPC L Hand [LHnd]"), order.index("NPC R Hand [RHnd]")
         self.assertEqual(body.dominant_bone().tolist(), [left, min(left, right), right, right])
 
+    def test_sse_arrays_match_wrapper_and_survive_file_close(self):
+        from morphbench.common.nif_source import NifSource
+        from morphbench.common.nif_buffers import mesh_buffers
+        path = common.write_nif(self.pynifly, Path(self.tmp.name) / "sse.nif",
+                                {"body": BODY, "fur": FUR}, game="SKYRIMSE")
+        expected = {}
+        with NifSource(path) as src:
+            for shape in src.open(self.cfg).shapes:
+                arrays = mesh_buffers(shape, src.library)
+                self.assertTrue(callable(arrays[4]))
+                reference = mesh_buffers(shape, None)
+                expected[shape.name] = arrays[:4], reference[:4]
+                for index in reversed(range(len(shape.bone_ids))):
+                    self.assertEqual(arrays[4](index), shape._bone_weights(index))
+        self.assertEqual(set(expected), {"body", "fur"})
+        for buffers, reference in expected.values():
+            for value, original in zip(buffers, reference):
+                self.assertEqual(value.dtype, original.dtype)
+                self.assertEqual(value.shape, original.shape)
+                self.assertEqual(value.tobytes(), original.tobytes())
+
+    def test_sse_buffers_do_not_publish_partial_native_results(self):
+        from morphbench.common.nif_source import NifSource
+        from morphbench.common.nif_buffers import mesh_buffers
+        path = common.write_nif(self.pynifly, Path(self.tmp.name) / "stream.nif", {"body": BODY},
+                                game="SKYRIMSE")
+        with NifSource(path) as src:
+            shape = src.open(self.cfg).shapes[0]
+            with patch.object(src.library.nifly, "getShapeBoneWeights", return_value=5):
+                reader = mesh_buffers(shape, src.library)[4]
+                with self.assertRaisesRegex(RuntimeError, "getShapeBoneWeights"):
+                    reader(0)
+            def short_read(*_):
+                return 1
+            with patch.object(src.library.nifly, "getTriangles", short_read):
+                with self.assertRaisesRegex(RuntimeError, "short_read"):
+                    mesh_buffers(shape, src.library)
+
     def test_native_scope_owns_one_handle_across_readers(self):
         from morphbench.common import nif_source as module
         from morphbench.common.model import read_body_tri_bindings

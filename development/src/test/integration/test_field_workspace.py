@@ -50,7 +50,7 @@ class TestFieldWorkspace(unittest.TestCase):
         path = self.root / "body_1.nif"
         self.bench.model.path.rename(path)
         self.bench.model.path = path
-        with patch("morphbench.gui.field_service._other_weight", side_effect=ValueError("bad companion")):
+        with patch("morphbench.gui.field_workspace._other_weight", side_effect=ValueError("bad companion")):
             first = self.post(self.load)
         self.assertEqual(first["weights"], [100])
         self.assertEqual(first["warning"], "bad companion")

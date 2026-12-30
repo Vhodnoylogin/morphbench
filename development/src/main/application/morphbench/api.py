@@ -14,9 +14,10 @@ import numpy as np
 
 from .common.bounds import box_dict
 from .common.catalog import Catalog, resolve_morph_source
-from .common.environment import Environment
+from .common.environment import Environment, file_exists, sibling
 from .common.i18n import t
 from .common.model import BodyModel, vertex_normals
+from .common.nif_source import NifSource
 from .config import Config
 from .gui.session import ViewSession
 from .gui.view import ViewState
@@ -65,28 +66,52 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
             raise PermissionError(t("core.outsideData", data=self.env.data_root()))
         return root
 
-    def catalog(self, root=None, with_morphs: bool = True, rescan: bool = False) -> list[dict]:
-        """Meshes under the root with their morph files matched up. A root of None is the
-        environment's default: under MO2 that is the game's Data folder. The walk is done
-        once per root."""
+    @staticmethod
+    def _catalog_key(root, with_morphs):
+        return os.path.normcase(str(root)), bool(with_morphs)
+
+    def _catalog(self, root, with_morphs, rescan=False) -> Catalog:
         root = self._catalog_root(root)
-        key = (os.path.normcase(str(root)), bool(with_morphs))
+        key = self._catalog_key(root, with_morphs)
         cat = self._catalogs.get(key)
         if cat is None or rescan:
             cat = Catalog(root, self.cfg["catalogSubdirs"], with_morphs, environment=self.env)
             self._catalogs[key] = cat
-        return cat.as_dicts()
+        return cat
 
-    def open_entry(self, key, root=None, with_morphs: bool = True) -> dict:
-        """Open a mesh from the listing - by its number there, or by name (the path from the
-        root)."""
-        root = self._catalog_root(root)
-        self.catalog(root, with_morphs)
-        entry = self._catalogs[(os.path.normcase(str(root)), bool(with_morphs))].get(key)
+    def catalog(self, root=None, with_morphs: bool = True, rescan: bool = False) -> list[dict]:
+        """Return a detached listing. The default root under MO2 is the game's Data folder."""
+        return self._catalog(root, with_morphs, rescan).as_dicts()
+
+    def catalog_count(self, root=None, with_morphs: bool = True, *, rescan: bool = False) -> int:
+        """Count the same entries without building a JSON record for each mesh."""
+        return len(self._catalog(root, with_morphs, rescan))
+
+    def open_entry(self, key, root=None, with_morphs: bool = True, *, exact: bool = False) -> dict:
+        """Open by row number or path. Use exact=True for a previously selected name."""
+        entry = self._catalog(root, with_morphs).get(key, exact=exact)
         summary = self.open(entry.nif)
         summary["entry"] = entry.name          # which entry of the listing was opened
-        summary["root"] = str(root)
+        summary["root"] = str(entry.root)
         return summary
+
+    def preview_entry(self, key, root=None, with_morphs: bool = True) -> MorphBench:
+        """Read an independent scene. Borrow only a known exact name, never cached mesh data."""
+        preview = MorphBench(self.cfg)
+        root = preview._catalog_root(root)
+        catalog = self._catalogs.get(self._catalog_key(root, with_morphs))
+        if isinstance(key, str) and catalog is not None:
+            try:
+                entry = catalog.get(key, exact=True)
+            except KeyError:
+                pass
+            else:
+                if all(preview.env.allows(path) and file_exists(path)
+                       for path in (entry.nif, entry.tri) if path is not None):
+                    preview.open(entry.nif)
+                    return preview
+        preview.open_entry(key, root, with_morphs, exact=True)
+        return preview
 
     # ---- opening ----------------------------------------------------------------------
     def open(self, nif, tri=None, skeleton=None) -> dict:
@@ -101,38 +126,27 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
         """
         # Read everything before publishing any of it. A malformed TRI or an unreadable
         # skeleton must leave the previous model, edits, sliders and view usable.
-        model = BodyModel.from_nif(nif, self.cfg)
-        path = Path(nif)
-        standalone = not model.vertex_count
-        morph_source = "explicit" if tri else "none"
-        if tri is None and not standalone:
-            tri, morph_source = resolve_morph_source(path, model.body_tri_bindings, self.env.allows)
-        morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
-        explicit_skeleton = bool(skeleton)
-        if skeleton is None:
-            # A node/collision-only NIF is itself the selected skeleton. Guessing its
-            # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
-            skeleton = path if standalone else self._skeleton_beside(path)
-        rig = ColliderSet.from_nif(skeleton, self.cfg) if skeleton else None
+        with NifSource(nif) as source:
+            model = BodyModel.from_nif(source, self.cfg)
+            path = source.path
+            standalone = not model.vertex_count
+            morph_source = "explicit" if tri else "none"
+            if tri is None and not standalone:
+                tri, morph_source = resolve_morph_source(path, model.body_tri_bindings, self.env.allows)
+            morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
+            explicit_skeleton = bool(skeleton)
+            if skeleton is None:
+                # A node/collision-only NIF is itself the selected skeleton. Guessing its
+                # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
+                skeleton = path if standalone else sibling(path, str(self.cfg["skeletonFile"] or ""))
+            rig = None
+            if skeleton:
+                rig = ColliderSet.from_nif(source if Path(skeleton) == path else skeleton, self.cfg)
         if (standalone and rig is not None and skeleton == path
                 and not (rig.bodies or rig.bumper or rig.unsupported or len(rig.matrices) > 1)):
             rig = None                       # a valid root-only NIF, without a skeleton
         return self._attach(model, morph_set, rig, morph_source=morph_source,
                             explicit_skeleton=explicit_skeleton, standalone=standalone)
-
-    def _skeleton_beside(self, nif: Path) -> Path | None:
-        """The skeleton file in the mesh's folder, matched with no regard to case; None when
-        it is not there."""
-        want = str(self.cfg["skeletonFile"] or "").lower()
-        if not want:
-            return None
-        try:
-            for name in os.listdir(nif.parent):
-                if name.lower() == want:
-                    return nif.parent / name
-        except OSError:
-            pass
-        return None
 
     def attach(self, model: BodyModel, morph_set: MorphSet | None = None,
                rig: ColliderSet | None = None) -> dict:

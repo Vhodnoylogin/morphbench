@@ -11,6 +11,7 @@ import numpy as np
 from . import AddonRegistry, decode_state, state_limits, validate_state
 from ..common.frames import node_matrix
 from ..common.i18n import t
+from ..common.numbers import FLOAT_MAX, is_number
 
 
 class AddonSessionMixin:
@@ -184,17 +185,14 @@ class AddonSessionMixin:
         return {"state": self.view_state(precise=True), "presets": self.presets()}
 
     def addon_set_view(self, changes: dict) -> dict:
-        def numeric(value):
-            return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
         if (not isinstance(changes, dict)
                 or set(changes) - {"preset", "yaw", "pitch", "zoom", "pan", "visibleShapes"}
-                or any(not numeric(changes[key]) for key in ("yaw", "pitch", "zoom") if key in changes)
+                or any(not is_number(changes[key]) for key in ("yaw", "pitch", "zoom") if key in changes)
                 or "zoom" in changes and changes["zoom"] <= 0
                 or "preset" in changes and (not isinstance(changes["preset"], str)
                     or changes["preset"] not in self.presets())
                 or "pan" in changes and (not isinstance(changes["pan"], list)
-                    or len(changes["pan"]) != 2 or not all(numeric(value)
-                        and abs(value) <= float(np.finfo(np.float32).max) for value in changes["pan"]))
+                    or len(changes["pan"]) != 2 or not all(is_number(value) and abs(value) <= FLOAT_MAX for value in changes["pan"]))
                 or "visibleShapes" in changes and (not isinstance(changes["visibleShapes"], list)
                     or any(not isinstance(name, str) or not self.is_open()
                            or name not in self.model.shapes for name in changes["visibleShapes"]))):

@@ -73,6 +73,10 @@ const Codec = {
   f32(b64) { const u = this.bytes(b64); return new Float32Array(u.buffer, 0, u.length >> 2); },
   i16(b64) { const u = this.bytes(b64); return new Int16Array(u.buffer, 0, u.length >> 1); },
   u8(b64) { return this.bytes(b64); },
+  mesh(raw) {
+    const pos = this.f32(raw.vertices), tris = this.index(raw.triangles, raw.indexType);
+    return {pos, tris, count: raw.vertexCount, triCount: tris.length / 3, nrm: new Float32Array(pos.length)};
+  },
   index(b64, kind) {
     const u = this.bytes(b64);
     return kind === "u32" ? new Uint32Array(u.buffer, 0, u.length >> 2)

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import struct
-import tempfile
 import unittest
 import warnings
 from pathlib import Path
@@ -21,8 +20,7 @@ from test_colliders import body, cap, rig, shift
 
 class TestColliderEditor(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = MorphBench(common.config(self.tmp.name))
         first = Capsule("A", 0, (0, 0, -5), (0, 0, 5), 2, block=13, material=77)
         self.bench.rig = rig(body("A", first), body("B", cap("B")),
@@ -221,8 +219,7 @@ class TestColliderEditor(unittest.TestCase):
 
 class TestColliderEditorSave(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         self.pynifly = common.load_pynifly(self.cfg)
         self.path = common.write_skeleton(self.pynifly, Path(self.tmp.name) / "source.nif", {

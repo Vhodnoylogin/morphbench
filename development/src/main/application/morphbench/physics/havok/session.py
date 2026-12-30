@@ -6,6 +6,7 @@ import copy
 import numpy as np
 
 from . import CapsuleIndexError, ColliderSet
+from .capsule import project_capsules
 from ...common.i18n import t
 from .ragdoll import RagdollMap
 from ...workspace import workspace_edit
@@ -77,7 +78,7 @@ class HavokSession:
         for bone in self.collider_bones(needle):
             body = self.rig.body(bone)
             frame = self.rig.projection_frame(bone)
-            caps = [] if frame is None else [c.transformed(frame) for c in body.capsules]
+            caps = () if frame is None else project_capsules(body.capsules, frame)
             out.append({"bone": bone, "kind": body.kind, "physics": body.physics,
                         "ragdoll": self.rig.departure(bone),
                         "capsules": [c.as_dict() for c in caps]})
@@ -351,9 +352,7 @@ class HavokSession:
             if changed_ids.intersection(ids):
                 _, changes = candidate.geometry(binding["capsule"])
                 self._require_rig()
-                rig = self.rig if getattr(self, "_workspace_editing", False) else copy.deepcopy(self.rig)
-                rig.set_capsule(binding["bone"], binding["index"], changes)
-                self.rig = rig
+                self.rig.set_capsule(binding["bone"], binding["index"], changes)
         self._ppb_workspace = candidate
 
     def ppb_state(self):
@@ -376,9 +375,7 @@ class HavokSession:
         """Explicitly bind one current source record to an existing editable NIF capsule."""
         _, changes = self._ppb_owner().geometry(capsule_id)
         self._require_rig()
-        candidate = copy.deepcopy(self.rig)
-        candidate.set_capsule(bone, index, changes)
-        self.rig = candidate
+        self.rig.set_capsule(bone, index, changes)
         self._ppb_binding = {"capsule": capsule_id, "bone": bone, "index": int(index)}
         return self.ppb_state()
 
@@ -394,35 +391,21 @@ class HavokSession:
 
     def _ppb_edit_collider(self, bone, index, changes=None, delta=None):
         """Stage both owners; only the explicitly edited geometry spans are written back."""
-        binding = self._ppb_binding
-        ids, _ = self._ppb_owner().geometry(binding["capsule"])
-        rig = copy.deepcopy(self.rig)
-        if delta is None:
-            result = rig.set_capsule(bone, index, changes)
-            for key in ("p1", "p2", "radius"):
-                if key in changes:
-                    raw = [changes[key]] if key == "radius" else changes[key]
-                    for value in raw:
-                        ppb_value(float(value))
-            touched = set(changes)
-        else:
-            result = rig.translate(bone, index, delta)
-            # Check before float32 rounding too: an underflow must not silently become zero.
+        owner = self._ppb_owner()
+        ids, _ = owner.geometry(self._ppb_binding["capsule"])
+        cap = self.rig._editor_capsule(bone, index)
+        if delta is not None:
+            changes = self.rig._translated(cap, delta)
             for value in delta:
                 ppb_value(float(value))
-            previous = self.rig._editor_capsule(bone, index)
-            offset = rig._editor_vector(delta, "delta")
-            for endpoint in (previous.p1, previous.p2):
-                for value, displacement in zip(endpoint, offset):
-                    ppb_value(float(value) + float(displacement))
-            touched = {"p1", "p2"}
-        values = [ppb_value(value) for value in result["p1"] + result["p2"] + [result["radius"]]]
-        if values[-1] <= 0:
-            raise ValueError(t("ppbw.transfer"))
-        parts = ("p1",) * 3 + ("p2",) * 3 + ("radius",)
-        edits = ((key, value) for key, value, part in zip(ids, values, parts) if part in touched)
-        owner = self._ppb_owner()._stage(edits)
-        self.rig, self._ppb_workspace = rig, owner
+        geometry = self.rig._checked_geometry(cap, changes)
+        # Check original precision too so nonzero inputs cannot vanish on conversion.
+        for key, part in changes.items():
+            for value in (part,) if key == "radius" else part:
+                ppb_value(float(value))
+        staged = owner.stage_geometry(ids, *geometry, touched=changes)
+        result = self.rig._commit_geometry(bone, index, *geometry)
+        self._ppb_workspace = staged
         return result
 
     @workspace_edit
@@ -440,9 +423,6 @@ class HavokSession:
             cap = self.rig.capsule_row(bone, index)
         except (KeyError, CapsuleIndexError):
             raise ValueError(t("ppbw.transfer")) from None
-        if cap["radius"] <= 0:
-            raise ValueError(t("ppbw.transfer"))
-        values = [ppb_value(value) for value in cap["p1"] + cap["p2"] + [cap["radius"]]]
-        owner = self._ppb_owner()._stage(zip(ids, values))
+        owner = self._ppb_owner().stage_geometry(ids, cap["p1"], cap["p2"], cap["radius"])
         self._ppb_commit_source(owner, set(ids))
         return self.ppb_state()

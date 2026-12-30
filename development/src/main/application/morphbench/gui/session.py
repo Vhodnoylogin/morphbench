@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..common.bounds import rounded_point, vector_lengths, vertex_rows
+from ..common.bounds import rounded_point
+from ..common.mesh import vector_lengths, vertex_rows
 from ..common.i18n import t
 from ..common.model import sphere_of
 from ..morphs import _offset_rows

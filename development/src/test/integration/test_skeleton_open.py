@@ -25,7 +25,7 @@ from presenters.serve import WebServer
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
 from test_serve import get, quiet, write_body
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 
 ROOT = common.ROOT
@@ -39,8 +39,7 @@ def strict_json(text):
 
 class TestEmptyNifState(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
 
     def test_empty_and_zero_vertex_shapes_have_finite_bounds(self):
@@ -133,6 +132,18 @@ class TestNativeSkeletonOpen(unittest.TestCase):
 
     def setUp(self):
         self.bench = MorphBench(self.cfg)
+
+    def test_native_reads_are_shared_only_within_one_open_of_the_same_file(self):
+        from morphbench.common import nif_source
+        with mock.patch.object(nif_source, "open_nif", wraps=nif_source.open_nif) as native, \
+                mock.patch.object(nif_source, "read_nif_scene_graph", wraps=nif_source.read_nif_scene_graph) as graph:
+            for count in (1, 2):
+                self.bench.open(self.variant)
+                self.assertEqual((native.call_count, graph.call_count), (count, count))
+                self.assertEqual(self.bench.model.source_sha256, self.bench.rig.source_sha256)
+            self.bench.open(self.variant, skeleton=self.default)
+            self.assertEqual((native.call_count, graph.call_count), (4, 4))
+            self.assertNotEqual(self.bench.model.source_sha256, self.bench.rig.source_sha256)
 
     def test_normal_catalog_open_uses_exact_selected_variant(self):
         summary = self.bench.open_entry("actors/alternate_rig.nif", Path(self.tmp.name) / "meshes", False)

@@ -1,10 +1,6 @@
 """A self-contained viewer built from an in-memory bench, with no network links."""
 import base64
-import json
-import shutil
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
+from browser_host import MODEL, run_browser
 from presenters.web import WebPage
 
 
@@ -27,10 +24,32 @@ def _index_dtype(kind):
 class TestWebPage(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         self.html = WebPage(self.bench).html()
+
+    def test_inserted_fields_are_never_expanded_as_markup(self):
+        for linked in (False, True):
+            text = common.PageAssets().page({"__MB_DATA__": "mesh __MB_STYLES__ __MB_SCRIPTS__"}, linked)
+            self.assertEqual(text.count("mesh __MB_STYLES__ __MB_SCRIPTS__"), 1)
+
+    def test_shared_document_import(self):
+        accepted = run_browser(self, Path(self.tmp.name), WebPage(self.bench).payload(), r"""
+(async()=>{
+  const accepted=[];
+  const check=async(file,limit=128)=>{
+    try { accepted.push(await readDocument(file,limit)); }
+    catch { accepted.push(null); }
+  };
+  for (const value of ['[{"x":1},{"x":"{} : []"}]', '{"x":{"x":2}}',
+                      '{"a":[{"x":0,"\\u0078":1}]}','{"x":1e999}'])
+    await check(new Blob([value]));
+  await check(new Blob([new Uint8Array([34,255,34])]));
+  await check(new Blob(['"123"']),4);
+  console.log(JSON.stringify(accepted));
+})();
+""", modules=MODEL)
+        self.assertEqual(accepted, [[{"x": 1}, {"x": "{} : []"}], {"x": {"x": 2}}, None, None, None, None])
 
     def test_is_a_page_with_canvas(self):
         self.assertIsInstance(self.html, str)
@@ -96,7 +115,6 @@ class TestWebPage(unittest.TestCase):
                 np.testing.assert_array_equal(_chunk_tris(chunk), tris)
 
     def test_browser_deformation_preserves_offsets_below_the_legacy_quantum(self):
-        from test_workspace_integration import run_browser
 
         shape = common.grid("body", 2, 2)
         lossy = common.morph("Fine", "body", [0, 1], [(1., 0., 0.), (0., 0., -0.000002)])
@@ -131,7 +149,6 @@ console.log(JSON.stringify([...browser.deformed('body')]));
         import shlex
 
         import mb
-        from test_workspace_integration import run_browser
 
         centre = (-1.23567, 0.023456, 3.45678)
         self.bench.view.focus_on(centre, 4.56789)
@@ -179,16 +196,11 @@ console.log(JSON.stringify({custom: input.custom, untyped: input.untyped, named:
                 self.assertEqual(replay.view_state(precise=True)["focus"], wanted)
                 self.assertFalse((Path(self.tmp.name) / "invalid.png").exists())
 
-    @unittest.skipUnless(shutil.which("node"), "Node executes the actual browser facade")
     def test_morph_overflow_keeps_sliders_and_geometry(self):
         self.bench.set_slider("Wide", 0.25)
         payload = WebPage(self.bench).payload()
-        scripts = ("core", "shapes", "view", "placements", "body_slots", "bench", "addon_session")
-        source = """
+        run_browser(self, self.tmp.name, payload, """
 const assert = require('node:assert/strict');
-const raw = require('node:fs').readFileSync(0, 'utf8');
-const document = {getElementById: () => ({textContent: raw})};
-""" + "\n".join(common.script(name + ".js").read_text(encoding="utf8") for name in scripts) + """
 const browser = new BenchMirror(DATA);
 assert.equal(browser.deformed('body')[0], browser.shape('body').base[0] + 0.25);
 browser.set_slider('Up', 2e38);
@@ -207,12 +219,8 @@ assert.deepEqual(browser.set_sliders({Up: '0', Wide: '0', Tip: 9e37}), {Tip: 9e3
 assert.ok(browser.deformed('body').every(Number.isFinite));
 assert.deepEqual(browser.reset_sliders(), {});
 for (const shape of browser.shapes.values()) assert.deepEqual(shape.pos, shape.base);
-"""
-        script = Path(self.tmp.name) / "morph-validation.cjs"
-        script.write_text(source, encoding="utf8")
-        run = subprocess.run([shutil.which("node"), str(script)], input=json.dumps(payload),
-                             capture_output=True, text=True, encoding="utf8", timeout=20)
-        self.assertEqual(run.returncode, 0, run.stderr)
+console.log("true");
+""", modules=(*MODEL, "addon_session.js"))
 
     def test_save(self):
         path = Path(self.tmp.name) / "out" / "page.html"
@@ -246,8 +254,7 @@ class TestWebPageColliders(unittest.TestCase):
     - and the state of the layer comes from view_state()."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_without_skeleton(self):

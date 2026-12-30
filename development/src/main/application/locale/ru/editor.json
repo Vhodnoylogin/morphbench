@@ -235,5 +235,6 @@
   "page.ppbDetached": "за пределами физического мира ячейки",
   "page.ppbTransient": "смена кадра или состояния",
   "page.ppbInputGap": "нет актуального входа анимации",
-  "page.ppbNoReading": "неполные данные PPB или Havok"
+  "page.ppbNoReading": "неполные данные PPB или Havok",
+  "page.edDuplicateKey": "Ключ JSON «%(key)s» указан повторно."
 }

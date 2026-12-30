@@ -12,6 +12,7 @@ The path to the game comes from the registry: Bethesda installers write it into
 from __future__ import annotations
 
 import ctypes
+from hashlib import file_digest
 import os
 import sys
 import time
@@ -41,6 +42,17 @@ _USVFS = ("usvfs_x64.dll", "usvfs_x86.dll")
 _SYNCHRONIZE = 0x00100000
 _WAIT_TIMEOUT = 0x00000102
 _INFINITE = 0xFFFFFFFF
+
+
+def sibling(path: Path, filename: str) -> Path | None:
+    """A VFS directory listing preserves provider casing even for virtual files."""
+    if filename:
+        try:
+            wanted = filename.lower()
+            return next((path.parent / name for name in os.listdir(path.parent) if name.lower() == wanted), None)
+        except OSError:
+            pass
+    return None
 
 
 def dir_exists(path) -> bool:
@@ -97,6 +109,19 @@ def wait_process(pid: int, poll: float = 1.0) -> None:
                 ctypes.windll.kernel32.CloseHandle(handle)
     while process_alive(pid):
         time.sleep(max(0.1, float(poll)))
+
+
+def file_sha256(path) -> str:
+    """Hash bytes seen through the current filesystem, including MO2 virtual files."""
+    with open(path, "rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def verify_source(path, digest, *, message="workspace.stale"):
+    """Reopen by name to detect changes during import and before exporting a recipe."""
+    if file_sha256(path) != digest:
+        from .i18n import t
+        raise ValueError(t(message, file=Path(path).name))
 
 
 def same_file(a, b) -> bool:

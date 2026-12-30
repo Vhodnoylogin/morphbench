@@ -5,19 +5,18 @@ implementation and never imports it. Parsing and byte layout live here; rigid-tr
 validation and all editable state are reached through the MorphBench facade.
 """
 from __future__ import annotations
-import json
-import os
-from pathlib import Path
 import re
 import struct
+from ..common import documents
+from ..common.documents import MAX_BYTES, write_new
 from ..common.i18n import t
+from ..common.numbers import float32
 
 RIG = "skyrimvr-humanoid-v1"
 UNITS = "skyrim-engine-unit"
 AXES = "right-handed-z-up"
 HANDS = {"left": 1, "right": 2}
 CONTENTS = {"weapon": 1, "shield": 2, "torch": 4, "potion": 8, "food": 16, "tool": 32, "other": 64}
-MAX_BYTES = 1024 * 1024
 LIMITS = {"count": 256, "coordinate": 1000000, "rotationTolerance": 0.0001}
 
 
@@ -49,10 +48,7 @@ def categories(values, choices, field):
 def number(value, field):
     if type(value) not in (int, float) or not -1000000 <= value <= 1000000:
         refuse(field)
-    try:
-        return struct.unpack("<f", struct.pack("<f", value))[0]
-    except (OverflowError, struct.error):
-        refuse(field)
+    return float32(value)
 
 
 def vector(value, count, field):
@@ -153,33 +149,4 @@ def package(bench):
 
 
 def read_project(path):
-    with open(path, "rb") as stream:
-        data = stream.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        refuse("file size")
-    def pairs(items):
-        value = {}
-        for key, item in items:
-            if key in value:
-                refuse("duplicate JSON field")
-            value[key] = item
-        return value
-    try:
-        return json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
-                          parse_constant=lambda value: refuse(value))
-    except (UnicodeError, json.JSONDecodeError):
-        refuse("JSON")
-
-
-def write_new(path, data, inputs=()):
-    target = Path(path)
-    canonical = lambda value: os.path.normcase(os.path.abspath(os.path.normpath(value)))
-    if any(canonical(target) == canonical(item) for item in inputs if item):
-        raise ValueError(t("slots.overwrite", path=target))
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with open(target, "xb") as stream:
-            stream.write(data)
-    except FileExistsError:
-        raise ValueError(t("slots.exists", path=target)) from None
-    return str(target)
+    return documents.read_project(path, error="slots.invalid")

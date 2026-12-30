@@ -23,7 +23,6 @@ from __future__ import annotations
 import io
 import errno
 import json
-import math
 import os
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -37,19 +36,16 @@ import uuid
 import zipfile
 import zlib
 
+from ..config import DEFAULTS
+from ..common.documents import unique_keys
+from ..common.numbers import is_number
 from ..common.i18n import t
+from .error import AddonError
+from .state import decode_state, state_limits, validate_state
 
 
 API_VERSION = 1
-# Callers can supply settings from Config; these defaults also support standalone use.
-DEFAULT_LIMITS = {
-    "maxArchiveBytes": 16 * 1024 * 1024,
-    "maxFiles": 256,
-    "maxFileBytes": 4 * 1024 * 1024,
-    "maxTotalBytes": 16 * 1024 * 1024,
-    "maxCompressionRatio": 200,
-    "maxManifestBytes": 64 * 1024,
-}
+DEFAULT_LIMITS = DEFAULTS["addonLimits"].copy()
 _MIME = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -69,12 +65,17 @@ _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 
 
-class AddonError(ValueError):
-    """An actionable registry error with a stable machine-readable code."""
-
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
+def package_limits(limits):
+    """Resolve partial overrides before reading a ZIP, including HTTP uploads."""
+    values = DEFAULT_LIMITS.copy()
+    if limits is not None:
+        if not isinstance(limits, Mapping) or set(limits) - values.keys():
+            raise AddonError("invalidLimits", t("err.addonLimits"))
+        values.update(limits)
+    for key, value in values.items():
+        if not is_number(value) or value <= 0 or (key != "maxCompressionRatio" and not isinstance(value, int)):
+            raise AddonError("invalidLimits", t("err.addonLimits"))
+    return values
 
 
 def _storage_error():
@@ -90,73 +91,6 @@ def _registry_io(identifier=None):
         if identifier is not None and isinstance(error, FileNotFoundError):
             raise AddonError("notFound", t("err.addonMissing", id=identifier)) from None
         raise _storage_error() from None
-
-
-def state_limits(max_bytes: int, max_depth: int) -> dict:
-    limits = {"maxBytes": max_bytes, "maxDepth": max_depth}
-    if any(type(value) is not int or value <= 0 for value in limits.values()):
-        raise AddonError("invalidLimits", t("err.addonLimits"))
-    return limits
-
-
-def validate_state(value, *, max_bytes: int, max_depth: int):
-    """Validate structure/depth and detach; decode_state bounds exact wire bytes."""
-    limits = state_limits(max_bytes, max_depth)
-    ancestors = set()
-
-    def check(item, depth):
-        if depth > limits["maxDepth"]:
-            raise AddonError("limitExceeded", t("err.addonParams"))
-        if item is None or type(item) in (str, bool):
-            return
-        if type(item) in (int, float):
-            try:
-                if math.isfinite(item):
-                    return
-            except OverflowError:
-                pass
-        if type(item) in (list, dict) and id(item) not in ancestors:
-            ancestors.add(id(item))
-            try:
-                if type(item) is dict:
-                    if any(type(key) is not str for key in item):
-                        raise AddonError("invalidState", t("err.addonParams"))
-                    children = item.values()
-                else:
-                    children = item
-                for child in children:
-                    check(child, depth + 1)
-                return
-            finally:
-                ancestors.remove(id(item))
-        raise AddonError("invalidState", t("err.addonParams"))
-
-    try:
-        check(value, 0)
-        data = json.dumps(value, ensure_ascii=False, allow_nan=False,
-                          separators=(",", ":")).encode("utf-8")
-    except (ValueError, UnicodeError, RecursionError) as error:
-        if isinstance(error, AddonError):
-            raise
-        raise AddonError("invalidState", t("err.addonParams")) from None
-    return json.loads(data)
-
-
-def decode_state(data: str, *, max_bytes: int, max_depth: int):
-    """Bound and decode the exact JSON text, independent of encoder formatting."""
-    if type(data) is not str:
-        raise AddonError("invalidState", t("err.addonParams"))
-    try:
-        size = len(data.encode("utf-8"))
-    except UnicodeError:
-        raise AddonError("invalidState", t("err.addonParams")) from None
-    if size > state_limits(max_bytes, max_depth)["maxBytes"]:
-        raise AddonError("limitExceeded", t("err.addonParams"))
-    try:
-        value = json.loads(data)
-    except (ValueError, RecursionError):
-        raise AddonError("invalidState", t("err.addonParams")) from None
-    return validate_state(value, max_bytes=max_bytes, max_depth=max_depth)
 
 
 def _path(value: str) -> str:
@@ -189,15 +123,8 @@ def _no_link(path: Path) -> os.stat_result:
 
 
 def _json(data: bytes):
-    def unique(pairs):
-        obj = {}
-        for key, value in pairs:
-            if key in obj:
-                raise ValueError(key)
-            obj[key] = value
-        return obj
     try:
-        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     except RecursionError:
         raise ValueError() from None
 
@@ -212,23 +139,7 @@ class AddonRegistry:
     """
 
     def __init__(self, folder, limits=None):
-        self.limits = dict(DEFAULT_LIMITS)
-        if limits is not None:
-            try:
-                if not isinstance(limits, Mapping) or set(limits) - set(self.limits):
-                    raise ValueError()
-                self.limits.update(limits)
-            except (TypeError, ValueError):
-                raise AddonError("invalidLimits", t("err.addonLimits")) from None
-        for key, value in self.limits.items():
-            try:
-                valid = (not isinstance(value, bool) and isinstance(value, (int, float))
-                         and math.isfinite(value) and value > 0
-                         and (key == "maxCompressionRatio" or isinstance(value, int)))
-            except OverflowError:
-                valid = False
-            if not valid:
-                raise AddonError("invalidLimits", t("err.addonLimits"))
+        self.limits = package_limits(limits)
         try:
             self.folder = Path(folder).resolve()
         except (TypeError, ValueError, OSError):

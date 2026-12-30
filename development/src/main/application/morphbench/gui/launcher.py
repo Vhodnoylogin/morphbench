@@ -12,7 +12,8 @@ import threading
 import time
 from pathlib import Path
 
-from .. import Config, MorphBench
+from .. import MorphBench
+from ..config import Config, positive_limit
 from ..common.i18n import t, use
 from .serve import ServerLink, WebServer
 
@@ -38,11 +39,6 @@ def initial_root(explicit, status, remembered):
     return status.get("root") or remembered or ""
 
 
-def positive_limit(cfg, key, default, maximum):
-    value = cfg.get(key, default)
-    return value if type(value) is int and 0 < value <= maximum else default
-
-
 class LauncherSession:
     """Own exactly the server created here; closing never stops another session.
 
@@ -61,8 +57,8 @@ class LauncherSession:
         self._owned = None
         self._closed = False
         self._lock = threading.Lock()
-        self.max_log_chars = positive_limit(cfg, "launcherLogMaxChars", 200000, 10000000)
-        self._timeout = positive_limit(cfg, "launcherHttpTimeoutMs", 30000, 3600000) / 1000
+        self.max_log_chars = positive_limit(cfg, "launcherLogMaxChars")
+        self._timeout = positive_limit(cfg, "launcherHttpTimeoutMs") / 1000
         self._link = link_factory(cfg["serveHost"], cfg["servePort"], timeout=self._timeout)
         self._remembered_path = self.home / "morphbench.launcher.json"
         try:
@@ -158,10 +154,9 @@ class LauncherSession:
         elif self._link.probe() == "ours":
             # This is the explicit Stop action, never automatic window cleanup.
             self._link.shutdown()
-            deadline = time.monotonic() + positive_limit(
-                self.cfg, "launcherStopWaitMs", 5000, 3600000) / 1000
+            deadline = time.monotonic() + positive_limit(self.cfg, "launcherStopWaitMs") / 1000
             while time.monotonic() < deadline and self._link.probe() != "free":
-                time.sleep(positive_limit(self.cfg, "launcherWindowPollMs", 100, 60000) / 1000)
+                time.sleep(positive_limit(self.cfg, "launcherWindowPollMs") / 1000)
         return self.status()
 
     def open_page(self):

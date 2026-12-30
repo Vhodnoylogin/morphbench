@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -32,6 +33,37 @@ def op(kind, **kwargs):
 
 
 class TestFieldEditor(unittest.TestCase):
+    def test_sparse_read_does_not_expand_mutate_or_treat_tiny_offsets_as_zero(self):
+        edit = editor()
+        ids = np.array([14, 4, 1], np.uint16)
+        vectors = np.array([[0, 0, 1e-8], [0, 0, 0], [2, 0, 0]], np.float32)
+        edit.base["Body"]["Size"] = Morph("Size", "Body", ids, vectors)
+        with patch("morphbench.morphs.fields.dense", side_effect=AssertionError):
+            out = edit.get("Body", "Size")
+        self.assertEqual(out["indices"], [1, 14])
+        self.assertEqual(out["deltas"], [2, 0, 0, 0, 0, float(np.float32(1e-8))])
+        out["indices"].clear()
+        out["deltas"][0] = 3
+        np.testing.assert_equal(ids, [14, 4, 1])
+        np.testing.assert_equal(edit.delta("Body", "Size")[ids], vectors)
+
+    def test_all_field_readers_reject_invalid_rows(self):
+        from morphbench.morphs import MorphSet
+        from morphbench.morphs.fields import preview_source
+        edit = editor()
+        library = MorphSet("fields.tri", "TRIP", edit.base)
+        edit.model.source_sha256 = library.source_sha256 = "a"*64
+        self.assertTrue(preview_source(edit.model, library))
+        for indices, vectors in [([0, 0], np.zeros((2, 3))), ([0, 15], np.ones((2, 3))),
+                                 ([-1], np.ones((1, 3))), ([1.], np.zeros((1, 3))),
+                                 ([0], np.ones((1, 2))), ([0], np.full((1, 3), np.inf))]:
+            with self.subTest(indices=indices):
+                edit.base["Body"]["Size"] = Morph("Size", "Body", np.array(indices), vectors)
+                for read in (edit.get, edit.delta):
+                    with self.assertRaises(ValueError):
+                        read("Body", "Size")
+                self.assertIsNone(preview_source(edit.model, library))
+
     def test_weld_lock_and_taper(self):
         edit = editor()
         w = edit.meshes["Body"].mask({})

@@ -6,11 +6,11 @@ import io
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import unittest
 from unittest import mock
 import numpy as np
 import common
+from browser_host import run_slots
 import mb
 from morphbench import MorphBench
 from presenters import body_slots
@@ -245,31 +245,7 @@ console.log(JSON.stringify({state,meshes,frame,preset,migrated,rejected,cleared:
         self.assertEqual(result["cleared"], self.bench.slots_variants())
 
     def run_js(self, payload, code, **values):
-        root = common.ROOT
-        scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js", "slots_panel.js", "app.js"]
-        source = r'''
-const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
-class Element {
-  constructor(tag){this.tag=tag;this.children=[];this.style={};this.value="";this.checked=false;this._text="";this.events={};}
-  setAttribute(key,value){this[key]=String(value);}
-  addEventListener(name,callback){this.events[name]=callback;}
-  appendChild(child){this.children.push(child);return child;}
-  set textContent(value){this._text=String(value);this.children=[];}
-  get textContent(){return this._text;}
-  fire(name){if(this.events[name])this.events[name]();}
-  click(){this.fire("click");}
-  remove(){}
-}
-const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),activeElement:null,
-  createElement:(tag)=>new Element(tag),createTextNode:(text)=>({textContent:text}),body:new Element("body")};
-'''
-        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
-        script = Path(self.tmp.name) / "variant-mirror.cjs"
-        script.write_text(source + "\n" + code, encoding="utf-8")
-        process = subprocess.run([shutil.which("node"), str(script)], input=json.dumps({"payload": payload, **values}),
-                                 text=True, capture_output=True, timeout=20)
-        self.assertEqual(process.returncode, 0, process.stderr)
-        return json.loads(process.stdout)
+        return run_slots(self, payload, code, **values)
 
     @unittest.skipUnless(shutil.which("node"), "Node executes the actual SlotsPanel")
     def test_actual_panel_actions_and_recovery(self):

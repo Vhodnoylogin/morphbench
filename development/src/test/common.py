@@ -53,10 +53,16 @@ PHYSICS_KERNEL = ("geometry.js", "contact.js", "limits.js", "physics_workspace.j
 PHYSICS_SCRIPTS = (*PHYSICS_KERNEL, "capsules.js", "editor.js")
 
 
+def temporary(test):
+    """Register cleanup immediately, including on a failed setUp."""
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    return folder
+
+
 def physics_kernel(test):
     """Load the same numeric modules in Node as in the real page, without a DOM."""
-    directory = tempfile.TemporaryDirectory()
-    test.addCleanup(directory.cleanup)
+    directory = temporary(test)
     bundle = Path(directory.name) / "physics.cjs"
     source = "\n".join(script(name).read_text(encoding="utf-8") for name in ("core.js", *PHYSICS_KERNEL))
     bundle.write_text("const PhysicsWorkspaceMirror = (function(document){\n" + source +

@@ -41,8 +41,7 @@ def unit(v) -> np.ndarray:
 class TestViewStateLight(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.view = ViewState(common.config(self.tmp.name))
 
     def test_mode_from_config(self):
@@ -171,8 +170,7 @@ class TestFacadeLight(unittest.TestCase):
     """The facade's methods are the ones ViewState has, and they return as_dict() of the state."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_methods_return_view_state(self):
@@ -213,8 +211,7 @@ class TestRasterLight(unittest.TestCase):
     SIZE = 64
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
 
     def build(self, **overrides):
         return common.bench(self.tmp.name, common.model(common.cube("cube")), None,
@@ -230,6 +227,26 @@ class TestRasterLight(unittest.TestCase):
 
     def brightness(self, bench) -> float:
         return float(self.body_pixels(bench).mean())
+
+    def test_depth_ties_clipping_and_overlay_order_across_batches(self):
+        from unittest.mock import patch
+        raster = Raster(self.build(shading="smooth"))
+        raster._screen = lambda v: v.T
+        raster._lit = lambda v: np.ones(len(v), np.float32)
+        # A blue triangle is farther than red, then tied with green. Neither
+        # occurrence should contribute, even across a batch boundary.
+        xy = ((-2, -2), (10, -2), (-2, 10))
+        verts = np.array([(x, y, z) for z in (2, 3, 1, 1) for x, y in xy], np.float32)
+        colours = np.eye(3, dtype=np.float32)[[0, 2, 1, 2]].repeat(3, axis=0)
+        tris = np.vstack(([0, 0, 0], np.arange(12).reshape(4, 3)))
+        for batch in (7, 1024):
+            for alpha, expected in ((1, [0, 1, 0]), (0.5, [0.25, 0.5, 0])):
+                colour = np.zeros((3, 3, 3), np.float32)
+                zbuf = np.full((3, 3), np.inf, np.float32)
+                with patch(Raster.__module__ + "._SAMPLE_BATCH", batch):
+                    raster._paint(colour, zbuf, verts, verts, tris, colours, alpha)
+                np.testing.assert_allclose(colour, np.broadcast_to(expected, colour.shape), atol=1e-6)
+                np.testing.assert_allclose(zbuf, 1, atol=1e-6)
 
     def front_back(self, bench) -> tuple[float, float]:
         bench.preset("front")

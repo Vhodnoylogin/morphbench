@@ -189,6 +189,7 @@ python mb.py strain body.nif --slider CLAWTorsoBreastSize=1 --slider CLAWTorsoCh
 
 ```
 python mb.py strain body.nif --pairs --by gain --top 20
+python mb.py strain body.nif --pairs --only ArmsFore --only ArmsBiceps
 ```
 
 | Option | Takes | What it does |
@@ -198,6 +199,7 @@ python mb.py strain body.nif --pairs --by gain --top 20
 | `--threshold` | a number | the stretch at which an edge counts as torn; `strainThreshold` (0.25) by default |
 | `--slider` | `NAME=NUMBER` | a value in the set; repeat the key for each slider. `--morph` and `--amount` do not apply in this mode |
 | `--pairs` | — | walk every pair of non-empty sliders at `--amount` |
+| `--only` | slider name | Restrict the search to these exact names. Repeat for each slider. |
 | `--top` | a number | how many of the worst pairs to show; `10` by default, `0` for all of them |
 | `--by` | `max` or `gain` | how the pairs are ordered: by the strain together, or by what the pair adds over the worse of the two alone |
 
@@ -218,11 +220,13 @@ within `sliderRange`, to a precision of `budgetResolution`.
 
 ```
 python mb.py budget body.nif --threshold 0.25
+python mb.py budget body.nif --only ArmsFore
 ```
 
 | Option | Takes | What it does |
 |---|---|---|
 | `--threshold` | a number | the strain threshold; `strainThreshold` by default |
+| `--only` | slider name | Restrict the search to these exact names. Repeat for each slider. |
 
 This turns "the amplitudes are deliberately overblown, we will pull them back later" into a
 table of numbers. The tearing sliders come first, by increasing limit — that is the order

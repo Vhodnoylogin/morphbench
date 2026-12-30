@@ -9,7 +9,6 @@ out from the original vertices instead of the deformed ones.
 """
 import os
 import sys
-import tempfile
 import unittest
 
 import numpy as np
@@ -101,8 +100,7 @@ class TestFacadeNormals(unittest.TestCase):
     RAISED = 5          # vertex (1, 1): the Bump morph lifts it
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         ms = common.morph_set(common.morph("Bump", "body", [self.RAISED], [(0.0, 0.0, 2.0)]))
         self.bench = common.bench(self.tmp.name, common.model(common.grid("body", self.NX, self.NY)), ms)
 

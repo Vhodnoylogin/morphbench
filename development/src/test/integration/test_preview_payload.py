@@ -33,8 +33,7 @@ class TestPreviewPayload(unittest.TestCase):
     """Real HTTP/catalogue/facade paths, replacing only the native file read."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.enterContext(mo2(False))
         self.cfg = common.config(self.tmp.name, imageWidth=64, imageHeight=64)
         self.root = Path(self.tmp.name) / "catalog"
@@ -130,6 +129,26 @@ class TestPreviewPayload(unittest.TestCase):
         self.assertEqual(self.opens[1].sliders(), {})
         self.assertEqual(self.preview(name=HUMAN)["sliders"], {})
         self.assertIsNot(self.opens[0], self.opens[2])
+        self.unchanged()
+
+    def test_named_pair_reads_each_model_without_walking_the_same_tree_again(self):
+        catalog = next(iter(self.original["catalogs"].values()))
+        with mock.patch.object(type(catalog), "rescan", side_effect=AssertionError("unexpected scan")):
+            self.preview(name=HUMAN)
+            self.preview(name=HUMAN)
+        self.assertEqual(len(self.opens), 2)
+        self.assertIsNot(self.opens[0].model, self.opens[1].model)
+        self.unchanged()
+
+    def test_named_preview_recovers_from_changed_catalogue_without_replacing_it(self):
+        fresh = "meshes/new/body_1.nif"
+        add_mesh(self.root, fresh)
+        self.preview(name=fresh)
+        find_tri(self.root / WOLF).unlink()
+        self.preview(name=WOLF, expect=404)
+        (self.root / HUMAN).unlink()
+        self.preview(name=HUMAN, expect=404)
+        self.assertEqual(len(self.opens), 1)
         self.unchanged()
 
     def test_index_and_optional_root_use_only_the_preview_catalogue(self):

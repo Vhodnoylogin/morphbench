@@ -4,107 +4,12 @@ from __future__ import annotations
 from functools import cached_property
 from hashlib import sha256
 from math import isfinite
-from sys import float_info
 
 import numpy as np
 
 from ..common.i18n import t
-
-
-def number(value, *, low=-np.inf, high=np.inf):
-    if (type(value) not in (int, float) or abs(value) > float_info.max
-            or not isfinite(value) or not low <= value <= high):
-        raise ValueError(t("fields.number"))
-    return float(value)
-
-
-def vector(values):
-    if not isinstance(values, list) or len(values) != 3:
-        raise ValueError(t("fields.vector"))
-    return np.array([number(value) for value in values])
-
-
-def keys(obj, required, optional=()):
-    if not isinstance(obj, dict) or set(required) - obj.keys() or obj.keys() - set(required) - set(optional):
-        raise ValueError(t("fields.parameter"))
-
-
-def _ease(t):
-    t = np.clip(t, 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def _falloff(distance, radius, feather):
-    if feather == 0:
-        return (distance <= radius).astype(float)
-    return _ease((radius - distance) / (radius * feather))
-
-
-def axis(points, start, end, mirror=False):
-    """Use the reflected axis on the opposite side. Reflect the vector back as well."""
-    a, b = vector(start), vector(end)
-    direction = b - a
-    length = np.linalg.norm(direction)
-    if not isfinite(length) or length < 1e-8:
-        raise ValueError(t("fields.axis"))
-    direction /= length
-    relative = points.copy()
-    if mirror:
-        flip = relative[:, 0] * (a[0] + b[0]) < 0
-        relative[flip, 0] *= -1
-    relative -= a
-    along = relative @ direction
-    radial = relative - along[:, None] * direction
-    if mirror:
-        radial[flip, 0] *= -1
-        radial[points[:, 0] == 0, 0] = 0
-    return radial, along, length
-
-
-def spatial_mask(points, spec):
-    """Paint and erase soft dabs, optionally restricted to a tapered axis interval."""
-    keys(spec, (), ("axis", "strokes", "mirror", "protect", "fade", "invert"))
-    for key in ("mirror", "invert"):
-        if key in spec and type(spec[key]) is not bool:
-            raise ValueError(t("fields.boolean"))
-    mirror = spec.get("mirror", False)
-    mask = np.ones(len(points))
-    if "axis" in spec:
-        band = spec["axis"]
-        keys(band, ("start", "end", "radius"), ("feather", "ramp"))
-        radial, along, length = axis(points, band["start"], band["end"], mirror)
-        radius = number(band["radius"], low=1e-8)
-        feather = number(band.get("feather", .5), low=0, high=1)
-        ramp = number(band.get("ramp", .25), low=0, high=.5)
-        mask *= _falloff(np.linalg.norm(radial, axis=1), radius, feather)
-        mask *= _falloff(np.abs(along - length / 2), length / 2, 2 * ramp)
-    if "strokes" in spec:
-        strokes = spec["strokes"]
-        if not isinstance(strokes, list) or not strokes:
-            raise ValueError(t("fields.strokes"))
-        paint = np.ones(len(points)) if isinstance(strokes[0], dict) and strokes[0].get("erase") else np.zeros(len(points))
-        for stroke in strokes:
-            keys(stroke, ("points", "radius"), ("feather", "erase", "opacity"))
-            radius = number(stroke["radius"], low=1e-8)
-            feather = number(stroke.get("feather", .7), low=0, high=1)
-            strength = number(stroke.get("opacity", 1.), low=0, high=1)
-            erase = stroke.get("erase", False)
-            if type(erase) is not bool or not isinstance(stroke["points"], list) or not stroke["points"]:
-                raise ValueError(t("fields.stroke"))
-            coverage = np.zeros(len(points))
-            for point in stroke["points"]:
-                center = vector(point)
-                delta = points - center
-                if mirror:
-                    delta[:, 0] = np.abs(points[:, 0]) - abs(center[0])
-                dist = np.sqrt(np.einsum("ij,ij->i", delta, delta))
-                np.maximum(coverage, _falloff(dist, radius, feather), out=coverage)
-            if erase:
-                paint *= 1 - strength * coverage
-            else:
-                np.maximum(paint, strength * coverage, out=paint)
-        mask *= paint
-    return 1 - mask if spec.get("invert") else mask
+from ..common.mesh import face_vectors, indexed_rows, triangle_edges
+from .mask import _BrushIndex, _ease, axis, keys, number, spatial_mask, vector
 
 
 def fingerprint(vertices, faces):
@@ -126,16 +31,13 @@ class FieldMesh:
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
         self._distances = {}
+        self._brushes = {}
         self.identity = fingerprint(v, self.faces)
 
     @cached_property
     def weld(self):
-        positions, ids = np.unique(self.points.round(3), axis=0, return_inverse=True)
-        ids = ids.ravel()
-        faces = ids[self.faces]
-        edges = np.concatenate([faces[:, [i, (i+1) % 3]] for i in range(3)])
-        edges = edges[edges[:, 0] != edges[:, 1]]
-        edges, uses = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+        positions, ids = indexed_rows(self.points.round(3))
+        edges, uses = triangle_edges(ids[self.faces], counts=True)
         return positions, ids, edges, np.unique(edges[uses == 1])
 
     def boundary(self, protection):
@@ -154,7 +56,8 @@ class FieldMesh:
         # Reference vertices and the two boundary selections are immutable.
         # A slider drag can reuse distances even when the fade width changes.
         if protection not in self._distances:
-            anchors = np.unique(self.points[protected].round(3), axis=0)
+            positions, ids, _, _ = self.weld
+            anchors = positions[np.unique(ids[protected])]
             distances = np.full(len(self.points), np.inf)
             for anchor in anchors:
                 diff = self.points - anchor
@@ -163,7 +66,7 @@ class FieldMesh:
         return self._distances[protection]
 
     def mask(self, spec):
-        mask = spatial_mask(self.points, spec)
+        mask = spatial_mask(self.points, spec, brushes=self._brushes)
         protection = spec.get("protect", "boundary")
         protected = self.boundary(protection)
         fade = number(spec.get("fade", 0.), low=0)
@@ -190,11 +93,7 @@ class FieldMesh:
 
     def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None, visible=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""
-        def normals(points):
-            a, b, c = points[self.faces].transpose(1, 0, 2)
-            return np.cross(b - a, c - a)
-
-        n0, n1 = normals(before), normals(after)
+        n0, n1 = face_vectors(before, self.faces), face_vectors(after, self.faces)
         dot = np.einsum("ij,ij->i", n0, n1)
         inverted = np.flatnonzero(dot < 0)
         collapsed = np.flatnonzero((np.linalg.norm(n0, axis=1) > 1e-10)
@@ -231,7 +130,7 @@ class FieldMesh:
         keep = (np.linalg.norm(ends - origin, axis=2) <= radius).all(axis=1)
         ends = ends[keep]
         # Half-open cuts can share a complete edge in a plane tangent to a ridge.
-        _, ids = np.unique(ends.reshape(-1, 3).round(5), axis=0, return_inverse=True)
+        _, ids = indexed_rows(ends.reshape(-1, 3).round(5))
         pairs = np.sort(ids.reshape(-1, 2), axis=1)
         unique, indices = np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0, return_index=True)
         segments = ends[pairs[:, 0] != pairs[:, 1]][indices]

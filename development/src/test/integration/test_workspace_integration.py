@@ -8,8 +8,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import tempfile
 import unittest
 from unittest import mock
 import urllib.error
@@ -18,6 +16,7 @@ import urllib.request
 import numpy as np
 
 import common
+from browser_host import run_browser
 import mb
 from morphbench import MorphBench
 from morphbench.colliders import ColliderSet
@@ -45,23 +44,6 @@ def make_bench(cfg):
     return bench
 
 
-def run_browser(test, temporary, payload, code, **values):
-    if not shutil.which("node"):
-        raise unittest.SkipTest("Node executes the actual browser facade")
-    scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js",
-               *common.PHYSICS_SCRIPTS, "addon_preview_host.js", "addon_exports.js"]
-    source = "const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n"
-    source += "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})};\n"
-    source += "\n".join(common.script(filename).read_text(encoding="utf-8") for filename in scripts)
-    script = Path(temporary) / "workspace-parity.cjs"
-    script.write_text(source + "\n" + code, encoding="utf-8")
-    process = subprocess.run([shutil.which("node"), str(script)],
-                             input=json.dumps({"payload": payload, **values}),
-                             text=True, encoding="utf-8", capture_output=True, timeout=20)
-    test.assertEqual(process.returncode, 0, process.stderr)
-    return json.loads(process.stdout)
-
-
 def two_material_skeleton(cfg, root):
     """Native bundle whose members have distinct materials and unmistakable geometry."""
     pynifly = common.load_pynifly(cfg)
@@ -86,8 +68,7 @@ def two_material_skeleton(cfg, root):
 
 class TestWorkspaceCli(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root)
 
@@ -238,8 +219,7 @@ console.log(JSON.stringify({weight:bench.physics_state().previewWeight}));
 
 class TestWorkspaceHttp(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root, collidersFollowParts=False)
         self.bench = make_bench(self.cfg)
@@ -272,6 +252,14 @@ class TestWorkspaceHttp(unittest.TestCase):
         code, _, result = self.request("/api/workspace")
         self.assertEqual(code, 200, result)
         return result
+
+    def test_duplicate_json_key_cannot_shadow_an_edit(self):
+        before = self.current()
+        for raw in (b'{"actions":[{}],"actions":[]}', b'{"actions":[{"op":"a","op":"b"}]}'):
+            code, _, result = self.request("/api/workspace", raw=raw)
+            self.assertEqual(code, 400)
+            self.assertIn("JSON", result["error"])
+        self.assertEqual(self.current(), before)
 
     def test_no_physics_workspace_get_returns_null_export(self):
         code, content_type, result = self.request("/api/workspace")
@@ -667,8 +655,7 @@ console.log(JSON.stringify({recipe:bench.workspace_recipe()}));
 @unittest.skipUnless(shutil.which("node"), "Node executes the actual browser facade")
 class TestWorkspaceBrowserParity(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name, collidersFollowParts=False)
         self.bench = make_bench(self.cfg)
 

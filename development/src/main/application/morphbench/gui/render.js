@@ -1,58 +1,48 @@
 "use strict";
 
-// ---- rendering: WebGL2, an orthographic camera, shading that matches the rasteriser -------
-// Smooth shading: the light is worked out at the vertex from its own normal and is stretched
-// along the triangle together with the colour - exactly the vcols × lit the rasteriser puts
-// together. Same formula: ambient + diffuse·max(n·L, 0) + fill·max(-n·L, 0).
-const VERTEX_SHADER = "#version 300 es\n" +
-  "precision highp float;\n" +
-  "in vec3 aPos;\n" +
-  "in vec3 aNrm;\n" +
-  "in vec3 aCol;\n" +
-  "uniform vec3 uRight, uUp, uForward, uCentre;\n" +
-  "uniform float uScale, uZc, uZr;\n" +
-  "uniform vec2 uHalf;\n" +
-  "uniform vec3 uLight;\n" +
-  "uniform float uAmbient, uDiffuse, uFill;\n" +
-  "out vec3 vWorld;\n" +
-  "out vec3 vCol;\n" +
-  "out vec3 vLit;\n" +
-  "void main() {\n" +
-  "  vec3 d = aPos - uCentre;\n" +                         // (v - centre) @ basis.T, as in the rasteriser
-  "  float x = dot(d, uRight) * uScale;\n" +
-  "  float y = dot(d, uUp) * uScale;\n" +
-  "  float z = dot(d, uForward);\n" +                       // depth: the smaller, the nearer the viewer
-  "  gl_Position = vec4(x / uHalf.x, y / uHalf.y, (z - uZc) / uZr, 1.0);\n" +
-  "  vWorld = aPos;\n" +
-  "  vCol = aCol;\n" +
-  "  float lam = dot(normalize(aNrm), uLight);\n" +
-  "  vLit = aCol * (uAmbient + uDiffuse * clamp(lam, 0.0, 1.0) + uFill * clamp(-lam, 0.0, 1.0));\n" +
-  "}\n";
+// Shared by smooth vertex shading and flat fragment shading, as in Raster._lit.
+const SHADER_LIGHT = `#version 300 es
+precision highp float;
+uniform vec3 uLight;
+uniform float uAmbient, uDiffuse, uFill;
+vec3 light(vec3 colour, vec3 normal) {
+  float lam = dot(normal, uLight);
+  return colour * (uAmbient + uDiffuse * clamp(lam, 0.0, 1.0) + uFill * clamp(-lam, 0.0, 1.0));
+}
+`;
 
-// Flat shading (shading = flat in the settings): the triangle normal comes from the screen
-// derivatives of the world position - the normal of the plane, turned towards the viewer, which
-// for front faces is the geometric normal of the rasteriser. The light is in world coordinates,
-// and so is the normal.
-const FRAGMENT_SHADER = "#version 300 es\n" +
-  "precision highp float;\n" +
-  "in vec3 vWorld;\n" +
-  "in vec3 vCol;\n" +
-  "in vec3 vLit;\n" +
-  "uniform vec3 uLight;\n" +
-  "uniform float uAmbient, uDiffuse, uFill;\n" +
-  "uniform int uFlat;\n" +
-  "uniform float uAlpha;\n" +                                    // 1.0 on the body; on capsules - colliderOpacity
-  "out vec4 outColour;\n" +
-  "void main() {\n" +
-  "  vec3 lit = vLit;\n" +
-  "  if (uFlat == 1) {\n" +
-  "    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));\n" +
-  "    if (!gl_FrontFacing) n = -n;\n" +                       // normal by the winding, as in the rasteriser
-  "    float lam = dot(n, uLight);\n" +
-  "    lit = vCol * (uAmbient + uDiffuse * clamp(lam, 0.0, 1.0) + uFill * clamp(-lam, 0.0, 1.0));\n" +
-  "  }\n" +
-  "  outColour = vec4(clamp(lit, 0.0, 1.0), uAlpha);\n" +
-  "}\n";
+const VERTEX_SHADER = SHADER_LIGHT + `
+in vec3 aPos, aNrm, aCol;
+uniform vec3 uRight, uUp, uForward, uCentre;
+uniform float uScale, uZc, uZr;
+uniform vec2 uHalf;
+out vec3 vWorld, vCol, vLit;
+void main() {
+  vec3 d = aPos - uCentre;
+  float x = dot(d, uRight) * uScale;
+  float y = dot(d, uUp) * uScale;
+  float z = dot(d, uForward);
+  gl_Position = vec4(x / uHalf.x, y / uHalf.y, (z - uZc) / uZr, 1.0);
+  vWorld = aPos;
+  vCol = aCol;
+  vLit = light(aCol, normalize(aNrm));
+}
+`;
+
+const FRAGMENT_SHADER = SHADER_LIGHT + `
+in vec3 vWorld, vCol, vLit;
+uniform int uFlat;
+uniform float uAlpha;
+out vec4 outColour;
+void main() {
+  vec3 lit = vLit;
+  if (uFlat == 1) {
+    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    lit = light(vCol, gl_FrontFacing ? n : -n);
+  }
+  outColour = vec4(clamp(lit, 0.0, 1.0), uAlpha);
+}
+`;
 
 class Renderer {
   constructor(canvas, settings) {
@@ -273,52 +263,33 @@ class Renderer {
     gl.uniform1f(this.uni.uFill, view.fill);
     gl.uniform1i(this.uni.uFlat, this.flat ? 1 : 0);
     gl.uniform1f(this.uni.uAlpha, 1.0);
-    for (const name of bench.visible_shapes()) {
-      const m = this.meshes.get(name);
-      if (!m) continue;
-      gl.bindVertexArray(m.vao);
-      gl.drawElements(gl.TRIANGLES, m.count, m.type, 0);
-    }
-    this._overlayColliders(bench);
-    this._overlaySlots(bench);
+    for (const name of bench.visible_shapes()) this._drawMesh(name);
+    this._overlay(this._colliderChunks(bench), ()=>this.colliderAlpha);
+    this._overlay(this._slotChunks(bench), chunk=>chunk.kind === "region" ? this.settings.placementOpacity : 1);
     gl.bindVertexArray(null);
-    return { scale: scale };
+    return {scale};
   }
-  // Capsules over the body - translucent, with a depth of their own: the mirror of the
-  // rasteriser's _overlay_colliders. The point is that both shells are visible at once: inside
-  // the body a capsule shows through the skin, outside it lies on the background. That is why
-  // the body's depth does not cut the capsules - the depth buffer is cleared once for the whole
-  // layer before it, and the capsules sort only against each other (the near wall hides the far
-  // one and the neighbouring capsule, not the body). The chunks go by bone, but their buffer is
-  // shared: one buffer per bone and the capsules would cut each other by drawing order instead
-  // of by depth. The body is drawn by this point, and nobody needs its depth any more. The
-  // vertex colour is one per chunk, the light is the same formula of the same shader, the
-  // opacity is uAlpha.
-  _overlayColliders(bench) {
-    const chunks = this._colliderChunks(bench);
+  _drawMesh(name) {
+    const gl = this.gl, mesh = this.meshes.get(name);
+    if (!mesh) return;
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+  }
+  _overlay(chunks, opacity) {
     if (!chunks.length) return;
     const gl = this.gl;
     gl.enable(gl.BLEND);
-    // The canvas alpha stays at one: otherwise the page would show through the capsules.
+    // Keep canvas alpha opaque. All members of one layer share a fresh depth buffer.
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.uniform1f(this.uni.uAlpha, this.colliderAlpha);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    let last = 1;
     for (const chunk of chunks) {
-      const m = this.meshes.get(chunk.name);
-      gl.bindVertexArray(m.vao);
-      gl.drawElements(gl.TRIANGLES, m.count, m.type, 0);
+      const alpha = opacity(chunk);
+      if (alpha !== last) gl.uniform1f(this.uni.uAlpha, alpha);
+      last = alpha;
+      this._drawMesh(chunk.name);
     }
-    gl.uniform1f(this.uni.uAlpha, 1.0);
+    gl.uniform1f(this.uni.uAlpha, 1);
     gl.disable(gl.BLEND);
-  }
-  _overlaySlots(bench) {
-    const chunks=this._slotChunks(bench);if(!chunks.length) return;
-    const gl=this.gl;gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    for(const chunk of chunks) {
-      gl.uniform1f(this.uni.uAlpha,chunk.kind === "region" ? this.settings.placementOpacity : 1);
-      const mesh=this.meshes.get(chunk.name);gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,mesh.type,0);
-    }
-    gl.uniform1f(this.uni.uAlpha,1);gl.disable(gl.BLEND);
   }
 }

@@ -45,12 +45,12 @@ def read_field(table, key, shape, morph, count):
     rows = table.get(key.encode("utf-8"))
     if rows is None:
         raise ValueError(t("fields.osdMissing", shape=shape, morph=morph))
-    ids = rows["index"]
-    if (count > 65536 or (len(ids) and ids.max() >= count) or len(np.unique(ids)) != len(ids)
-            or not np.isfinite(rows["xyz"]).all()):
+    if count > 65536:
         raise ValueError(t("fields.osdMismatch", shape=shape, morph=morph))
-    keep = rows["xyz"].any(axis=1)
-    return Morph(morph, shape, ids[keep], rows["xyz"][keep])
+    field = Morph(morph, shape, rows["index"], rows["xyz"])
+    field.checked_rows(count, error="fields.osdMismatch")
+    keep = field.offsets.any(axis=1)
+    return Morph(morph, shape, field.indices[keep], field.offsets[keep])
 
 
 def encode(fields):

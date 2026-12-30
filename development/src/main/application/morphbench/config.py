@@ -252,6 +252,25 @@ DEFAULTS = {
 }
 
 
+_MAXIMUMS = {
+    "launcherWindowPollMs": 60_000,
+    "launcherStopWaitMs": 3_600_000,
+    "launcherHttpTimeoutMs": 3_600_000,
+    "launcherLogMaxChars": 10_000_000,
+    "sliderPageSize": 2**53 - 1,  # JavaScript safe integer
+}
+
+
+def positive_limit(cfg, key, default=None, maximum=None):
+    """Use one fallback for missing, malformed or unrepresentable integer settings."""
+    if default is None:
+        default = DEFAULTS[key]
+    if maximum is None:
+        maximum = _MAXIMUMS.get(key)
+    value = cfg.get(key)
+    return value if type(value) is int and value > 0 and (maximum is None or value <= maximum) else default
+
+
 class Config:
     """The settings as an object, not as a dictionary scattered through the code."""
 

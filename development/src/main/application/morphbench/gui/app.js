@@ -145,66 +145,28 @@ class App {
     if (r) this.scale = r.scale;
     if(this.editorPanel) this.editorPanel.drawOverlay();
   }
-  // The cursor point in fractions of half the shorter side of the canvas, measured from the
-  // centre, right and up - out of canvas pixels, allowing for the screen density and for
-  // where the canvas sits on the page.
-  cursorFraction(e) { return ViewportDrawing.cursorFraction(this.canvas, e); }
   bindMouse() {
-    const c = this.canvas;
-    let drag = null;
-    this.startColliderDrag = (e, cap) => {
-      if(e.button!==0||this.bench.workspace_state().mode!=="colliders"||!cap||!cap.editable) return;
-      if(drag&&drag.pointerId!==e.pointerId)return;
-      e.preventDefault();
-      this.invoke("collider_select",cap.bone,cap.index);
-      drag = {button:0,pointerId:e.pointerId,x:e.clientX,y:e.clientY,collider:{bone:cap.bone,index:cap.index}};
-      c.style.cursor="grabbing";
-      try { c.setPointerCapture(e.pointerId); } catch (_) { /* keep the gesture while over the canvas */ }
+    const {canvas, bench} = this;
+    const pointer = ViewportDrawing.bind(this, {
+      reset:()=>{ this.invoke("pan", 0, 0); this.invoke("zoom", 1.0); },
+      press:e=>{
+        if (e.button !== 0 || bench.workspace_state().mode !== "colliders" || !(e.altKey || e.shiftKey)) return false;
+        const cap = this.editorPanel.pick(e);
+        if (!e.altKey) this.startColliderDrag(e, cap, true);
+        return true;
+      }
+    });
+    this.startColliderDrag = (e, cap, selected=false) => {
+      if (e.button !== 0 || bench.workspace_state().mode !== "colliders" || !cap?.editable) return;
+      if (!pointer.begin(e, (dx, dy, stop)=>{
+        if (bench.workspace_state().mode !== "colliders") return stop();
+        const basis = bench.view.basis(), [x, y] = ViewportDrawing.units(this, dx, dy);
+        const world = basis.right.map((value, i)=>value * x + basis.up[i] * y);
+        const frame = bench.collider_edit_state().bodyMatrices[cap.bone];
+        this.invoke("collider_translate", cap.bone, cap.index, editorLocalDelta(frame, world));
+      })) return;
+      if (!selected) this.invoke("collider_select", cap.bone, cap.index);
+      canvas.style.cursor = "grabbing";
     };
-    c.addEventListener("contextmenu", (e) => e.preventDefault());
-    c.addEventListener("pointerdown", (e) => {
-      if(drag&&drag.pointerId!==e.pointerId)return;
-      if(e.button===0&&this.bench.workspace_state().mode==="colliders") {
-        if(e.altKey) {this.editorPanel.pick(e);return;}
-        if(e.shiftKey) {this.startColliderDrag(e,this.editorPanel.pick(e));return;}
-      }
-      drag = { button: e.button, pointerId:e.pointerId, x: e.clientX, y: e.clientY, collider:null };
-      try { c.setPointerCapture(e.pointerId); } catch (_) { /* a pointer without capture is no great loss */ }
-    });
-    c.addEventListener("pointermove", (e) => {
-      if (!drag||drag.pointerId!==e.pointerId) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      drag.x = e.clientX; drag.y = e.clientY;
-      if(drag.button===0&&drag.collider) {
-        const state=this.bench.collider_edit_state(),selected=drag.collider;
-        if(this.bench.workspace_state().mode!=="colliders") {drag=null;c.style.cursor="";return;}
-        if(selected) {
-          const basis=this.bench.view.basis(),dpr=window.devicePixelRatio||1;
-          const world=[0,1,2].map((axis)=>(basis.right[axis]*dx-basis.up[axis]*dy)*dpr/this.scale);
-          this.invoke("collider_translate",selected.bone,selected.index,editorLocalDelta(state.bodyMatrices[selected.bone],world));
-        }
-      } else if (drag.button === 0) {
-        const k = this.bench.settings.orbitSensitivity;
-        this.invoke("orbit", rnd(dx * k, 2), rnd(dy * k, 2));
-      } else if (drag.button === 2) {
-        // Screen pixels into model units through the frame scale - and into the core by the
-        // same method the command line calls.
-        const dpr = window.devicePixelRatio || 1;
-        this.invoke("pan_by", rnd(dx * dpr / this.scale, 3), rnd(-dy * dpr / this.scale, 3));
-      }
-    });
-    const stop = (e) => { if(!drag||drag.pointerId!==e.pointerId)return;drag = null;c.style.cursor="";try { c.releasePointerCapture(e.pointerId); } catch (_) {} };
-    c.addEventListener("pointerup", stop);
-    c.addEventListener("pointercancel", stop);
-    c.addEventListener("lostpointercapture", stop);
-    // The wheel zooms towards the point under the cursor: the facade's zoom_at with the new
-    // zoom and the fractions of the frame.
-    c.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const f = this.cursorFraction(e);
-      const z = rnd(this.bench.view.zoom * Math.exp(-e.deltaY * this.bench.settings.wheelZoomRate), 3);
-      this.invoke("zoom_at", z, rnd(f[0], 3), rnd(f[1], 3));
-    }, { passive: false });
-    c.addEventListener("dblclick", () => { this.invoke("pan", 0, 0); this.invoke("zoom", 1.0); });
   }
 }

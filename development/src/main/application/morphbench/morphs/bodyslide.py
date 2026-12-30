@@ -18,7 +18,8 @@ import numpy as np
 
 from ..common.i18n import t
 from ..common.model import BodyModel
-from . import osd, _triangle_key
+from ..common.mesh import triangle_key
+from . import osd
 from .fields import FieldEditor, dense, name, number
 
 
@@ -243,7 +244,7 @@ class BodySlideProject:
             index[keep] = np.arange(len(keep))
             faces = index[original.tris]
             faces = faces[(faces >= 0).all(axis=1)]
-            if not np.array_equal(_triangle_key(actual.tris, oriented=True), _triangle_key(faces, oriented=True)):
+            if not np.array_equal(triangle_key(actual.tris, oriented=True), triangle_key(faces, oriented=True)):
                 raise ValueError(t("fields.topology", part=part))
             predicted = self.default_points(part, weight)[keep]
             error = float(np.abs(actual.verts - predicted).max(initial=0))

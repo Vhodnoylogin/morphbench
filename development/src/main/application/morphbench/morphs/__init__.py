@@ -1,267 +1,21 @@
-"""Named morphs: vertex offsets kept under the name of a slider.
+"""Load named displacements from TRIP XYZ or FRTRI face files.
 
-TRIP stores body offsets as signed integers and a float multiplier. Decode its
-XYZ block here to retain even the smallest authored displacements. PyNifly
-reads the absolute face coordinates of FRTRI.
-
-Which of the two a file holds is decided by its first bytes, not by its name: both arrive
-as `.tri`, and a file that is neither is refused by its header instead of being mis-read.
-
-The two formats do not store the same thing, and that difference is levelled out here.
-TRIP already holds offsets - a vertex number and the shift applied to it. FRTRI holds whole
-vertex clouds, one per morph, and keeps the unmoved one under the name `Basis`; the offset
-is the difference against that cloud, and a shift shorter than `frtriEpsilon` is the file's
-own rounding rather than a movement, or every vertex of the mesh would count as moved.
-
-Two things here look like mistakes and are not. A morph that moves no vertex at all is kept
-rather than dropped: it is in the file, it takes a value and it reads back, so only a tool
-that shows it can tell its owner that the slider does nothing. And a vertex number past the
-end of the shape is clipped rather than raised on: it means the morph file was built against
-a different mesh, and falling over in the middle of a report is worse than a short answer.
+The file header determines the format. Empty sliders remain addressable.
+Reports clip larger meshes while editors require complete, unique rows.
 """
 from __future__ import annotations
 
-import importlib.util
-import math
 from hashlib import file_digest
 from pathlib import Path
-from struct import error as StructError, unpack
 
 import numpy as np
 
-from ..common.bounds import vector_lengths, vertex_rows
+from .tri import _face_shape_name, _module, _read_tri, _triangle_key, _TriStream, _trip_xyz
+from .morph import Morph, _offset_rows
+from .slider_state import SliderState, select_preset_state
 from ..config import Config
-from ..common.environment import file_exists
+from ..common.environment import file_exists, verify_source
 from ..common.i18n import t
-
-
-def select_preset_state(nif, tri, valid, prior, candidate):
-    """Publish the candidate only when every gate passes, else roll back to prior."""
-    return candidate if nif == tri == valid == 1 else prior
-
-
-class SliderState:
-    """Detached staging of the complete coefficient vector."""
-
-    @staticmethod
-    def stage(session, values, replace):
-        staged = {} if replace else session.sliders()
-        if not values:
-            return staged
-        session._require_morphs()
-        names = _unordered_names(session.morph_set, values)
-        for name, value in values.items():
-            if name not in names:
-                raise KeyError(t("core.noSlider", name=name))
-            try:
-                amount = float(value)
-            except (TypeError, ValueError, OverflowError):
-                raise ValueError(t("core.invalidSliderValue", name=name)) from None
-            if not math.isfinite(amount):
-                raise ValueError(t("core.invalidSliderValue", name=name))
-            with np.errstate(over="ignore"):
-                if not np.isfinite(np.float32(amount)):
-                    raise ValueError(t("core.sliderFloat", name=name))
-            if amount == 0:
-                staged.pop(name, None)
-            else:
-                staged[name] = amount
-        if staged and list(staged.items()) != list(session._sliders.items()):
-            try:
-                with np.errstate(over="raise", invalid="raise"):
-                    if any(not np.isfinite(session._deformed(shape, staged)).all()
-                           for shape in session.model.shape_names()):
-                        raise ValueError(t("core.sliderGeometry"))
-            except FloatingPointError:
-                raise ValueError(t("core.sliderGeometry")) from None
-        return staged
-
-    @staticmethod
-    def restore(session, values, nif, tri):
-        candidate = SliderState.stage(session, values, True)
-        return select_preset_state(nif, tri, 1, session._sliders, candidate)
-
-
-def _module(name: str, path: Path):
-    """The `tri` package cannot be imported whole: its `__init__` pulls in bpy, which does
-    not exist outside Blender. The parsers themselves do not depend on bpy, so they are
-    loaded from their files."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-class _TriStream:
-    """Give the SDK exact reads and bound header-supplied sizes to available bytes."""
-
-    def __init__(self, stream):
-        self.stream = stream
-        self.name = stream.name
-        self.length = stream.seek(0, 2)
-        stream.seek(0)
-
-    def read(self, count):
-        if count < 0 or count > self.length - self.stream.tell():
-            raise EOFError
-        data = self.stream.read(count)
-        if len(data) != count:
-            raise EOFError
-        return data
-
-    def seek(self, offset, whence=0):
-        return self.stream.seek(offset, whence)
-
-
-def _read_tri(reader, stream, path):
-    try:
-        tri = reader.from_file(_TriStream(stream))
-    except (EOFError, IndexError, StructError, ValueError) as error:
-        raise ValueError(t("model.unreadableTri", path=path)) from error
-    if tri is None:
-        raise ValueError(t("model.unreadableTri", path=path))
-    return tri
-
-
-def _triangle_key(triangles, *, oriented=False):
-    """Ignore face order. Only the FRTRI association also ignores winding."""
-    faces = np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
-    if oriented:
-        order = (faces.argmin(axis=1)[:, None] + np.arange(3)) % 3
-        ordered = np.take_along_axis(faces, order, axis=1)
-    else:
-        ordered = np.sort(faces, axis=1)
-    return ordered[np.lexsort(ordered.T[::-1])]
-
-
-def _face_shape_name(stem, model, vertex_count, faces):
-    """FRTRI has one anonymous stream. Pair it by name or unique indexed topology."""
-    if model is None:
-        return stem
-    candidates = [shape for name, shape in model.shapes.items()
-                  if shape.vertex_count == vertex_count and name not in model.duplicate_shape_names]
-    if faces is None or len(faces) == 0:
-        return stem if any(shape.name == stem for shape in candidates) else None
-    topology = _triangle_key(faces)
-    matches = [shape.name for shape in candidates if shape.triangle_count == len(topology)
-               and np.array_equal(_triangle_key(shape.tris), topology)]
-    if stem in matches:
-        return stem
-    return matches[0] if len(matches) == 1 else None
-
-
-def _offset_rows(indices: np.ndarray, count: int) -> slice | np.ndarray:
-    """Select matching index and offset rows. The usual full slice needs no copies."""
-    return indices < count if indices.size and indices.max() >= count else slice(None)
-
-
-class Morph:
-    """One slider on one shape of the mesh: which vertices it moves, and by how much."""
-
-    __slots__ = ("name", "shape_name", "indices", "offsets")
-
-    def __init__(self, name: str, shape_name: str,
-                 indices: np.ndarray, offsets: np.ndarray):
-        self.name = name
-        self.shape_name = shape_name
-        self.indices = indices
-        self.offsets = offsets
-
-    @property
-    def vertex_count(self) -> int:
-        return int(self.indices.shape[0])
-
-    @property
-    def is_empty(self) -> bool:
-        """An empty morph is a quiet breakage: it is in the file, it takes a value and
-        reads back by the same number - and yet it moves not a single vertex."""
-        return self.vertex_count == 0
-
-    def lengths(self, *, mask: np.ndarray | None = None) -> np.ndarray:
-        """Return Float64 lengths of all offsets or only those selected by a mask."""
-        if self.is_empty:
-            return np.zeros(0, dtype=np.float64)
-        offsets = self.offsets if mask is None else self.offsets[mask]
-        # Square in Float64 to preserve both ends of the Float32 input range.
-        return vector_lengths(offsets.astype(np.float64, copy=False))
-
-    @property
-    def max_shift(self) -> float:
-        lens = self.lengths()
-        return float(lens.max()) if lens.size else 0.0
-
-    @property
-    def mean_shift(self) -> float:
-        lens = self.lengths()
-        return float(lens.mean()) if lens.size else 0.0
-
-    def apply(self, verts: np.ndarray, amount: float = 1.0) -> np.ndarray:
-        """A new cloud of vertices; the one passed in is left alone."""
-        if self.is_empty or amount == 0.0:
-            return verts
-        out = verts.copy()
-        self.accumulate(out, amount)
-        return out
-
-    def accumulate(self, out: np.ndarray, amount: float) -> None:
-        """Add offsets to a caller-owned buffer, clipping larger source meshes."""
-        if self.is_empty or amount == 0.0:
-            return
-        rows = _offset_rows(self.indices, len(out))
-        indices = self.indices[rows]
-        # Gather before writing so a repeated index still uses the last offset.
-        moved = vertex_rows(out, indices)
-        moved += self.offsets[rows] * np.float32(amount)
-        out[indices] = moved
-
-    def region(self, shape) -> tuple[np.ndarray, np.ndarray] | None:
-        """Whereabouts on the body the vertices this morph moves lie."""
-        if self.is_empty:
-            return None
-        return shape.bounds(self.indices)
-
-    def __repr__(self) -> str:
-        return "Morph(%r/%r, vertices=%d, max=%.2f)" % (
-            self.shape_name, self.name, self.vertex_count, self.max_shift)
-
-
-def _trip_xyz(file, path):
-    """Read exactly the XYZ block. The following UV block is an independent stream."""
-    stream = _TriStream(file)
-    row = np.dtype([("index", "<u2"), ("xyz", "<i2", (3,))])
-
-    def key(owner):
-        raw = stream.read(stream.read(1)[0])
-        # BodySlide 6 writes the UTF-8 bytes of the OSP name. Older exporters
-        # also produced single-byte names. TRIP has no per-file encoding flag.
-        try:
-            value = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            value = raw.decode("iso-8859-15")
-        if value in owner or not value or "\0" in value:
-            raise ValueError
-        return value
-
-    result = {}
-    try:
-        if stream.read(4) not in (b"PIRT", b"\0IRT"):
-            raise ValueError
-        for _ in range(int.from_bytes(stream.read(2), "little")):
-            shape = key(result)
-            result[shape] = fields = {}
-            for _ in range(int.from_bytes(stream.read(2), "little")):
-                name = key(fields)
-                scale, size = unpack("<fH", stream.read(6))
-                rows = np.frombuffer(stream.read(size * row.itemsize), row)
-                with np.errstate(over="raise", invalid="raise", under="ignore"):
-                    delta = rows["xyz"].astype(np.float32) * np.float32(scale)
-                if not math.isfinite(scale) or not np.isfinite(delta).all():
-                    raise ValueError
-                keep = delta.any(axis=1)
-                fields[name] = Morph(name, shape, rows["index"][keep].astype(np.int32), delta[keep])
-    except (ValueError, EOFError, StructError, FloatingPointError) as error:
-        raise ValueError(t("model.unreadableTri", path=path)) from error
-    return result
 
 
 class MorphSet:
@@ -319,9 +73,7 @@ class MorphSet:
                     keep = np.linalg.norm(delta, axis=1) > epsilon
                     idx = np.nonzero(keep)[0].astype(np.int32)
                     slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])
-        with open(path, "rb") as f:
-            if file_digest(f, "sha256").hexdigest() != digest:
-                raise ValueError(t("workspace.stale"))
+        verify_source(path, digest)
         result = cls(path, kind, by_shape)
         result.source_sha256 = digest
         return result

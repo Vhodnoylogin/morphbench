@@ -9,7 +9,6 @@ otherwise the picture and the numbers drift apart.
 import json
 import os
 import sys
-import tempfile
 import unittest
 
 import numpy as np
@@ -24,8 +23,7 @@ from morphbench.analysis import Analyzer  # noqa: E402
 class TestFacadeTables(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.model = common.sample_model()
         self.ms = common.sample_morphs()
         self.bench = common.bench(self.tmp.name, self.model, self.ms)
@@ -132,8 +130,7 @@ class TestFacadeTables(unittest.TestCase):
 class TestSliders(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.model = common.sample_model()
         self.ms = common.sample_morphs()
         self.bench = common.bench(self.tmp.name, self.model, self.ms)
@@ -231,8 +228,7 @@ class TestColourKeys(unittest.TestCase):
     presenter."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.model = common.sample_model()
         self.ms = common.sample_morphs()
         self.bench = common.bench(self.tmp.name, self.model, self.ms)
@@ -293,8 +289,7 @@ class TestViewMethods(unittest.TestCase):
     """The methods of the view state - the very ones a future button will press."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_camera(self):

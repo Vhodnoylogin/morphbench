@@ -84,13 +84,8 @@ function storedAddonZip(entries,size) {
 
     long(central,0x02014b50);
     word(central+4,20);
-    word(central+6,20);
-    word(central+8,ZIP_UTF8);
-    word(central+14,ZIP_DOS_DATE);
-    long(central+16,crc);
-    long(central+20,data.length);
-    long(central+24,data.length);
-    word(central+28,name.length);
+    // The two headers share all fields from version needed through extra length.
+    archive.copyWithin(central+6,local+4,local+ZIP_LOCAL_HEADER);
     long(central+42,local);
     archive.set(name,central+ZIP_CENTRAL_HEADER);
     local=payload+data.length;

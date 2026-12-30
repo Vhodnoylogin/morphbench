@@ -10,7 +10,6 @@ suffix.
 """
 import os
 import sys
-import tempfile
 import unittest
 from hashlib import sha256
 from pathlib import Path
@@ -43,8 +42,7 @@ FUR = {
 class TestFromNif(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         self.pynifly = common.load_pynifly(self.cfg)
         self.path = common.write_nif(self.pynifly, Path(self.tmp.name) / "tiny_0.nif",
@@ -83,8 +81,69 @@ class TestFromNif(unittest.TestCase):
         left, right = order.index("NPC L Hand [LHnd]"), order.index("NPC R Hand [RHnd]")
         self.assertEqual(body.dominant_bone().tolist(), [left, min(left, right), right, right])
 
+    def test_sse_arrays_match_wrapper_and_survive_file_close(self):
+        from morphbench.common.nif_source import NifSource
+        from morphbench.common.nif_buffers import mesh_buffers
+        path = common.write_nif(self.pynifly, Path(self.tmp.name) / "sse.nif",
+                                {"body": BODY, "fur": FUR}, game="SKYRIMSE")
+        expected = {}
+        with NifSource(path) as src:
+            for shape in src.open(self.cfg).shapes:
+                arrays = mesh_buffers(shape, src.library)
+                self.assertTrue(callable(arrays[4]))
+                reference = mesh_buffers(shape, None)
+                expected[shape.name] = arrays[:4], reference[:4]
+                for index in reversed(range(len(shape.bone_ids))):
+                    self.assertEqual(arrays[4](index), shape._bone_weights(index))
+        self.assertEqual(set(expected), {"body", "fur"})
+        for buffers, reference in expected.values():
+            for value, original in zip(buffers, reference):
+                self.assertEqual(value.dtype, original.dtype)
+                self.assertEqual(value.shape, original.shape)
+                self.assertEqual(value.tobytes(), original.tobytes())
+
+    def test_sse_buffers_do_not_publish_partial_native_results(self):
+        from morphbench.common.nif_source import NifSource
+        from morphbench.common.nif_buffers import mesh_buffers
+        path = common.write_nif(self.pynifly, Path(self.tmp.name) / "stream.nif", {"body": BODY},
+                                game="SKYRIMSE")
+        with NifSource(path) as src:
+            shape = src.open(self.cfg).shapes[0]
+            with patch.object(src.library.nifly, "getShapeBoneWeights", return_value=5):
+                reader = mesh_buffers(shape, src.library)[4]
+                with self.assertRaisesRegex(RuntimeError, "getShapeBoneWeights"):
+                    reader(0)
+            def short_read(*_):
+                return 1
+            with patch.object(src.library.nifly, "getTriangles", short_read):
+                with self.assertRaisesRegex(RuntimeError, "short_read"):
+                    mesh_buffers(shape, src.library)
+
+    def test_native_scope_owns_one_handle_across_readers(self):
+        from morphbench.common import nif_source as module
+        from morphbench.common.model import read_body_tri_bindings
+        closed = []
+        stub = SimpleNamespace(shapes=[], close=lambda: closed.append(1))
+        with patch.object(module, "open_nif", return_value=stub) as loader:
+            with module.NifSource(self.path) as src:
+                for _ in range(2):
+                    with module.NifSource.read(src, self.cfg) as view:
+                        self.assertIs(view.nif, stub)
+                self.assertEqual((loader.call_count, closed), (1, []))
+            self.assertEqual(len(closed), 1)
+            read_body_tri_bindings(self.path, self.cfg)
+            self.assertEqual(len(closed), 2)
+            with self.assertRaisesRegex(ValueError, "interrupted"):
+                with module.NifSource.read(self.path, self.cfg):
+                    raise ValueError("interrupted")
+            self.assertEqual(len(closed), 3)
+            with patch.object(module, "read_nif_scene_graph", side_effect=RuntimeError("graph error")):
+                with self.assertRaisesRegex(ValueError, "graph error"):
+                    BodyModel.from_nif(self.path, self.cfg)
+            self.assertEqual(len(closed), 4)
+
     def test_mesh_changed_during_native_read(self):
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
         native = module.open_nif(self.pynifly, self.path)
         original = self.path.read_bytes()
 
@@ -216,12 +275,11 @@ class TestReadingSurvivesTheLibrary(unittest.TestCase):
     """
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
 
     def test_a_failure_after_the_file_is_open_becomes_one_line(self):
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
         native = Exception("Error calling nifly getUVs: exception: access violation "
                            "reading 0x0000000000000000")
 
@@ -250,7 +308,7 @@ class TestReadingSurvivesTheLibrary(unittest.TestCase):
         triangles and nothing else - and nifly hands back a null pointer for the array that is
         not there. Asking for what a sound file never had must not cost the file its answer:
         the workbench keeps the coordinates and looks at nothing else in them."""
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
 
         class Shape:
             name, id, properties = "testmitGeo:0", 4, None

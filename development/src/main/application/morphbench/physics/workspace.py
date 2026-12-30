@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import copy
 import itertools
-import math
 import re
 
 from ..common.frames import node_matrix  # Python compatibility
+from ..common.documents import copy_json
 from ..common.i18n import t
 from ..common.numbers import FLOAT_MAX, NUMBER, finite_number as _finite, number_text
 from .common import validate_source_name
+from .common.preview import _Preview
 
 
 class PhysicsWorkspace:
@@ -50,15 +51,16 @@ class PhysicsWorkspace:
     def _validate(self, document):
         if not isinstance(document, dict) or not isinstance(document.get("text"), str):
             raise ValueError(t("physicsw.document"))
-        candidate = copy.deepcopy(document)
-        fields = candidate.get("fields")
-        if (candidate.get("kind") not in ("fsmp", "cbpc", "ppb") or not isinstance(fields, list)
-                or not isinstance(candidate.get("records", []), list)
-                or not isinstance(candidate.get("warnings", []), list)
-                or not isinstance(candidate.get("groups", []), list)):
+        fields = document.get("fields")
+        if (document.get("kind") not in ("fsmp", "cbpc", "ppb") or not isinstance(fields, list)
+                or any(not isinstance(document.get(k, []), list) for k in ("records", "warnings", "groups"))):
             raise ValueError(t("physicsw.document"))
-        if len(candidate["text"]) > self._max_chars or len(fields) > self._max_fields:
+        if len(document["text"]) > self._max_chars or len(fields) > self._max_fields:
             raise ValueError(t("physicsw.size"))
+        try:
+            candidate = copy_json(document, plain_containers=False)
+        except (ValueError, RecursionError):
+            raise ValueError(t("physicsw.document")) from None
         if "sourceName" in candidate:
             validate_source_name(candidate["sourceName"])
         source_mesh = candidate.get("sourceMesh")
@@ -73,7 +75,7 @@ class PhysicsWorkspace:
             validate_source_name(source_mesh["name"])
         fields_by_id, spans = {}, []
         source = candidate["text"]
-        for field in fields:
+        for field in candidate["fields"]:
             if not isinstance(field, dict):
                 raise ValueError(t("physicsw.document"))
             ident, start, end = field.get("id"), field.get("start"), field.get("end")
@@ -92,22 +94,6 @@ class PhysicsWorkspace:
             spans.append((start, end))
         spans.sort()
         if any(left[1] > right[0] for left, right in itertools.pairwise(spans)):
-            raise ValueError(t("physicsw.document"))
-        # JSON has no tuples, custom objects, infinity or non-string dictionary keys.
-        def plain(value):
-            if value is None or type(value) in (str, bool):
-                return True
-            if type(value) in (int, float):
-                try:
-                    return math.isfinite(value)
-                except OverflowError:
-                    return False
-            if isinstance(value, list):
-                return all(plain(item) for item in value)
-            if isinstance(value, dict):
-                return all(type(key) is str and plain(item) for key, item in value.items())
-            return False
-        if not plain(candidate):
             raise ValueError(t("physicsw.document"))
         groups = candidate.setdefault("groups", [])
         group_ids = set()
@@ -276,31 +262,6 @@ class PhysicsWorkspace:
                         from .fsmp import project_limits
                     project_limits(preview, record, row, mesh_source, mesh_binding, radius, angular_segments)
         return preview.result
-
-
-class _Preview:
-    """Read current field values, write only to this detached preview."""
-
-    def __init__(self, workspace, frames, weight, warnings):
-        self.workspace = workspace
-        self.frames = frames
-        self.result = {"mode": "configured_limits", "weight": weight, "records": [], "lines": [],
-                       "warnings": copy.deepcopy(warnings)}
-
-    def vector(self, items, size):
-        if not isinstance(items, list) or len(items) != size:
-            return None
-        out = []
-        for item in items:
-            if isinstance(item, str):
-                item = self.workspace._value(item) if item in self.workspace._fields else None
-            if type(item) not in (int, float) or not -FLOAT_MAX <= item <= FLOAT_MAX:
-                return None
-            out.append(float(item))
-        return out
-
-    def warning(self, code, message, record):
-        self.result["warnings"].append({"code": code, "message": message, "record": record})
 
 
 def __getattr__(name):

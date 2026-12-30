@@ -1,15 +1,4 @@
-"""Presentation layer: a PNG straight out of the core's numbers.
-
-By its own means, without Blender and without the game: an orthographic camera, a depth
-buffer and shading by vertex normal. A body of thirty-four thousand triangles is drawn in
-seconds rather than in a minute, and that is the one thing this layer exists for: to see
-the result right after a build instead of in the next run of the game.
-
-It works nothing out for itself. Vertices come from `MorphBench.display_vertices`, normals from
-`vertex_normals`, the frame from `framing`, the colouring key from `vertex_colour_key`, the
-direction and the powers of the light from `ViewState`. Turning a key into a colour lives
-here, because a colour is already presentation.
-"""
+"""Orthographic PNG rendering using the same positions, camera and lighting as the viewer."""
 from __future__ import annotations
 
 import colorsys
@@ -21,8 +10,10 @@ import numpy as np
 if TYPE_CHECKING:
     from PIL import Image
 
-from ..common.model import vertex_normals
+from ..common.mesh import face_vectors, vertex_normals
 from ..common.i18n import t
+
+_SAMPLE_BATCH = 131072
 
 
 class Raster:
@@ -117,8 +108,7 @@ class Raster:
 
     @staticmethod
     def _face_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
-        n = np.cross(verts[tris[:, 1]] - verts[tris[:, 0]],
-                     verts[tris[:, 2]] - verts[tris[:, 0]])
+        n = face_vectors(verts, tris)
         return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
 
     def _paint(self, colour: np.ndarray, zbuf: np.ndarray, verts: np.ndarray,
@@ -143,45 +133,53 @@ class Raster:
             vcols = vcols * self._lit(normals)[:, None]
             shade = np.ones(tris.shape[0], dtype=np.float32)
 
-        order = np.nonzero(np.abs(area) > 1e-9)[0]
-        x0 = np.clip(np.floor(np.minimum(np.minimum(ax, bx), cx)).astype(np.int32), 0, w - 1)
-        x1 = np.clip(np.ceil(np.maximum(np.maximum(ax, bx), cx)).astype(np.int32), 0, w - 1)
-        y0 = np.clip(np.floor(np.minimum(np.minimum(ay, by), cy)).astype(np.int32), 0, h - 1)
-        y1 = np.clip(np.ceil(np.maximum(np.maximum(ay, by), cy)).astype(np.int32), 0, h - 1)
-        blend = float(alpha) < 1.0
+        def bounds(p, q, r, size):
+            lo = np.floor(np.minimum(np.minimum(p, q), r)).clip(0, size - 1).astype(np.intp)
+            hi = np.ceil(np.maximum(np.maximum(p, q), r)).clip(0, size - 1).astype(np.intp)
+            return lo, hi - lo + 1
 
-        for tri in order:
-            xa, xb = x0[tri], x1[tri]
-            ya, yb = y0[tri], y1[tri]
-            if xb < xa or yb < ya:
-                continue
-            xs = np.arange(xa, xb + 1, dtype=np.float32) + 0.5
-            ys = np.arange(ya, yb + 1, dtype=np.float32) + 0.5
-            gx, gy = np.meshgrid(xs, ys)
+        # Treat the bounding rectangles as one stream of samples. Even a single
+        # triangle covering a large canvas can be split across bounded batches.
+        x0, widths = bounds(ax, bx, cx, w)
+        y0, heights = bounds(ay, by, cy, h)
+        offsets = np.r_[0, np.cumsum(np.where(np.abs(area) > 1e-9, widths * heights, 0))]
+        total = int(offsets[-1])
+        for start in range(0, total, _SAMPLE_BATCH):
+            samples = np.arange(start, min(total, start + _SAMPLE_BATCH))
+            tri = offsets.searchsorted(samples, side="right") - 1
+            row, col = np.divmod(samples - offsets[tri], widths[tri])
+            x, y = x0[tri] + col, y0[tri] + row
+            dx = x.astype(np.float32) + 0.5 - ax[tri]
+            dy = y.astype(np.float32) + 0.5 - ay[tri]
             inv = 1.0 / area[tri]
-            w0 = ((bx[tri] - ax[tri]) * (gy - ay[tri]) - (by[tri] - ay[tri]) * (gx - ax[tri])) * inv
-            w1 = ((gx - ax[tri]) * (cy[tri] - ay[tri]) - (gy - ay[tri]) * (cx[tri] - ax[tri])) * inv
-            inside = (w0 >= 0) & (w1 >= 0) & (w0 + w1 <= 1.0)
-            if not inside.any():
+            u = (dx * (cy[tri] - ay[tri]) - dy * (cx[tri] - ax[tri])) * inv
+            v = ((bx[tri] - ax[tri]) * dy - (by[tri] - ay[tri]) * dx) * inv
+            keep = (u >= 0) & (v >= 0) & (u + v <= 1.0)
+            if not keep.any():
                 continue
-            u = w1[inside]
-            v = w0[inside]
+            x, y, tri, u, v = x[keep], y[keep], tri[keep], u[keep], v[keep]
             s = 1.0 - u - v
             z = s * depth[a[tri]] + u * depth[b[tri]] + v * depth[c[tri]]
-            sub = zbuf[ya:yb + 1, xa:xb + 1]
-            mask = np.zeros_like(inside)
-            mask[inside] = z < sub[inside]
-            if not mask.any():
-                continue
-            u = w1[mask]
-            v = w0[mask]
-            s = 1.0 - u - v
-            z = s * depth[a[tri]] + u * depth[b[tri]] + v * depth[c[tri]]
-            base = (s[:, None] * vcols[a[tri]] + u[:, None] * vcols[b[tri]] + v[:, None] * vcols[c[tri]])
-            rgb = np.clip(base * shade[tri], 0.0, 1.0)
-            sub[mask] = z
-            csub = colour[ya:yb + 1, xa:xb + 1]
-            csub[mask] = csub[mask] * (1.0 - alpha) + rgb * alpha if blend else rgb
+            pixel = y * w + x
+            # Stable order preserves the first depth tie. For translucent capsules
+            # blend one layer per pixel at a time in the original triangle order.
+            blend = float(alpha) < 1.0
+            order = pixel.argsort(kind="stable") if blend else np.lexsort((z, pixel))
+            keys = pixel[order]
+            layer = np.flatnonzero(np.r_[True, keys[1:] != keys[:-1]])
+            while layer.size:
+                i = order[layer]
+                i = i[z[i] < zbuf[y[i], x[i]]]
+                k = tri[i]
+                base = (s[i, None] * vcols[a[k]] + u[i, None] * vcols[b[k]] + v[i, None] * vcols[c[k]])
+                rgb = np.clip(base * shade[k, None], 0.0, 1.0)
+                dst = y[i], x[i]
+                zbuf[dst] = z[i]
+                colour[dst] = colour[dst] * (1.0 - alpha) + rgb * alpha if blend else rgb
+                if not blend:
+                    break
+                layer = layer[layer + 1 < len(keys)]
+                layer = layer[keys[layer] == keys[layer + 1]] + 1
 
     def image(self) -> Image.Image:
         from PIL import Image
@@ -191,7 +189,7 @@ class Raster:
         verts, normals, tris, vcols = self._collect()
 
         bg = np.array(self.cfg["background"], dtype=np.float32) / 255.0
-        colour = np.tile(bg, (h, w, 1)).astype(np.float32)
+        colour = np.broadcast_to(bg, (h, w, 3)).copy()
         zbuf = np.full((h, w), np.inf, dtype=np.float32)
         self._paint(colour, zbuf, verts, normals, tris, vcols)
 
@@ -220,7 +218,7 @@ class Raster:
                 continue
             own = np.full(colour.shape[:2], np.inf, dtype=np.float32)
             self._paint(colour, own, verts, vertex_normals(verts, tris), tris,
-                        np.tile(tint, (verts.shape[0], 1)), alpha)
+                        np.broadcast_to(tint, verts.shape), alpha)
 
     def save(self, path) -> Path:
         path = Path(path)

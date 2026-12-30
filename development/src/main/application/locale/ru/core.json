@@ -19,6 +19,7 @@
   "core.sliderGeometry": "эти значения ползунков выводят координаты меша за пределы конечного диапазона",
   "core.nothingToDraw": "нечего рисовать: все части меша скрыты",
   "core.outsideData": "под MO2 обзор ограничен папкой Data игры: %(data)s",
+  "core.budgetRange": "Границы амплитуды должны быть конечными числами, шаг поиска должен быть конечным и положительным",
   "core.pairOrder": "порядок пар: max или gain, а не %(value)r",
   "catalog.noEntryName": "в обзоре нет записи %(name)r%(near)s",
   "catalog.noEntryNumber": "в обзоре нет записи с номером %(index)d (всего %(count)d)",

@@ -331,6 +331,8 @@ class TestLosslessDocuments(unittest.TestCase):
         owner = PhysicsWorkspace(parse_document("fsmp", XML))
         before = owner.state()
         for mutation in (lambda doc: doc["fields"].append(copy.deepcopy(doc["fields"][0])),
+                         lambda doc: doc.update(cycle=doc),
+                         lambda doc: doc.update(extra=10**512),
                          lambda doc: doc["fields"][0].update(start=-1),
                          lambda doc: doc["fields"][0].update(value=999),
                          lambda doc: doc["records"].append("invalid")):

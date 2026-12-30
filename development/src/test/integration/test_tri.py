@@ -25,7 +25,7 @@ import common  # noqa: E402
 from morphbench import MorphBench, MorphSet  # noqa: E402
 from morphbench.analysis import Analyzer  # noqa: E402
 from presenters.web import WebPage  # noqa: E402
-from test_workspace_integration import run_browser  # noqa: E402
+from browser_host import run_browser  # noqa: E402
 
 # Skin: six vertices, cover: four. The offsets are given by vertex number so that the expected
 # numbers can be seen by eye. The magnitudes differ on purpose: every morph then gets a
@@ -59,8 +59,7 @@ class TestTripRoundTrip(unittest.TestCase):
     """A TRIP written by PyNifly's TripFile is read by MorphSet with no loss past a quantum."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         self.TripFile = common.trip_file_class(self.cfg)
 
@@ -198,8 +197,7 @@ class TestFrtriRoundTrip(unittest.TestCase):
     """
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         TriFile = common.tri_file_class(self.cfg)
         self.verts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0)]

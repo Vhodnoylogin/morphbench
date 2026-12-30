@@ -83,25 +83,25 @@ class MorphSession:
         return [s.as_dict() for s in self.analyzer.strain_set(values, threshold)]
 
     def strain_pairs(self, amount: float = 1.0, threshold: float | None = None,
-                     top: int | None = 10, by: str = "max") -> list[dict]:
+                     top: int | None = 10, by: str = "max", *, morphs=None) -> list[dict]:
         """Every pair of sliders tried: the worst `top` of them, with `gain` - how much harder
         the pair tears than the worse of the two on its own. `by` is "max" (by the largest
         strain) or "gain" (by the addition: what the combination itself brings). `top` of None
         or 0 means all of them."""
         self._require_morphs()
-        rows = self.analyzer.strain_pairs(amount, threshold, top, by)
+        rows = self.analyzer.strain_pairs(amount, threshold, top, by, morphs=morphs)
         for row in rows:
             for key in ("maxStrain", "maxA", "maxB", "gain"):
                 row[key] = round(row[key], 3)
         return rows
 
-    def budget(self, threshold: float | None = None) -> list[dict]:
+    def budget(self, threshold: float | None = None, *, morphs=None) -> list[dict]:
         """The budget of amplitudes: at which amount each slider crosses the strain threshold.
         The search runs within `sliderRange` to a precision of `budgetResolution` from the
         settings; a `limit` of None means it does not tear within that range."""
         self._require_morphs()
         lo, hi = (float(x) for x in self.cfg["sliderRange"])
-        rows = self.analyzer.budget(threshold, lo, hi, float(self.cfg["budgetResolution"]))
+        rows = self.analyzer.budget(threshold, lo, hi, float(self.cfg["budgetResolution"]), morphs=morphs)
         for row in rows:
             row["maxAt"] = round(row["maxAt"], 3)
             if row["limit"] is not None:

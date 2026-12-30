@@ -6,7 +6,8 @@ import unittest
 import common
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
-from test_workspace_integration import action, make_bench, run_browser
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench
 
 
 class TestCombinedPhysics(unittest.TestCase):
@@ -171,13 +172,14 @@ console.log(JSON.stringify([bench.physics_envelopes().records[0].linear[0],bench
             result = run_browser(self, temporary, WebPage(bench).payload(), r"""
 eval(require('fs').readFileSync(input.panelScript,'utf8')+'\n;input.EditorPanel=EditorPanel;');
 const imported=[], downloads=[], errors=[];
+downloadDocument=(name,text)=>downloads.push([name,text]);
 const panel=Object.assign(Object.create(input.EditorPanel.prototype),{
   kind:{value:'fsmp'}, rawDirty:false, configUpload:{files:[]},
   bench:{settings:{physicsMaxChars:1000}, physics_state:()=>({document:panel.config}),
     physics_export:()=>panel.config.text, workspace_recipe:()=>({version:1})},
   async _importDocument(kind,text,sourceName){imported.push(kind);return {kind,text,sourceName};},
   app:{invoke(method,doc){if(method==='physics_replace')return panel.config=doc;}},
-  download(name,text){downloads.push([name,text]);}, refresh(){}, fail(error){errors.push(error.message);}
+  refresh(){}, fail(error){errors.push(error.message);}
 });
 async function load(name,text){
   const bytes=new TextEncoder().encode(text);

@@ -3,7 +3,6 @@ import contextlib
 import copy
 import io
 import json
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,13 +17,13 @@ from presenters.serve import WebServer
 from presenters.web import WebPage
 from test_ppb_document import block
 from test_physics_workspace import XML
-from test_workspace_integration import action, make_bench, run_browser, two_material_skeleton, OPENER
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench, two_material_skeleton, OPENER
 
 
 class TestPPBWorkspace(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root, collidersFollowParts=False)
         self.bench = make_bench(self.cfg)

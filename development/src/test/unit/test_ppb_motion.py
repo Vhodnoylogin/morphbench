@@ -1,4 +1,6 @@
 """Independent motion controls in game units, without a native game or PPB DLL."""
+import hashlib
+import json
 import unittest
 from types import SimpleNamespace
 
@@ -7,7 +9,7 @@ import numpy as np
 import common  # noqa: F401
 from morphbench.physics.havok.ppb import NODES
 from morphbench.physics.havok.ppb_motion import DrivePose, motion_rule, to_world
-from morphbench.physics.havok.ppb_weights import BODY, PELVIS, WORLD
+from morphbench.physics.havok.ppb_weights import BODY, PELVIS, SOURCES, WORLD
 
 COM, THIGH, WAIST = (NODES[k] for k in ("Com", "Thigh", "Spine0"))
 PELVIS_NODE = "NPC Pelvis [Pelv]"
@@ -36,6 +38,14 @@ def project(pose, bone=THIGH, role="ThighUpperR", **options):
 
 
 class TestMotion(unittest.TestCase):
+    def test_full_table_matches_reviewed_revision_in_order(self):
+        data = [SOURCES, PELVIS, BODY, WORLD]
+        blob = json.dumps(data, separators=(",", ":")).encode()
+        self.assertEqual(hashlib.sha256(blob).hexdigest(),
+                         "d9aee0a66383729304ce8d97b291d74bd924f10312e042aef1d520cf4ddfae53")
+        for table in data[1:]:
+            self.assertEqual(len(set(map(id, table.values()))), len(table))
+
     def test_pinned_endpoint_weights(self):
         self.assertEqual([sum(map(len, data.values())) for data in (PELVIS, BODY, WORLD)], [337, 393, 79])
         self.assertEqual(sum(row[2] for row in PELVIS["human_F"].values()), 22)

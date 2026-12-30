@@ -20,7 +20,6 @@ import json
 import math
 import os
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -46,8 +45,7 @@ SQRT2 = math.sqrt(2.0)
 class TestStrainByHand(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = Shape("body", VERTS, TRIS, None, None, {})
         # Pull drags vertex 3 by +1 along X: edge (1,3) goes from 1 to sqrt(2), edge (2,3)
         # to 2. Shift moves everything as one by (3, -2, 5).
@@ -79,6 +77,18 @@ class TestStrainByHand(unittest.TestCase):
         vs = self.an.vertex_strain("body", "Pull")
         self.assertTrue(np.allclose(vs, [0, SQRT2 - 1, 1.0, 1.0], atol=1e-6), vs)
         self.assertTrue(np.array_equal(self.bench.strain_key("body", "Pull"), vs))
+
+    def test_sparse_heatmap_matches_full_edges_for_clipped_and_repeated_indices(self):
+        shape = common.grid("cloth", 13, 17)
+        moved = common.morph("Fold", "cloth", [7, 4, 7, 999],
+                             [(0.2, 0, 0), (0, -2, 0), (0, 0, 3), (4, 1, 0)])
+        analyzer = common.bench(self.tmp.name, common.model(shape), common.morph_set(moved)).analyzer
+        for value in (-0.5, 0, 1.0):
+            edges, changes = analyzer.edge_strain("cloth", "Fold", value)
+            expected = np.zeros(shape.vertex_count, np.float32)
+            for pair, change in zip(edges, changes):
+                expected[pair] = np.maximum(expected[pair], change)
+            np.testing.assert_array_equal(analyzer.vertex_strain("cloth", "Fold", value), expected)
 
     def test_threshold_counts_edges(self):
         """The threshold counts the edges over it: 0.25 -> two, 0.5 -> one, 2 -> none."""
@@ -152,8 +162,7 @@ class TestDegenerateGeometry(unittest.TestCase):
     """Degenerate cases where a NaN or a crash comes easily."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
 
     def test_edges_preserve_index_width_and_order(self):
         for dtype, last in ((np.uint16, 65535), (np.int32, 70000), (np.int64, 2**40)):
@@ -231,8 +240,7 @@ def pair_morphs():
 class TestStrainSet(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = Shape("body", VERTS, TRIS, None, None, {})
         self.ms = pair_morphs()
         self.bench = common.bench(self.tmp.name, common.model(self.body), self.ms)
@@ -342,14 +350,53 @@ class TestStrainSet(unittest.TestCase):
 class TestStrainPairs(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = Shape("body", VERTS, TRIS, None, None, {})
         self.bench = common.bench(self.tmp.name, common.model(self.body), pair_morphs())
         self.an = self.bench.analyzer
 
     def test_active_morphs_skip_empty(self):
         self.assertEqual(self.an.active_morphs(), ["Left", "Right", "Shift"])
+
+    def test_subset_is_exact_deduplicated_and_checked_before_evaluation(self):
+        rows = self.an.strain_pairs(morphs=["Right", "Left", "Right"])
+        self.assertEqual(rows, self.an.strain_pairs()[:1])
+        self.assertEqual(self.an.strain_pairs(morphs=[]), [])
+        self.assertEqual(self.an.budget(morphs="Left"),
+                         [row for row in self.an.budget() if row["morph"] == "Left"])
+        for report in (self.an.budget, self.an.strain_pairs):
+            with self.assertRaises(KeyError):
+                report(morphs=["left", "Right"])
+
+    def test_accelerated_search_matches_scalar_with_overlap_and_cancellation(self):
+        from morphbench.morphs import strain_search
+        rng = np.random.default_rng(821)
+        v = rng.normal(size=(101, 3)).astype(np.float32)
+        tri = np.arange(99, dtype=np.int32).reshape(-1, 3)
+        shapes = [Shape(k, v, tri, None, None, {}) for k in ("body", "trim")]
+        fields = [common.morph(k, "body", [0], [x, 0, 0]) for k, x in (("plus", 3), ("minus", -3))]
+        fields.append(common.morph("outside", "body", [99], [4, 4, 4]))
+        for i in range(9):
+            for shape in ("body", "trim") if i % 2 else ("body",):
+                ids = rng.choice(len(v), 1 + i * 6, replace=False)
+                fields.append(common.morph(str(i), shape, ids, rng.normal(size=(len(ids), 3))))
+        a = common.bench(self.tmp.name, common.model(*shapes), common.morph_set(*fields)).analyzer
+        for amount in (-0.4, 1.0):
+            for threshold in (0, 0.4):
+                with mock.patch.object(strain_search, "_PLAN_BYTES", 0):
+                    expected = a.strain_pairs(amount, threshold, top=None, by="gain")
+                with mock.patch.object(a, "edge_strain_set", side_effect=AssertionError("no scalar pairs")):
+                    actual = a.strain_pairs(amount, threshold, top=None, by="gain")
+                self.assertEqual(actual, expected)
+                json.dumps(actual, allow_nan=False)
+        with mock.patch.object(strain_search, "_regular", return_value=False):
+            expected = a.budget(low=-0.5)
+        self.assertEqual(a.budget(low=-0.5), expected)
+
+    def test_invalid_resolution_cannot_stall_bisection(self):
+        for resolution in (0, -1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                self.an.budget(resolution=resolution)
 
     def test_pair_on_top_with_gain(self):
         """Three morphs that are not empty - three pairs. Left+Right together give 2 where
@@ -426,8 +473,7 @@ class TestBudget(unittest.TestCase):
     never reaches the threshold of 0.25."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = Shape("body", VERTS, TRIS, None, None, {})
         self.ms = common.morph_set(
             common.morph("Pull", "body", [3], [(1.0, 0.0, 0.0)]),
@@ -501,8 +547,7 @@ class TestCommandLine(unittest.TestCase):
     """
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = Shape("body", VERTS, TRIS, None, None, {})
 
     def fresh(self, morphs=None) -> MorphBench:
@@ -555,6 +600,13 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("no slider", err)
 
     def test_pairs(self):
+        chosen = self.run_json(["strain", "x.nif", "--pairs", "--only", "Shift", "--only", "Left",
+                                "--json"], self.fresh())
+        self.assertEqual([(row["a"], row["b"]) for row in chosen], [("Left", "Shift")])
+        limited = self.run_json(["budget", "x.nif", "--only", "Shift", "--json"], self.fresh())
+        self.assertEqual([row["morph"] for row in limited], ["Shift"])
+        for argv in (["strain", "x.nif", "--only", "Left"], ["budget", "x.nif", "--only", "typo"]):
+            self.assertNotEqual(self.cli(argv, self.fresh())[0], 0)
         rows = self.run_json(["strain", "x.nif", "--pairs", "--top", "1", "--json"], self.fresh())
         self.assertEqual(rows, self.fresh().strain_pairs(1.0, None, 1))
         self.assertEqual((rows[0]["a"], rows[0]["b"], rows[0]["gain"]), ("Left", "Right", 1.0))

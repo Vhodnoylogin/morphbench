@@ -75,8 +75,7 @@ class TestFormulas(unittest.TestCase):
 class TestViewStateZoomAt(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name, imageWidth=W, imageHeight=H)
         self.view = ViewState(self.cfg)
 
@@ -156,8 +155,7 @@ class TestFacadeZoomAt(unittest.TestCase):
     on screen."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
 
     def build(self):
         return common.bench(self.tmp.name, common.sample_model(), common.sample_morphs(),

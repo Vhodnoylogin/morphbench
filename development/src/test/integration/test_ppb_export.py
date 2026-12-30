@@ -11,7 +11,6 @@ import math
 import os
 import struct
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -143,8 +142,7 @@ class TestGeneratedPPB(unittest.TestCase):
 
 class TestNativeListIdentity(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root)
         self.pynifly = common.load_pynifly(self.cfg)

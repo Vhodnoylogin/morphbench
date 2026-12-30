@@ -47,13 +47,8 @@ class FieldStudio {
     u.last.disabled=!this.strokes.length;
     u.count.textContent=this.strokes.length?say(T.fsDabs,{count:this.strokes.length}):T.fsWhole;
   }
-  async request(body) {
-    const text=JSON.stringify(body);
-    if(new Blob([text]).size>this.app.bench.settings.workspaceRequestLimit)throw Error(T.edTooLarge);
-    const res=await fetch("/api/fields",{method:"POST",headers:{"Content-Type":"application/json"},body:text});
-    const json=await res.json();
-    if(!res.ok) throw Error(json.error||res.statusText);
-    return json;
+  request(body) {
+    return postDocument("/api/fields",body,{limit:this.app.bench.settings.workspaceRequestLimit});
   }
   async exclusive(fn,msg) {
     if(this.busy)return;
@@ -401,7 +396,7 @@ class FieldStudio {
   }
   save() {
     if(!this.ws||this.pending||!this.cursor)return;
-    this.app.editorPanel.download("morphbench-fields.json",JSON.stringify(this.recipe()));
+    downloadDocument("morphbench-fields.json",JSON.stringify(this.recipe()));
     this.saved=JSON.stringify(this.edits());
   }
   importFile(input) {
@@ -409,8 +404,7 @@ class FieldStudio {
     input.value="";
     if(!file)return;
     return this.exclusive(async()=>{
-      if(file.size>this.app.bench.settings.workspaceRequestLimit)throw Error(T.edTooLarge);
-      const recipe=JSON.parse(await file.text());
+      const recipe=await readDocument(file,this.app.bench.settings.workspaceRequestLimit);
       const ops=recipe.operations, last=ops?.at(-1);
       const selection=last?{shape:last.shape,morph:last.target||last.inside||last.morph}:this.initial;
       const result=await this.compare(recipe,selection,{protect:"joins"});
@@ -428,7 +422,7 @@ class FieldStudio {
     return this.exclusive(async()=>{
       const title=this.u.projectName.value.trim();
       const result=await this.request({op:"package",id:this.ws.id,recipe:this.recipe(),title});
-      this.app.editorPanel.download("BodySlide-"+title.replace(/[^a-z0-9 _.-]/gi,"_")+".zip",
+      downloadDocument("BodySlide-"+title.replace(/[^a-z0-9 _.-]/gi,"_")+".zip",
                                     Codec.bytes(result.zip),"application/zip");
       this.panel.exporter.close();
       this.u.exportMsg.textContent="";

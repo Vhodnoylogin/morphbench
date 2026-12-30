@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import os
-from hashlib import file_digest, sha256
+from hashlib import sha256
 
 import numpy as np
 
+from ..common.environment import file_sha256
 from ..common.i18n import t
 
 
@@ -28,9 +29,7 @@ def _external_observation(path, stage, animation):
         raise ValueError(t("physicsw.evidenceObservation"))
     if path is None:
         return None
-    with open(path, "rb") as stream:
-        digest = file_digest(stream, "sha256").hexdigest()
-    return {"source": _file_reference(path, digest), "stage": stage, "animation": animation,
+    return {"source": _file_reference(path, file_sha256(path)), "stage": stage, "animation": animation,
             "scope": "external_reference"}
 
 

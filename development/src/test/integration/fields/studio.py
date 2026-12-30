@@ -13,7 +13,8 @@ HERE = Path(__file__).resolve().parent
 
 
 def run(args, work):
-    sys.path.insert(0, str(args.app.resolve()))
+    # An embedded interpreter omits this script directory from sys.path.
+    sys.path[:0] = [str(args.app.resolve(strict=True)), str(HERE)]
     import numpy as np
     from morphbench import MorphBench, Config
     from morphbench.gui.serve import WebServer

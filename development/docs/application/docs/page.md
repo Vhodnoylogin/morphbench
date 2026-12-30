@@ -1,7 +1,7 @@
 # The viewer in the browser
 
 Inspect a model, change slider values and colour vertices by bone, morph offset or
-edge strain. To change the field driving a slider, open the [field editor](fields.md)
+edge strain. To change the field driving a slider, open the [Compare morphs and edit TRI](fields.md)
 under Morphs.
 
 The page reads existing files. Capsule and configuration edits stay in the workspace until

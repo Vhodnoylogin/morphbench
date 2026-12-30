@@ -45,7 +45,8 @@ def run(args, work):
         assert len(base.changed) == 1
         part, slider = base.changed[0]
         moved = np.linalg.norm(base.delta(part, slider)-base.delta(part, slider, source=True), axis=1)
-        assert moved.max() > 0 and (moved == 0).any()
+        assert np.flatnonzero(moved).tolist() == source["operations"][0]["indices"]
+        assert (work/"changed.tri").read_bytes() == base.tri_patch()[0]
         assert bench.morph_source() == source["sources"]
         project = library.open(**entry, cfg=cfg)
         recipe = read_recipe((work/"source.json").read_bytes())

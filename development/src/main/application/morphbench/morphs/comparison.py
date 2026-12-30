@@ -7,12 +7,13 @@ import numpy as np
 
 from ..common.i18n import t
 from .osd import build_offsets, trip_offsets
-from .field_geometry import FieldMesh, number
+from .field_geometry import FieldMesh
+from .mask import number
 from .fields import dense, name
 
 
 class FieldComparison:
-    """Keep deformation, display topology and brush indexing separate."""
+    """Keep deformation, display topology and source indexing separate."""
 
     def __init__(self, editor, *, project=None, models=None):
         self.original = editor

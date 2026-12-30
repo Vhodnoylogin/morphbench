@@ -137,21 +137,15 @@ class FieldPane {
       ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
       for(const c of [a,b]) {ctx.beginPath();ctx.arc(c[0],c[1],4,0,Math.PI*2);ctx.fill();}
     }
-    if(this.hover && ["paint","erase"].includes(opts.tool)) {
-      ctx.strokeStyle=opts.tool==="paint"?"#72f6da":"#ff8994";
-      ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(...this.hover,p.scale*opts.radius,0,2*Math.PI);ctx.stroke();
-      for(const pt of this.drag?.points||[]) {
-        const a=p.point(pt);ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(a[0]-1,a[1]-1,3,3);
-      }
+    if(shape.drawn[opts.point]) {
+      const [x,y]=p.point(shape.pos,3*opts.point);
+      ctx.strokeStyle="#111";ctx.fillStyle="#fffb74";ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.stroke();
     }
   }
   bind() {
     const overlay=this.overlay, pair=this.pair;
     const coords=e=>{const r=overlay.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
-    const dab=(x,y)=>{
-      const q=this.proj.hit(this.parts.values(),x,y), tail=this.drag.points.at(-1);
-      if(q && (!tail||norm(q.map((v,i)=>v-tail[i]))>Math.max(.05,pair.opts.radius*.12))) this.drag.points.push(q);
-    };
     overlay.addEventListener("contextmenu",e=>e.preventDefault());
     overlay.addEventListener("wheel",e=>{
       e.preventDefault();
@@ -164,28 +158,23 @@ class FieldPane {
       if(!this.proj || this.drag) return;
       e.preventDefault();
       const [x,y]=coords(e), tool=e.button!==0||e.shiftKey?"pan":e.altKey?"orbit":pair.opts.tool;
-      this.drag={id:e.pointerId,tool,x,y,points:[]};
+      if(tool!=="pan" && tool!=="orbit") {
+        const vertex=tool==="pickVertex";
+        const point=this.proj.hit(vertex?[this.selected]:this.parts.values(),x,y,vertex);
+        if(point!==null)pair.onPick(tool,point);
+        return;
+      }
+      this.drag={id:e.pointerId,tool,x,y};
       overlay.setPointerCapture(e.pointerId);
-      if(!["pan","orbit"].includes(tool)) dab(x,y);
-      this.annotate();
     });
     overlay.addEventListener("pointermove",e=>{
-      const [x,y]=coords(e), d=this.drag;
-      this.hover=[x,y];
-      if(!d) {if(["paint","erase"].includes(pair.opts.tool)) this.annotate();return;}
-      if(d.id!==e.pointerId) return;
+      const d=this.drag;
+      if(d?.id!==e.pointerId) return;
+      const [x,y]=coords(e);
       if(d.tool==="pan") this.view.pan_by((x-d.x)/this.proj.scale,(d.y-y)/this.proj.scale);
-      else if(d.tool==="orbit") this.view.orbit((x-d.x)*.5,(y-d.y)*.5);
-      else {dab(x,y);this.annotate();return;}
+      else this.view.orbit((x-d.x)*.5,(y-d.y)*.5);
       d.x=x;d.y=y;pair.draw();
     });
-    overlay.addEventListener("pointerleave",()=>{this.hover=null;this.annotate();});
-    overlay.addEventListener("lostpointercapture",()=>{this.drag=null;this.annotate();});
-    overlay.addEventListener("pointerup",e=>{
-      if(this.drag?.id!==e.pointerId)return;
-      const {tool,points}=this.drag;
-      this.drag=null;
-      if(points.length) pair.onStroke(tool,points);
-    });
+    overlay.addEventListener("lostpointercapture",()=>{this.drag=null;});
   }
 }

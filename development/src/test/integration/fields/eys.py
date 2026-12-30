@@ -20,7 +20,8 @@ FOREARM = {"mirror": True, "protect": "joins", "fade": 2.35,
            "axis": {"start": [26.9, .2, 77], "end": [20.24, -4.77, 89.97], "radius": 7.5,
                     "feather": .36, "ramp": .22}}
 ELBOW = {"mirror": True, "protect": "joins",
-         "strokes": [{"points": [[20.24, -4.77, 89.97]], "radius": 6, "feather": .9}]}
+         "axis": {"start": [20.24, -4.77, 83.97], "end": [20.24, -4.77, 95.97],
+                  "radius": 6, "feather": .9, "ramp": .45}}
 
 
 def operations(editor, family):
@@ -29,9 +30,7 @@ def operations(editor, family):
     edits = [
         dict(op="gain", shape=shape, morph=stock, mask=ELBOW, amount=-.26 if family == "himbo" else -.08),
         dict(op="split", shape=shape, morph=DETAIL, mask=FOREARM, inside="MB_Arm", outside="MB_Rest"),
-        dict(op="radial", shape=shape, morph=stock, mask=FOREARM, amount=-.035, target="MB_Taper"),
-        dict(op="mix", shape=shape, morph=DETAIL, other="MB_Taper", amount=.25, target="MB_Mix"),
-        dict(op="smooth", shape=shape, morph="MB_Mix", steps=2, mask=FOREARM, amount=.35)]
+        dict(op="radial", shape=shape, morph=stock, mask=FOREARM, amount=-.035, target="MB_Taper")]
     for part in editor.meshes:
         if "EYS_RibContour" in editor.names(part):
             edits.append(dict(op="gain", shape=part, morph="EYS_RibContour", amount=-.1,

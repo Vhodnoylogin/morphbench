@@ -25,7 +25,7 @@ class FieldControls {
     this.rail=this.makeRail();
     const tool=(id,label)=>cmd(id,label,()=>studio.tool(id));
     const bar=el("div",{class:"fs-bar"},[
-      this.group(tool("orbit",T.fsOrbit),tool("paint",T.fsPaint),tool("erase",T.fsErase)),
+      tool("orbit",T.fsOrbit),
       this.select("display",T.fsDisplay,{length:T.fsLength,change:T.fsChange,mask:T.fsMask,plain:T.fsPlain}),
       this.check("vectors",T.fsVectors,false),this.check("alerts",T.fsAlerts,true),
       this.group(cmd("focus",T.fsFocus,()=>studio.views.fit(true)),cmd("fit",T.fsFit,()=>studio.views.reset()))]);
@@ -103,21 +103,21 @@ class FieldControls {
       this.check("linked",T.fsLinked,false),
       this.ref("links",el("small")),this.check("combine",T.fsCombine,false));
     const operation=section(T.fsOperation,
-      this.select("kind",T.fsTool,{gain:T.fsGain,smooth:T.fsSmooth,radial:T.fsRadial,mix:T.fsMix,split:T.fsSplit}),
+      this.select("kind",T.fsTool,{}),
       this.ref("hint",el("small")),this.number("amount",T.fsStrength,-.25),
-      this.number("steps",T.fsSteps,2,1,1,64),this.select("other",T.fsOther,{}),
-      this.check("new",T.fsNew,false),this.xyz("target",T.fsName,""),
+      this.number("vertex",T.fsVertex,0,1,0,0),
+      this.button("pickVertex",T.fsPickVertex,()=>s.tool("pickVertex")),
+      this.ref("offset",el("fieldset",{},[el("legend",{text:T.fsOffset}),
+        ...["X","Y","Z"].map(axis=>this.label("d"+axis,axis,this.input("d"+axis,"number",{step:"any"})))])),
+      this.xyz("target",T.fsName,""),
       this.xyz("inside",T.fsInside,""),this.xyz("outside",T.fsOutside,""),
       this.group(this.button("apply",T.fsApply,()=>s.apply(),"primary"),
                  this.button("discard",T.fsDiscard,()=>s.discard())));
-    const brush=section(T.fsMask,
+    const region=this.ref("region",section(T.fsMask,
       this.check("mirror",T.fsMirror,true),this.check("invert",T.fsInvert,false),
       this.select("protect",T.fsProtect,{joins:T.fsJoins,boundary:T.fsBoundary,none:T.fsNone}),
       this.number("fade",T.fsFade,0,.25,0,500),
-      this.number("radius",T.fsRadius,6,.25,.01,500),this.number("feather",T.fsFeather,.7,.05,0,1),
-      this.number("opacity",T.fsOpacity,1,.05,0,1),
-      this.group(this.button("last",T.fsLast,()=>s.removeStroke()),this.button("clear",T.fsClear,()=>s.clearMask())),
-      this.ref("count",el("small")));
+      this.button("clear",T.fsClear,()=>s.clearMask()),el("small",{text:T.fsWhole})));
     const axis=fold(T.fsAxis,this.check("axis",T.fsUseAxis,false),
       this.xyz("start",T.fsStart,"26.9, 0.2, 77"),this.xyz("end",T.fsEnd,"20.24, -4.77, 89.97"),
       this.group(this.button("pickA",T.fsPickA,()=>s.tool("pickA")),this.button("pickB",T.fsPickB,()=>s.tool("pickB"))),
@@ -131,7 +131,7 @@ class FieldControls {
     this.ref("measureGroup",measure);
     const overlay=fold(T.fsDisplay,this.number("vectorScale",T.fsScale,4,.5,.1,100),
       el("small",{text:T.fsVectorHint}),this.ref("pin",el("small",{class:"fs-pin"})));
-    return el("div",{class:"fs-rail"},[fields,operation,brush,axis,measure,overlay]);
+    return el("div",{class:"fs-rail"},[fields,operation,region,axis,measure,overlay]);
   }
   makeSources() {
     const s=this.studio,u=this.ui;

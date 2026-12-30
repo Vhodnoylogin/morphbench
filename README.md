@@ -20,7 +20,8 @@ against your installation. [See how to keep your settings and plugins](developme
 ## Working with models
 
 - **Morphs.** Open a NIF and its TRI, combine sliders and inspect how the mesh changes.
-- **[Morph fields](development/docs/application/docs/fields.md).** Paint a local adjustment, compare both models and save a separate BodySlide project.
+- **[Morph fields](development/docs/application/docs/fields.md).** Compare two models and correct offsets in a TRI copy.
+  Use the integration with Outfit Studio and BodySlide for source projects.
 - **Physics.** Switch between **Havok**, **CBPC** and **FSMP**. Show any combination
   of layers on the same skeleton. [Save the workspace as JSON](development/docs/application/docs/workspace.md)
   or export the skeleton NIF, CBPC TXT and FSMP XML separately.

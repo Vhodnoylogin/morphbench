@@ -77,14 +77,14 @@ class TestFieldEditor(unittest.TestCase):
         np.testing.assert_equal(v[5], v[9])
         self.assertEqual(edit.preview("Body", "Taper")["metrics"]["joinShift"], 0)
 
-    def test_split_brush_erase_signed_reconstruction(self):
+    def test_split_mirrored_interval_signed_reconstruction(self):
         edit = editor()
-        mask = {"mirror": True, "strokes": [{"points": [[1, 1, 1]], "radius": 1},
-                                           {"points": [[1, 1, 1]], "radius": 1, "opacity": .26, "erase": True}]}
+        mask = {"mirror": True, "axis": {"start": [1, 1.5, 0], "end": [1, 1.5, 2],
+                                         "radius": 1, "feather": 1}}
         edit.apply(op("split", mask=mask, inside="Core", outside="Rest"))
         get = lambda n: edit.delta("Body", n)
         source = get("Size")
-        np.testing.assert_allclose(get("Core")[[5, 8, 9]], source[[5, 8, 9]] * .74)
+        np.testing.assert_allclose(get("Core")[[5, 8, 9]], source[[5, 8, 9]] * .5)
         np.testing.assert_equal(get("Core")[[0, 1, 6, 7]], 0)
         for k in (-.5, 0, 1, 2):
             np.testing.assert_allclose(k * (get("Core") + get("Rest")), k * source)
@@ -124,7 +124,7 @@ class TestFieldEditor(unittest.TestCase):
         shorter["operations"].pop()
         fork = edit.fork(shorter)
         self.assertEqual(fork.recipe(), shorter)
-        fork.apply(op("smooth", steps=1, amount=.3))
+        fork.apply(op("patch", indices=[1], deltas=[1, 2, 3]))
         np.testing.assert_array_equal(edit.delta("Body", "Size"), source)
         np.testing.assert_array_equal(fork.delta("Body", "Size"),
                                       editor().replay(fork.recipe()).delta("Body", "Size"))
@@ -143,14 +143,8 @@ class TestFieldEditor(unittest.TestCase):
         np.testing.assert_allclose(lines[0], lines[1])
         np.testing.assert_allclose(lines[0][:,:,2], .3)
 
-    def test_mixing_smoothing_and_inversions(self):
+    def test_full_replacement_reports_inversions(self):
         edit = editor()
-        edit.apply(op("mix", amount=2, other="Smaller"))
-        np.testing.assert_equal(edit.delta("Body", "Size")[5:10], 0)
-        edit.apply(op("smooth", steps=2, amount=1))
-        v = edit.delta("Body", "Size")
-        self.assertTrue(np.any(v[5:10]))
-        np.testing.assert_equal(v[5], v[9])
         edit.apply(op("replace", indices=[5], deltas=[0, -8, 0]))
         info = edit.preview("Body", "Size")
         self.assertTrue(info["metrics"]["inverted"])
@@ -176,7 +170,8 @@ class TestFieldEditor(unittest.TestCase):
         edit = editor()
         for bad in [op("split", inside="A", outside="Size"), op("gain", amount=True),
                     op("gain", amount=1, mask={"mirror": 1}), op("gain", amount=1, mask={"bad": True}),
-                    op("smooth", amount=-1, steps=1), op("smooth", steps=0, amount=1),
+                    op("smooth", steps=1, amount=1), op("mix", amount=1, other="Smaller"),
+                    op("gain", amount=1, mask={"strokes": [{"radius": 3, "points": [[1, 0, 0]]}]}),
                     op("radial", amount=1), op("gain", amount=1, target="  ")]:
             with self.subTest(operation=bad), self.assertRaises(ValueError):
                 edit.apply(bad)

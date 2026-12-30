@@ -1,7 +1,7 @@
 # The command line
 
 Inspect a NIF and TRI, including sliders, strain, bounds and collision capsules.
-Use [`fields`](fields.md) to read vertex offsets, replay edits, export a separate
+Use [`fields`](fields.md) to read vertex offsets, patch a TRI copy, replay edits, export a separate
 BodySlide project and check the resulting build.
 
 `mb.py` is the whole of that. Two things are true of every command here:

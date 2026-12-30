@@ -24,8 +24,67 @@ foreach ($family in 'himbo','cbbe','3ba') {
 }
 ```
 
-- `eys.py` applies gain, split, radial, mix and smoothing, exports each sibling project, and replays the recipes. With `--build` it runs three group builds per family and compares the output of a fourth, single-project build byte for byte with the group-built overlay, including UV data. It compares both neutral endpoint NIFs byte for byte, checks the edited TRIP against surviving source indices and applies the radial slider alone at 45% and 100%. The per-component tolerance is 0.0002 game units.
+- `eys.py` applies a mirrored gain, splits an axis region and computes a radial taper, exports each sibling project, and replays the recipes. With `--build` it runs three group builds per family and compares the output of a fourth, single-project build byte for byte with the group-built overlay, including UV data. It compares both neutral endpoint NIFs byte for byte, checks the edited TRIP against surviving source indices and applies the radial slider alone at 45% and 100%. The per-component tolerance is 0.0002 game units.
 - `sdk.py` runs a plugin in its own iframe for all twelve catalogue entries. It checks sparse offsets, a half-size vector, the untouched neighbour, the other preview and the main scene. It compares signed snapshots, verifies resets and replays the exported recipes in Python. For the stock test inputs the forearm fields contain 1,006, 864 and 858 nonzero offsets respectively. Exact zeros are excluded. Very small nonzero offsets matter.
-- `studio.py` works through the real editor controls. With `--build` it installs the downloaded overlay in the private copy, builds it, reopens the recipe and checks each weight in a new browser session. The background-build action uses the same preset. The downloaded NIF and TRI bytes must match the group-built files. The reference 3BA body goes from 18,436 source vertices to 16,277 surviving vertices. `--pictures` is optional and for local clothed-model review only.
+- `studio.py` picks a vertex on an actual model, edits one vector at coefficient zero and compares the downloaded TRI with the Python encoding. It then tests split reconstruction and radial edits on the pre-Zap source. With `--build` it installs the downloaded overlay in the private copy, builds it, reopens the recipe and checks each weight in a new browser session. The background-build action uses the same preset. The downloaded NIF and TRI bytes must match the group-built files. The reference 3BA body goes from 18,436 source vertices to 16,277 surviving vertices. `--pictures` is optional and for local clothed-model review only.
 
 The reference counts describe these inputs. A changed project or preset can legitimately have different counts. These checks measure field and geometry agreement, without testing in-game animation or contact.
+
+## Why the final TRI and skeleton edits stay local
+
+Use an isolated copy of the verified Windows 6.2.0 tools, separate output files and a
+fresh configuration. Record SHA-256 before and after. The checks below used the Nexus
+archive `f3c1ab6a6dd9d544bb0dfdc12f62cd5c89ffaf8994849ba6fd3a2a0fd994032d`.
+They require no mouse input, game, MCP session or installation in a profile.
+
+1. In `Automations/Transfer.xml` use an `AutomationScript` named `Transfer` with
+   active steps. Run `OutfitStudio.exe --automation Transfer`. In a copy of the
+   HIMBO project, `NegateSlider` on `ArmsFore` reversed all 1,006 nonzero XYZ
+   entries. A missing name could also exit with code zero. Check the actual values.
+   The production [transfer](../../../main/application/morphbench/morphs/outfit_project.py)
+   uses `AddProject`, `ImportSliderData` and `SaveProject`. An OSD probe changed only
+   vertex 5496 and added a named field. Reopen both the OSP links and OSD data.
+2. For the **no-edit control**, use `ImportFile` on the built NIF with
+   `TRISliders=false`, `ImportSliderData` on its TRI, then `ExportFile` with
+   `WithRef=true` to a new TRI. Use `HeadTri=true` for face files. Do not run a
+   slider operation. Match sparse records by shape, field and original vertex.
+   Compare each signed component times its float32 scale. Count a lost nonzero
+   row only if the source vector was nonzero. Compare UV channels separately.
+
+| Body and included clothing | XYZ fields changed / total | Lost nonzero rows | UV fields changed | Largest absolute XYZ difference |
+| --- | ---: | ---: | ---: | ---: |
+| HIMBO | 186 / 188 | 570 | 0 | 0.000346184 |
+| CBBE | 248 / 258 | 284 | 1 | 0.000343342 |
+| 3BA | 306 / 352 | 161 | 1 | 0.000343323 |
+
+For CBBE, `ForearmSize` retained 858 of the original 864 nonzero entries. The
+SE face test could negate `Aah`. The no-edit control also changed all 44
+difference fields when decoded. These are observations for this import/export
+path. The [TRI tests](../../unit/test_tri_patch.py) instead check exact byte
+preservation outside requested XYZ words, including explicit zero rows.
+
+3. For a standalone skeleton, import and export with its own NIF as the skeleton
+   reference. Compare nodes by block number, local transform, parent and attached
+   collision data. XP32 male, female, wolf and werewolf round trips preserved
+   the decoded blocks (764, 870, 254, 490). With a human reference, 15 wolf
+   and 38 werewolf node transforms differed. With the matching reference,
+   `EditBone` could not change the reference pelvis and `AddCustomBone` did
+   not persist the requested new node. Changing a skin binding is a different
+   operation. See the [6.2.0 bone commands](https://github.com/ousnius/BodySlide-and-Outfit-Studio/blob/v6.2.0/src/project/AutomationRunnerBones.cpp).
+4. Repeat [local pose controls](../test_skeleton_nodes.py) on a copy, rebuilding
+   world matrices from parent and local matrices independently. Apply a translation
+   (2.5, −1.25, 0.5), XYZ turn (11, −3, 13) degrees and scale 1.03 to each selected
+   pelvis (Canine_Pelvis on the wolf, NPC Pelvis [Pelv] otherwise). The four files contained 1,639 nodes. The largest world position
+   component error was below 0.000017 game units and all 375 bhk blocks stayed byte-identical.
+   Reflections are excluded from rotation edits. This checks the NIF, without
+   asserting what animation or the physics solver will do after loading it.
+
+### Migration control
+
+With the same local inputs, replay an old study with a brush, mix or smoothing in
+0.13.0 and run [the converter](../../../../tools/convert_013_recipe.py). For a
+finished body compare the entire float32 field, including omitted rows. For a
+project replay the replacement operations, rebuild the overlay using the same
+title and compare all ZIP members. The EYS test yielded identical archives
+for HIMBO (7 edited fields), CBBE (8) and 3BA (8). Never commit those recipes
+or generated models.

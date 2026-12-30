@@ -10,7 +10,7 @@ from threading import Lock
 from ..common.i18n import t
 from ..morphs.bodyslide import Library
 from ..morphs.bodyslide_build import build_project
-from ..morphs.field_geometry import keys
+from ..morphs.mask import keys
 from .field_workspace import FieldWorkspace
 
 

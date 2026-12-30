@@ -169,7 +169,7 @@ ZIP с исходниками Nifly размещайте рядом с соот�
 | NumPy 2.6.0 | [Windows wheel](https://pypi.org/project/numpy/2.6.0/) | Геометрия, скиннинг и анализ контактов. Пакет включает OpenBLAS. |
 | Pillow 13.0.0 | [Windows wheel](https://pypi.org/project/pillow/13.0.0/) | `PIL.Image` для экспорта PNG и `PIL.ImageDraw` для значка EXE. |
 | PyNifly V30.4.0 | [Python and native wrapper](https://github.com/BadDogSkyrim/PyNifly/tree/17b9b88ae788944b032c497a8113b7666865f79f), [Nifly](https://github.com/BadDogSkyrim/nifly/tree/8b43aaa022c4dec8edd0985630cb101ea9785d92) | `pyn.pynifly.NifFile` читает NIF, `pyn.havok_packfile` открывает HKX, `tri/trifile.py` — лицевые TRI. Разреженные TRIP читает само приложение для сохранения малых смещений. |
-| BodySlide 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Необязательная локальная установка для [проверки сборки с пресетом](fields.ru.md). |
+| BodySlide + Outfit Studio 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Отдельные программы. Outfit Studio создаёт проекты по сценарию XML. BodySlide собирает NIF и TRI с [выбранным пресетом](fields.ru.md). |
 | Skyrim Autotest | [SDK and test runner](https://github.com/Vhodnoylogin/skyrim-autotest) | Внешние игровые проверки. Драйвер SteamVR, наблюдатели и тестовые меши в поставку не входят. |
 
 Сохраняйте лицензии, SBOM, исполняемые модули, нужный байткод стандартной библиотеки и

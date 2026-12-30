@@ -7,19 +7,18 @@ class FieldStudio {
     this.app=app;
     this.panel=new FieldControls(this);
     this.u=this.panel.ui;
-    this.history=[];this.cursor=0;this.strokes=[];
+    this.history=[];this.cursor=0;
     this.files=new FieldProject(this);
     this.pending=false;this.busy=false;this.seq=0;
     this.bind();
-    this.tool("orbit");
-    this.configure(true);
+    this.resetOperation();
     this.ready();
   }
   async show() {
     const p=this.panel;
     p.dialog.showModal();
     try {
-      this.views??=new FieldViews(p.pair,this.app.data,(tool,points)=>this.stroke(tool,points));
+      this.views??=new FieldViews(p.pair,this.app.data,(tool,point)=>this.pick(tool,point));
       if(this.ws) this.views.draw();
       else if(this.app.bench._payload.morphSource) await this.openBuilt();
       else p.sources.showModal();
@@ -42,12 +41,14 @@ class FieldStudio {
     u.verify.disabled=this.busy||this.pending;
     u.tri.hidden=!available||this.project;
     u.tri.disabled=u.package.disabled=u.save.disabled;
+    u.vertex.disabled=u.pickVertex.disabled=this.pending||this.loadingPoint;
     u.discard.disabled=!this.pending;
-    u.apply.disabled=!available||!u.morph.value;
+    const patch=u.kind.value==="patch";
+    u.apply.disabled=!available||!u.morph.value||(patch&&u.offset.disabled);
+    for(const key of ["kind","morph","search","shape"])
+      u[key].disabled=patch&&this.pending;
     u.combine.disabled=this.pending;
     u.changed.textContent=String(this.fieldCount||0);
-    u.last.disabled=!this.strokes.length;
-    u.count.textContent=this.strokes.length?say(T.fsDabs,{count:this.strokes.length}):T.fsWhole;
   }
   request(body) {
     return postDocument("/api/fields",body,{limit:this.app.bench.settings.workspaceRequestLimit});
@@ -128,44 +129,37 @@ class FieldStudio {
     for(const option of u.weight.options)option.disabled=!source.faces[+option.value].triangles;
     if(u.weight.selectedOptions[0]?.disabled)u.weight.value=String(source.faces.findIndex(f=>f.triangles));
     u.weight.disabled=source.faces.filter(f=>f.triangles).length<2;
-    this.options(u.other,this.fields().filter(x=>x!==value),u.other.value);
-    u.target.value=value+"_Edit";
+    u.target.value=value+"_Taper";
     u.inside.value=value+"_In";u.outside.value=value+"_Out";
     const peers=this.list.filter(x=>x.fields.includes(value));
     u.links.textContent=peers.map(x=>x.name).join(" · ");
     u.linked.disabled=peers.length<2;
+    u.vertex.max=this.ws.recipe.shapes[source.name].vertices-1;
+    if(!u.vertex.validity.valid || !u.vertex.value)u.vertex.value=0;
     const split=this.splitFor(u.shape.value,value);
     this.panel.labels.combine.hidden=!split;
     u.combine.checked=false;
-    u.apply.disabled=!value;
   }
   splitFor(shape,field) {
     return this.edits().find(e=>e.shape===shape&&e.op==="split"&&(field===e.inside||field===e.outside));
   }
-  configure(defaults=false) {
+  configure() {
     const u=this.u, labels=this.panel.labels, kind=u.kind.value;
-    const split=kind==="split", radial=kind==="radial", smooth=kind==="smooth";
-    for(const id of ["inside","outside"])labels[id].hidden=!split;
-    labels.amount.hidden=split;
-    labels.steps.hidden=!smooth;
-    labels.other.hidden=kind!=="mix";
-    labels.new.hidden=split;
-    if(defaults) {
-      u.amount.value=({gain:-.25,smooth:.4,radial:-.035,mix:.5,split:0})[kind];
-      u.amount.min=smooth?"0":"-10000";
-      u.amount.max=smooth?"1":"10000";
-      u.amount.step=radial?".005":".01";
-      u.new.checked=radial;
-      if(radial)u.axis.checked=u.axisGroup.open=true;
-    }
-    labels.target.hidden=!u.new.checked||split;
-    u.hint.textContent=({gain:T.fsGainHint,smooth:T.fsSmoothHint,radial:T.fsRadialHint,
-                         mix:T.fsMixHint,split:T.fsSplitHint})[kind];
+    const split=kind==="split", radial=kind==="radial", patch=kind==="patch";
+    labels.inside.hidden=labels.outside.hidden=!split;
+    labels.amount.hidden=split||patch;
+    labels.target.hidden=!radial||!this.project;
+    labels.vertex.hidden=u.offset.hidden=u.pickVertex.hidden=!patch;
+    labels.linked.hidden=u.links.hidden=u.region.hidden=u.axisGroup.hidden=patch;
+    if(patch)u.combine.checked=false;
+    u.amount.value=radial?-.035:-.25;
+    u.amount.step=radial?".005":".01";
+    if(radial)u.axis.checked=u.axisGroup.open=true;
+    u.hint.textContent=({gain:T.fsGainHint,patch:T.fsPatchHint,radial:T.fsRadialHint,split:T.fsSplitHint})[kind];
   }
   tool(key) {
     this.mode=key;
-    for(const id of ["orbit","paint","erase","pickA","pickB"])this.u[id].setAttribute("aria-pressed",String(id===key));
-    if(["paint","erase"].includes(key))this.u.display.value="mask";
+    for(const id of ["orbit","pickVertex","pickA","pickB"])this.u[id].setAttribute("aria-pressed",String(id===key));
     if(this.views)this.style();
   }
   read(id) {
@@ -181,7 +175,8 @@ class FieldStudio {
   }
   drawOptions() {
     const u=this.u;
-    return {tool:this.mode,radius:this.read("radius"),display:u.display.value,alerts:u.alerts.checked,
+    return {tool:this.mode,display:u.display.value,alerts:u.alerts.checked,
+            point:u.kind.value==="patch"&&!u.offset.disabled?u.vertex.valueAsNumber:null,
             vectors:u.vectors.checked,vectorScale:this.read("vectorScale"),
             axis:u.axis.checked?{start:this.xyz("start"),end:this.xyz("end")}:null};
   }
@@ -197,28 +192,35 @@ class FieldStudio {
     const m={protect:u.protect.value,fade:this.read("fade"),mirror:u.mirror.checked,invert:u.invert.checked};
     if(u.axis.checked)m.axis={start:this.xyz("start"),end:this.xyz("end"),radius:this.read("width"),
                              feather:this.read("falloff"),ramp:this.read("ramp")};
-    if(this.strokes.length)m.strokes=this.strokes;
     return m;
   }
-  stroke(tool,points) {
+  pick(tool,point) {
     if(this.busy)return;
     const u=this.u;
-    try {
-      if(tool==="pickA"||tool==="pickB") {
-        u[tool==="pickA"?"start":"end"].value=points[0].map(v=>rnd(v,4)).join(", ");
-        u.axis.checked=true;
-        this.tool("orbit");
-      } else {
-        this.strokes.push({points,radius:this.read("radius"),feather:this.read("feather"),
-                           opacity:this.read("opacity"),erase:tool==="erase"});
+    this.tool("orbit");
+    if(tool==="pickVertex") {
+      if(!u.pickVertex.disabled) {
+        u.vertex.value=point;
+        this.readPoint();
       }
+    } else {
+      u[tool==="pickA"?"start":"end"].value=point.map(v=>rnd(v,4)).join(", ");
+      u.axis.checked=true;
       this.schedule(true);
-    } catch(e){this.status(e.message,true);}
+    }
   }
-  removeStroke() {this.strokes.pop();this.schedule(true);}
+  readPoint() {
+    const u=this.u, data=this.views.panes[1].selected.field;
+    const i=u.vertex.valueAsNumber;
+    const ok=Number.isInteger(i)&&i>=0&&3*i<data.length;
+    this.loadingPoint=false;
+    [u.dX,u.dY,u.dZ].forEach((input,k)=>input.value=ok?Number(data[3*i+k].toPrecision(9)):"");
+    u.offset.disabled=!ok;
+    this.ready();
+    this.style();
+  }
   resetMask() {
     const u=this.u;
-    this.strokes=[];
     u.invert.checked=u.axis.checked=false;
     u.fade.value="0";u.protect.value="joins";u.mirror.checked=true;
     this.tool("orbit");
@@ -227,12 +229,16 @@ class FieldStudio {
     // Assigning select.value fires no change event. Reset the visible controls
     // and constraints together, even if the old tool had no amount input.
     const u=this.u;
-    u.kind.value="gain";
+    const modes=this.project?{split:T.fsSplit}:{patch:T.fsPatch};
+    u.kind.replaceChildren(...Object.entries({gain:T.fsGain,radial:T.fsRadial,...modes})
+      .map(([value,text])=>el("option",{text,value})));
+    u.vertex.value=0;
+    this.loadingPoint=false;
     u.linked.checked=false;
     u.axisGroup.open=false;
     u.display.value="length";
     this.resetMask();
-    this.configure(true);
+    this.configure();
   }
   clearMask() {this.resetMask();this.schedule(false);}
   crossSection() {
@@ -251,17 +257,22 @@ class FieldStudio {
   plan() {
     const u=this.u, morph=u.morph.value, shape=u.shape.value, op=u.kind.value;
     if(!morph)throw Error(T.fsChoose);
-    const edit={op,morph,mask:cloneJSON(this.mask())};
+    if(op==="patch") {
+      const index=this.read("vertex");
+      if(u.offset.disabled||!Number.isInteger(index))throw Error(T.fsNumber);
+      return {ops:[{op,morph,shape,indices:[index],deltas:["dX","dY","dZ"].map(k=>this.read(k))}],selection:{shape,morph}};
+    }
+    const edit={op,morph,mask:this.mask()};
     let next=morph;
     if(op==="split") {
       edit.inside=next=u.inside.value.trim();
       edit.outside=u.outside.value.trim();
     } else {
       edit.amount=this.read("amount");
-      if(u.new.checked)edit.target=next=u.target.value.trim();
-      if(op==="smooth")edit.steps=this.read("steps");
-      if(op==="radial")edit.add=!u.new.checked;
-      if(op==="mix")edit.other=u.other.value;
+      if(op==="radial") {
+        if(this.project)edit.target=next=u.target.value.trim();
+        else edit.add=true;
+      }
     }
     const peers=u.linked.checked&&!u.linked.disabled?this.list.filter(p=>p.fields.includes(morph)).map(p=>p.name):[shape];
     const ops=peers.map(part=>({...edit,shape:part}));
@@ -316,12 +327,17 @@ class FieldStudio {
     before.title.textContent=T.fsBefore+" · "+(selection.reference||(
       part.fields.includes(selection.morph)?selection.morph:T.fsBase));
     after.title.textContent=T.fsAfter+" · "+selection.morph+(selection.combine?" + "+selection.combine:"");
-    this.style();
+    if(u.kind.value==="patch"&&(update||!this.pending))this.readPoint();
+    else this.style();
   }
   schedule(draft,delay=70) {
     if(!this.ws||this.busy)return;
     const seq=++this.seq;
     this.pending||=draft;
+    if(this.u.kind.value==="patch"&&!this.pending) {
+      this.u.offset.value="";
+      this.u.offset.disabled=true;
+    }
     this.ready();
     clearTimeout(this.timer);
     this.status(T.fsWorking);
@@ -343,7 +359,7 @@ class FieldStudio {
       this.history.splice(this.cursor,this.history.length,step);
       this.cursor++;this.pending=false;
       this.selectMorph();
-      this.configure(true);
+      this.configure();
       this.tool("orbit");
       this.u.display.value="change";
       this.style();
@@ -353,7 +369,7 @@ class FieldStudio {
   discard() {
     this.pending=false;
     this.resetMask();
-    this.configure(true);
+    this.configure();
     this.schedule(false,0);
   }
   navigate(step) {
@@ -410,14 +426,19 @@ class FieldStudio {
     u.coeff.oninput=()=>this.coefficient(u.coeff.value);
     u.value.oninput=()=>{u.coeff.value=u.value.value;this.schedule(false);};
     u.weight.onchange=u.precision.onchange=()=>this.schedule(false,0);
-    for(const key of ["display","vectors","alerts","radius","vectorScale"])u[key].oninput=()=>this.style();
+    for(const key of ["display","vectors","alerts","vectorScale"])u[key].oninput=()=>this.style();
     u.shape.onchange=()=>{u.search.value="";this.populate(u.morph.value);this.schedule(false);};
     u.search.oninput=()=>{this.populate(u.morph.value);this.schedule(false);};
     u.morph.onchange=()=>{this.selectMorph();this.schedule(false);};
     u.combine.onchange=()=>this.schedule(false);
-    u.kind.onchange=()=>{this.configure(true);this.schedule(true);};
-    u.new.onchange=()=>{this.configure(false);this.schedule(true);};
-    for(const k of ["target","inside","outside","amount","steps","other","protect","fade","mirror","invert",
+    u.kind.onchange=()=>{
+      const patch=u.kind.value==="patch";
+      if(patch){this.pending=false;this.resetMask();}
+      else this.tool("orbit");
+      this.configure();this.schedule(!patch,0);
+    };
+    u.vertex.oninput=()=>this.readPoint();
+    for(const k of ["target","inside","outside","amount","dX","dY","dZ","protect","fade","mirror","invert",
                     "axis","start","end","width","falloff","ramp","linked"])u[k].oninput=()=>this.schedule(true);
     for(const k of ["section","limit","normal","origin"])u[k].oninput=()=>this.schedule(false);
   }

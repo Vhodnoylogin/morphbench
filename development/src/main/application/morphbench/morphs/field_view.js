@@ -2,7 +2,7 @@
 
 class FieldViews {
   constructor(parent, data, listener) {
-    this.onStroke=listener;
+    this.onPick=listener;
     this.settings=data.settings;
     this.view=new ViewMirror(data.settings,data.presets,data.view);
     this.view.colliders=false;

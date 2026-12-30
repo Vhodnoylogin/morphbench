@@ -9,7 +9,7 @@ import numpy as np
 
 from ..common.i18n import t
 from ..common.mesh import face_vectors, indexed_rows, triangle_edges
-from .mask import _BrushIndex, _ease, axis, keys, number, spatial_mask, vector
+from .mask import _ease, keys, number, spatial_mask, vector
 
 
 def fingerprint(vertices, faces):
@@ -20,7 +20,7 @@ def fingerprint(vertices, faces):
 
 
 class FieldMesh:
-    """Keep the original indexing. Only neighbour and boundary queries weld UV splits."""
+    """Keep the original indexing. Only boundary queries weld UV splits."""
 
     def __init__(self, vertices, faces):
         v, f = np.asarray(vertices, dtype="<f4"), np.asarray(faces)
@@ -31,19 +31,18 @@ class FieldMesh:
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
         self._distances = {}
-        self._brushes = {}
         self.identity = fingerprint(v, self.faces)
 
     @cached_property
     def weld(self):
         positions, ids = indexed_rows(self.points.round(3))
         edges, uses = triangle_edges(ids[self.faces], counts=True)
-        return positions, ids, edges, np.unique(edges[uses == 1])
+        return positions, ids, np.unique(edges[uses == 1])
 
     def boundary(self, protection):
         if protection == "none":
             return np.zeros(len(self.points), dtype=bool)
-        positions, ids, _, boundary = self.weld
+        positions, ids, boundary = self.weld
         if protection == "joins":
             # Reference-space Skyrim body joins. Ignore openings concealed by underwear.
             x, _, z = positions[boundary].T
@@ -56,7 +55,7 @@ class FieldMesh:
         # Reference vertices and the two boundary selections are immutable.
         # A slider drag can reuse distances even when the fade width changes.
         if protection not in self._distances:
-            positions, ids, _, _ = self.weld
+            positions, ids, _ = self.weld
             anchors = positions[np.unique(ids[protected])]
             distances = np.full(len(self.points), np.inf)
             for anchor in anchors:
@@ -66,30 +65,17 @@ class FieldMesh:
         return self._distances[protection]
 
     def mask(self, spec):
-        mask = spatial_mask(self.points, spec, brushes=self._brushes)
+        return self.selection(spec)[0]
+
+    def selection(self, spec):
+        mask, radial = spatial_mask(self.points, spec)
         protection = spec.get("protect", "boundary")
         protected = self.boundary(protection)
         fade = number(spec.get("fade", 0.), low=0)
         if fade and protected.any():
             mask *= _ease(self._distance_to(protection, protected) / fade)
         mask[protected] = 0.
-        return mask
-
-    def smooth(self, field, weights, steps):
-        if type(steps) is not int or not 1 <= steps <= 64:
-            raise ValueError(t("fields.steps"))
-        coords, ids, edges, _ = self.weld
-        src, dst = np.concatenate((edges, edges[:, ::-1])).T
-        degree = np.bincount(dst, minlength=len(coords))
-        counts = np.bincount(ids)
-        value = field.copy()
-        for _ in range(steps):
-            for col in value.T:
-                welded = np.bincount(ids, col) / counts
-                neighbours = np.bincount(dst, welded[src], minlength=len(coords)).astype(float, copy=False)
-                np.divide(neighbours, degree, where=degree > 0, out=neighbours)
-                col += (neighbours[ids] - col) * weights * (degree[ids] > 0)
-        return value
+        return mask, radial
 
     def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None, visible=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""

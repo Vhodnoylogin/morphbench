@@ -41,14 +41,12 @@ Body Slots is available through a separate plugin and the scripting API.
 
 ## Using MorphBench with BodySlide
 
-In the [field editor](docs/fields.md), adjust a slider locally and compare the original
-and edited shapes at both weights. Save a trial recipe from a built NIF and TRI. To keep
-edits through a rebuild, open the source project and save a separate BodySlide project.
-The original files stay in place.
+[Compare morphs](docs/fields.md) on two linked views at both weights. Save a new TRI with
+a precise correction to a vertex or adjust a region along an axis. The input files stay intact.
 
-Build it in BodySlide with Build Morphs enabled. MorphBench can check the post-Zap
-geometry and edited offsets in the resulting TRI. Inspect file bounds and capsule coverage
-separately. Runtime culling and contacts still require observations in the game.
+Use Outfit Studio for sculpting and slider authoring. MorphBench can send its measured
+changes to Outfit Studio, run BodySlide with Build Morphs and check the generated meshes
+and offsets after Zap. Runtime culling and collisions still require in-game observations.
 
 ## What it needs
 

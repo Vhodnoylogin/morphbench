@@ -43,7 +43,7 @@ std::string selected_name(std::string& path) {
 }
 std::vector<Model> catalog(const fs::path& nif,const fs::path& tri,const fs::path& manifest) {
     auto filename=nif.filename().u8string();
-    std::vector<Model> models{{string(filename.begin(),filename.end()),nif,tri}};
+    std::vector<Model> models{{string(filename.begin(),filename.end()),nif,tri,{},{}}};
     if(manifest.empty()) return models;
     auto entries=json::parse(read_input(manifest).bytes);
     if(!entries.is_array()) throw std::invalid_argument("expected model array");
@@ -55,7 +55,8 @@ std::vector<Model> catalog(const fs::path& nif,const fs::path& tri,const fs::pat
             auto text=entry.at(key).get<string>();
             return manifest.parent_path()/std::u8string(text.begin(),text.end());
         };
-        models.push_back({name,resolve("nif"),entry.contains("tri")?resolve("tri"):fs::path{}});
+        models.push_back({name,resolve("nif"),entry.contains("tri")?resolve("tri"):fs::path{},
+            entry.contains("skeleton")?resolve("skeleton"):fs::path{},entry.contains("slots")?resolve("slots"):fs::path{}});
     }
     return models;
 }

@@ -98,6 +98,7 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
     json env={{"pid",GetCurrentProcessId()},{"native",true},{"readOnly",true},{"root","."}};
     auto load=[&](const Model& m) {
         auto data=payload(assets,m.nif,m.tri);
+        attach_slots(data,m.skeleton,m.slots);
         data["summary"]["nif"]=m.name;
         data["server"]={{"catalog",entries},{"root","."},{"withMorphs",false},{"error",nullptr},
             {"environment",env},{"skeletonOverride",nullptr},{"hkxOverride",nullptr}};

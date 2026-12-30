@@ -144,3 +144,8 @@ The optional UTF-8 catalog lists additional models relative to its own directory
 
 Only the command line and local manifest select paths. HTTP names select existing
 entries. Preview requests leave the current model unchanged.
+
+`web`, `payload` and `serve` accept `--skeleton skeleton.nif` and
+`--slots placements.json` (the authored metadata and placements project).
+Catalog entries may likewise specify skeleton and slots. Anchors use the NIF
+node hierarchy. A missing anchor leaves the placement unavailable.

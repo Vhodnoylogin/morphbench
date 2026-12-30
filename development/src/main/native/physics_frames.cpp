@@ -5,6 +5,7 @@
 #include <map>
 #include <numbers>
 #include <queue>
+#include <set>
 #include <deque>
 
 namespace mb {
@@ -54,6 +55,56 @@ Frames resolve(const json& scene,const std::vector<hkx::Bone>& animation) {
         for (auto* child:children[row->at("block").get<unsigned>()]) queue.emplace(child,&state);
     }
     return frames;
+}
+struct Attached {
+    Frames frames;
+    json parents=json::object();
+    std::string binding;
+};
+Attached attachments(const json& scene,const Frames& base,const json& mesh,const std::filesystem::path& source) {
+    Attached result;
+    if(mesh.is_null()) return result;
+    std::map<unsigned,const json*> blocks;
+    std::map<std::string,int> counts;
+    std::set<std::string> existing;
+    for(auto& n:scene.at("nodes")) existing.insert(fold(n.at("name")));
+    for(auto& n:mesh.at("nodes")) {
+        blocks.emplace(n.at("block").get<unsigned>(),&n);
+        ++counts[fold(n.at("name"))];
+        if(!n.at("parent").is_null() || n.at("effectiveHidden").is_null()) continue;
+        for(auto& entry:n.at("strings")) if(entry.at("key")=="HDT Skinned Mesh Physics Object") {
+            if(!result.binding.empty()) throw std::invalid_argument("ambiguous mesh binding");
+            result.binding=entry.at("value").get<std::string>();
+        }
+    }
+    auto binding=fold(result.binding);
+    std::replace(binding.begin(),binding.end(),'\\','/');
+    auto file=fold(source.generic_string());
+    if(!binding.starts_with("skse/plugins/") || binding.find("..")!=std::string::npos ||
+       !binding.ends_with(".xml") || !(file==binding || file.ends_with("/"+binding)))
+        throw std::invalid_argument("XML differs from mesh binding path");
+    result.frames=base;
+    for(auto& n:mesh.at("nodes")) {
+        auto name=n.at("name").get<std::string>();
+        if(name.empty() || existing.contains(fold(name)) || counts.at(fold(name))!=1 ||
+           n.at("parent").is_null() || n.at("effectiveHidden").is_null()) continue;
+        auto& p=*blocks.at(n.at("parent").get<unsigned>());
+        if(p.at("parent").is_null()) continue;
+        auto& root=*blocks.at(p.at("parent").get<unsigned>());
+        auto parent=p.at("name").get<std::string>();
+        if(!root.at("parent").is_null() || !base.contains(parent) || counts.at(fold(parent))!=1) continue;
+        auto& frame=base.at(parent);
+        auto local=n.at("local").get<Matrix>();
+        try {
+            scale(local);
+            auto rest=compose(frame.rest,local),setup=compose(frame.setup,local);
+            scale(rest);
+            scale(setup);
+            result.frames.emplace(name,State{rest,setup,frame.root,false,frame.affected});
+            result.parents[name]={{"parent",parent},{"block",n.at("block")}};
+        } catch(const std::invalid_argument&) { continue; }
+    }
+    return result;
 }
 json joint(const Frames& frames,const json& req) {
     auto a=req.at("a").get<std::string>(),b=req.at("b").get<std::string>();
@@ -109,7 +160,7 @@ json joint(const Frames& frames,const json& req) {
     }
 }
 }
-json physics_frames(const json& scene,const Input& hkxInput,const json& joints) {
+json physics_frames(const json& scene,const Input& hkxInput,const json& joints,const json& mesh,const std::filesystem::path& source) {
     auto rig=hkx::read(hkxInput.bytes);
     auto frames=resolve(scene,rig.animation);
     json out={{"hkxSha256",hkxInput.sha256},{"nifSha256",scene.at("nifSha256")},{"joints",json::array()}};
@@ -121,7 +172,23 @@ json physics_frames(const json& scene,const Input& hkxInput,const json& joints) 
     }
     out["matched"]=matched;
     if(!joints.is_array()) throw std::invalid_argument("expected joint array");
-    for (auto& req:joints) out["joints"].push_back(joint(frames,req));
+    auto extra=attachments(scene,frames,mesh,source);
+    for (auto& req:joints) {
+        auto original=joint(frames,req);
+        if(original.at("status")=="missing_frame" && !extra.frames.empty()) {
+            auto trial=joint(extra.frames,req);
+            if(trial.at("status")=="ready") {
+                for(auto side:{"a","b"}) {
+                    auto name=req.at(side).get<std::string>();
+                    if(extra.parents.contains(name)) trial["parents"][name]=extra.parents.at(name);
+                }
+                trial["binding"]=extra.binding;
+                trial["nifSha256"]=mesh.at("nifSha256");
+                original["attachment_setup"]=std::move(trial);
+            }
+        }
+        out["joints"].push_back(std::move(original));
+    }
     return out;
 }
 json contacts(const json& scene,const Input& txt,double weight) {

@@ -16,6 +16,17 @@ async function check(input) {
     const scene = await p.snapshot({previews:handles,include:["morphs","view"]});
     const get = {preview:b, shape, morph, revision:scene.revision};
     const original = await p.fields.get(get);
+    const garment = {shape:input.garment[0], morph:input.garment[1]};
+    const clothing = await p.fields.get({...get,...garment});
+    const many = revision => p.fields.getMany({preview:b, revision, fields:[garment,{shape,morph}]});
+    const checkPair = async(revision, values) => {
+      const answer=await many(revision);
+      verify(answer.preview===b && answer.revision===revision && answer.fields.length===2,"field batch");
+      const [other,current]=answer.fields;
+      verify(same(other.indices,clothing.indices) && same(other.deltas,clothing.deltas),"linked garment");
+      verify(same(current.indices,original.indices) && same(current.deltas,values),"linked body");
+    };
+    await checkPair(scene.revision,original.deltas);
     verify(original.topology.length===64 && original.triSha256.length===64 &&
       original.nifSha256.length===64 && original.shapeBlock>=0 && original.space==="shape","identity");
     const ordinal = known ? original.indices.indexOf(known[3]) : 0;
@@ -33,6 +44,7 @@ async function check(input) {
     try { await p.fields.apply(update); } catch (err) { stale=err.code==="staleRevision"; }
     verify(stale,"stale apply");
     const active = await p.fields.apply({...update,revision:change.revision});
+    await checkPair(active.revision,edits);
     const {recipe}=await p.fields.recipe({preview:b,revision:active.revision});
     const inspect=async (coefficient,inputRevision,scale) => {
       const updates=handles.map(preview=>({preview,values:{[morph]:coefficient}}));

@@ -8,7 +8,7 @@ const ADDON_PREVIEW_METHODS = Object.freeze([
   "previews.geometry", "previews.morphs.get", "previews.morphs.set", "previews.morphs.batch",
   "previews.morphs.reset", "previews.view.get", "previews.view.set",
   "previews.link", "previews.unlink", "previews.snapshot", "previews.capture",
-  "previews.fields.get", "previews.fields.apply", "previews.fields.reset", "previews.fields.recipe"
+  "previews.fields.get", "previews.fields.getMany", "previews.fields.apply", "previews.fields.reset", "previews.fields.recipe"
 ]);
 
 // At most two flat xyz arrays per vertex. The limit is across the complete response.
@@ -303,7 +303,7 @@ class AddonPreviewHost {
       case "previews.unlink":check([]);this.links.clear();return {previews:[],properties:[]};
       case "previews.snapshot":return this.snapshot(params);
       case "previews.capture":return this.capture(params);
-      case "previews.fields.get":case "previews.fields.apply":
+      case "previews.fields.get":case "previews.fields.getMany":case "previews.fields.apply":
       case "previews.fields.reset":case "previews.fields.recipe": {
         const item=this.target(params.preview);
         this.host.checkRevision(params,this.revision);

@@ -93,6 +93,7 @@
   "fields.onePreset": "Выберите один пресет с уникальным именем из этого файла",
   "fields.presetValue": "Пропущено, неверно задано или повторяется значение пресета для %(item)s",
   "fields.zapTarget": "Неизвестный связанный ползунок zap %(item)s",
+  "fields.toolMissing": "Не найден %(tool)s. Добавьте в источники папку CalienteTools/BodySlide из пакета BodySlide and Outfit Studio %(version)s.",
   "fields.toolVersion": "Нужен оригинальный исполняемый файл %(tool)s %(version)s",
   "fields.toolResources": "Ресурсы %(tool)s отличаются от версии %(version)s",
   "fields.buildTimeout": "Истекло время ожидания %(tool)s. Файлы не экспортированы.",

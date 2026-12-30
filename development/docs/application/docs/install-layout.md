@@ -7,6 +7,19 @@ executable in MO2 and start it there. For a split installation, combine
 [Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
 With Launcher v3 or v4 installed, you can update just the Application.
 
+## Optional tools for source projects
+
+Viewing meshes and editing built TRI files, NIF skeletons and colliders only require MorphBench and its libraries.
+For project builds and export, install [BodySlide and Outfit Studio 6.2.0 for Skyrim SE](https://www.nexusmods.com/skyrimspecialedition/mods/201) separately.
+Add the `CalienteTools/BodySlide` directory with the original programs and `res` to your [field sources](fields.md).
+
+| Operation | External programs run by MorphBench |
+|---|---|
+| Read a project or compare existing output | None |
+| Build a preset without field edits | BodySlide |
+| Export edited fields as a project ZIP | Outfit Studio |
+| Build and verify edited fields | Outfit Studio, then BodySlide |
+
 ## Installing separate components
 
 Application uses a structured layout with Morphbench Launcher v4.

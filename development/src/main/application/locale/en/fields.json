@@ -93,6 +93,7 @@
   "fields.onePreset": "Select exactly one named preset from this file",
   "fields.presetValue": "Missing, invalid or repeated preset value for %(item)s",
   "fields.zapTarget": "Unknown linked zap target %(item)s",
+  "fields.toolMissing": "Could not find %(tool)s. Add the CalienteTools/BodySlide folder from BodySlide and Outfit Studio %(version)s to your sources.",
   "fields.toolVersion": "Use the original %(tool)s %(version)s executable",
   "fields.toolResources": "%(tool)s resources differ from version %(version)s",
   "fields.buildTimeout": "%(tool)s timed out. No files were exported.",

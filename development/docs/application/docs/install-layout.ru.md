@@ -7,6 +7,19 @@
 [ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и Launcher v4 из одного выпуска.
 Если установлен Launcher v3 или v4, можно обновить только приложение.
 
+## Дополнительные программы для исходных проектов
+
+Для просмотра, правки готового TRI, скелета NIF и коллайдеров достаточно MorphBench с его библиотеками.
+Чтобы работать с проектами, установите [BodySlide and Outfit Studio 6.2.0 для Skyrim SE](https://www.nexusmods.com/skyrimspecialedition/mods/201) отдельно.
+В [источниках полей](fields.ru.md) добавьте папку `CalienteTools/BodySlide` с оригинальными файлами и каталогом `res`.
+
+| Операция | Что запускает MorphBench |
+|---|---|
+| Открыть проект или сравнить уже собранные файлы | Ничего дополнительно |
+| Собрать проект по пресету без изменения полей | BodySlide |
+| Выгрузить проект с изменёнными полями в ZIP | Outfit Studio |
+| Собрать и проверить проект с изменёнными полями | Outfit Studio, затем BodySlide |
+
 ## Установка по компонентам
 
 Application устанавливается в общую папку `Morphbench` вместе с Launcher v4.

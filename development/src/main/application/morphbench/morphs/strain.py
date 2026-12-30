@@ -9,6 +9,7 @@ import numpy as np
 
 from ..common.i18n import t
 from ..common.mesh import triangle_edges, vector_lengths, vertex_rows
+from .morph import _offset_rows
 from .strain_search import amplitude_probe, edge_change, pair_extent, pair_plan
 from .strain_stat import StrainStat
 
@@ -42,6 +43,9 @@ class StrainAnalysis:
     def edge_strain(self, shape_name: str, morph_name: str,
                     amount: float = 1.0) -> tuple[np.ndarray, np.ndarray] | None:
         """Strain of every edge, |after / before - 1|. Returns (edges, strain)."""
+        return self._edge_strain(shape_name, morph_name, amount, sparse=False)
+
+    def _edge_strain(self, shape_name, morph_name, amount, *, sparse):
         morph = self.morphs.get(shape_name, morph_name)
         if morph is None or morph.is_empty:
             return None
@@ -50,6 +54,12 @@ class StrainAnalysis:
             return None
         edges, _, before = base
         moved = morph.apply(self.model.shapes[shape_name].verts, amount)
+        if sparse and 3 * morph.vertex_count < len(moved) and np.isfinite(before).all():
+            # Unchanged edges contribute exactly zero to the per-vertex maxima.
+            mask = np.zeros(len(moved), dtype=bool)
+            mask[morph.indices[_offset_rows(morph.indices, len(moved))]] = True
+            active = np.flatnonzero(mask.take(edges[:, 0]) | mask.take(edges[:, 1]))
+            edges, before = vertex_rows(edges, active), before[active]
         vectors = vertex_rows(moved, edges[:, 0]) - vertex_rows(moved, edges[:, 1])
         return edges, self._strain(before, vectors)
 
@@ -58,7 +68,7 @@ class StrainAnalysis:
         """The largest edge strain at each vertex - the value the colouring goes by."""
         shape = self.model.shape(shape_name)
         out = np.zeros(shape.vertex_count, dtype=np.float32)
-        es = self.edge_strain(shape_name, morph_name, amount)
+        es = self._edge_strain(shape_name, morph_name, amount, sparse=True)
         if es is None:
             return out
         edges, strain = es

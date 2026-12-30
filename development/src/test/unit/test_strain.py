@@ -80,6 +80,18 @@ class TestStrainByHand(unittest.TestCase):
         self.assertTrue(np.allclose(vs, [0, SQRT2 - 1, 1.0, 1.0], atol=1e-6), vs)
         self.assertTrue(np.array_equal(self.bench.strain_key("body", "Pull"), vs))
 
+    def test_sparse_heatmap_matches_full_edges_for_clipped_and_repeated_indices(self):
+        shape = common.grid("cloth", 13, 17)
+        moved = common.morph("Fold", "cloth", [7, 4, 7, 999],
+                             [(0.2, 0, 0), (0, -2, 0), (0, 0, 3), (4, 1, 0)])
+        analyzer = common.bench(self.tmp.name, common.model(shape), common.morph_set(moved)).analyzer
+        for value in (-0.5, 0, 1.0):
+            edges, changes = analyzer.edge_strain("cloth", "Fold", value)
+            expected = np.zeros(shape.vertex_count, np.float32)
+            for pair, change in zip(edges, changes):
+                expected[pair] = np.maximum(expected[pair], change)
+            np.testing.assert_array_equal(analyzer.vertex_strain("cloth", "Fold", value), expected)
+
     def test_threshold_counts_edges(self):
         """The threshold counts the edges over it: 0.25 -> two, 0.5 -> one, 2 -> none."""
         expect = np.array([0, 0, 0, SQRT2 - 1, 1.0])

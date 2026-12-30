@@ -88,6 +88,12 @@ def triangle_edges(tris: np.ndarray, *, counts=False):
     return (edges, uses) if counts else edges
 
 
+def face_vectors(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
+    """Oriented normals of length twice the face area, with original precision."""
+    a, b, c = (vertex_rows(verts, column) for column in tris.T)
+    return np.cross(b - a, c - a)
+
+
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
     """The normal at every vertex: the sum of the normals of the adjoining triangles, each
     weighted by its area, brought to unit length. A vertex with no triangles points up."""
@@ -95,8 +101,7 @@ def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
     out = np.zeros_like(v)
     if tris is not None and len(tris):
         faces = xyz_rows(tris, np.int32)
-        a, b, c = v[faces[:, 0]], v[faces[:, 1]], v[faces[:, 2]]
-        face = np.cross(b - a, c - a)          # length is twice the area: the weight comes free
+        face = face_vectors(v, faces)
         for k in range(3):
             np.add.at(out, faces[:, k], face)
     n = np.linalg.norm(out, axis=1, keepdims=True)

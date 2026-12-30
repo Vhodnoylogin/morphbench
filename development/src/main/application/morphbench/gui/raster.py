@@ -21,7 +21,7 @@ import numpy as np
 if TYPE_CHECKING:
     from PIL import Image
 
-from ..common.model import vertex_normals
+from ..common.mesh import face_vectors, vertex_normals
 from ..common.i18n import t
 
 
@@ -117,8 +117,7 @@ class Raster:
 
     @staticmethod
     def _face_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
-        n = np.cross(verts[tris[:, 1]] - verts[tris[:, 0]],
-                     verts[tris[:, 2]] - verts[tris[:, 0]])
+        n = face_vectors(verts, tris)
         return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
 
     def _paint(self, colour: np.ndarray, zbuf: np.ndarray, verts: np.ndarray,

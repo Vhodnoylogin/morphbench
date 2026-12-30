@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config import DEFAULTS
+from ..morphs.morph import _offset_rows
 from ..common.i18n import language, section, t
 
 from .assets import PageAssets
@@ -111,7 +112,7 @@ class WebPage:
         raw = self.bench.morph_deltas(shape_name, morph)
         if raw is None:
             return None
-        keep = raw["indices"] < vertex_count
+        keep = _offset_rows(raw["indices"], vertex_count)
         idx = raw["indices"][keep]
         off = np.asarray(raw["offsets"][keep], dtype=np.float32).reshape(-1, 3)
         if idx.size == 0:
@@ -157,29 +158,15 @@ class WebPage:
                 "addonStateMaxBytes", "addonStateMaxDepth", "addonExportMaxBytes",
                 "addonExportAuthorizeTimeoutMs", "addonExportPendingTtlMs", "addonExportUrlTtlMs",
                 "addonMaxPreviews", "addonPreviewLoadTimeoutMs", "addonFrameLoadTimeoutMs")},
-            "background": [float(x) for x in cfg["background"]],
-            "lightFollowCamera": bool(cfg["lightFollowCamera"]),
-            "lightCameraDirection": [float(x) for x in cfg["lightCameraDirection"]],
-            "lightDirection": [float(x) for x in cfg["lightDirection"]],
-            "ambient": float(cfg["ambient"]),
-            "diffuse": float(cfg["diffuse"]),
-            "fill": float(cfg["fill"]),
-            "shading": str(cfg["shading"]),
-            "imageWidth": int(cfg["imageWidth"]),
-            "imageHeight": int(cfg["imageHeight"]),
-            "frameFill": float(cfg["frameFill"]),
-            "focusPadding": float(cfg["focusPadding"]),
-            "baseShape": str(cfg["baseShape"]),
-            "sliderRange": [float(x) for x in cfg["sliderRange"]],
-            "sliderStep": float(cfg["sliderStep"]),
             "sliderPageSize": page_size,
-            "orbitSensitivity": float(cfg["orbitSensitivity"]),
-            "wheelZoomRate": float(cfg["wheelZoomRate"]),
-            # The capsule layer: colour 0..255 and opacity 0..1 - the same keys as the
-            # rasteriser's.
-            "colliderColour": [float(x) for x in cfg["colliderColour"]],
-            "colliderOpacity": float(cfg["colliderOpacity"]),
-            "collidersFollowParts": bool(cfg["collidersFollowParts"]),
+            **{key: [float(x) for x in cfg[key]] for key in (
+                "background", "lightCameraDirection", "lightDirection", "sliderRange", "colliderColour")},
+            **{key: float(cfg[key]) for key in (
+                "ambient", "diffuse", "fill", "frameFill", "focusPadding", "sliderStep",
+                "orbitSensitivity", "wheelZoomRate", "colliderOpacity")},
+            **{key: int(cfg[key]) for key in ("imageWidth", "imageHeight")},
+            **{key: str(cfg[key]) for key in ("shading", "baseShape")},
+            **{key: bool(cfg[key]) for key in ("lightFollowCamera", "collidersFollowParts")},
             **{key: cfg[key] for key in (
                 "placementLimit", "placementVariantLimit", "placementRecipeLimit",
                 "placementRadius", "placementCoordinateLimit", "placementRotationTolerance",
@@ -216,8 +203,9 @@ class WebPage:
         for morph in morphs:
             for n in names:
                 d = self._deltas(n, morph, counts[n])
-                if d is not None:
-                    deltas.setdefault(morph, {})[n] = d
+                if d is None:
+                    continue
+                deltas.setdefault(morph, {})[n] = d
                 s = self._strain(n, morph, counts[n])
                 if s is not None:
                     strain.setdefault(morph, {})[n] = s

@@ -9,7 +9,7 @@ from sys import float_info
 import numpy as np
 
 from ..common.i18n import t
-from ..common.mesh import indexed_rows, triangle_edges
+from ..common.mesh import face_vectors, indexed_rows, triangle_edges
 
 
 def number(value, *, low=-np.inf, high=np.inf):
@@ -219,11 +219,7 @@ class FieldMesh:
 
     def diagnostics(self, before, after, protection="boundary", section=None, *, contours=None, visible=None):
         """Compare the actual previews, so a locked join may retain a stock offset."""
-        def normals(points):
-            a, b, c = points[self.faces].transpose(1, 0, 2)
-            return np.cross(b - a, c - a)
-
-        n0, n1 = normals(before), normals(after)
+        n0, n1 = face_vectors(before, self.faces), face_vectors(after, self.faces)
         dot = np.einsum("ij,ij->i", n0, n1)
         inverted = np.flatnonzero(dot < 0)
         collapsed = np.flatnonzero((np.linalg.norm(n0, axis=1) > 1e-10)

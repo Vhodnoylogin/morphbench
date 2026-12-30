@@ -13,7 +13,6 @@
   "fields.operation": "Expected an operation, shape and morph",
   "fields.create": "Use create only for a new field",
   "fields.destinations": "Split destinations must differ",
-  "fields.strength": "Smoothing strength must be between 0 and 1",
   "fields.radialAxis": "A radial field needs an axis and an optional add switch",
   "fields.radialName": "Name a new radial field or add it to the current one",
   "fields.unknownOp": "Unknown field operation %(kind)s",
@@ -25,11 +24,8 @@
   "fields.parameter": "Missing or unknown field parameter",
   "fields.axis": "The axis must have two distinct finite endpoints",
   "fields.boolean": "Expected a boolean mask switch",
-  "fields.strokes": "Expected a list of brush strokes",
-  "fields.stroke": "Invalid brush stroke",
   "fields.mesh": "Invalid field mesh",
   "fields.protection": "Expected joins, boundary or none",
-  "fields.steps": "Expected 1 to 64 smoothing steps",
   "fields.normal": "Invalid section normal",
   "fields.osdShort": "Truncated OSD",
   "fields.osdFormat": "Expected a BodySlide OSD v1 file",
@@ -113,5 +109,6 @@
   "fields.triRows": "The vertex list exceeds the TRI format limits.",
   "fields.builtOnly": "Open a built NIF and its TRI to save a patched copy.",
   "fields.triExisting": "Select an existing XYZ field. %(shape)s / %(item)s is missing from the original TRI.",
-  "fields.triUnchanged": "No stored value would change at the precision of this TRI."
+  "fields.triUnchanged": "No stored value would change at the precision of this TRI.",
+  "fields.triPath": "Use the .tri extension for the new file."
 }

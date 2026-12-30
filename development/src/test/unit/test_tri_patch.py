@@ -62,6 +62,33 @@ class TestTriPatch(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 edit.export_tri(path)
 
+    def test_patch_uses_current_values_and_preserves_every_other_word(self):
+        row = dict(change([(4, .25, 0, 0)]), op="patch")
+        edit = self.editor().apply(row).apply(row)
+        expected = START + record("Size", [ROWS[0], (4, 2, 0, 0), ROWS[-1]]) + END
+        self.assertEqual(edit.tri_patch()[0], expected)
+        edit.apply(dict(change([(1, -.125, .25, 0), (9, 0, 0, 0)]), op="patch"))
+        result = START + record("Size", [(9, 0, 0, 0), (4, 2, 0, 0), (1, -1, 2, 0)]) + END
+        self.assertEqual(self.editor().replay(edit.recipe()).tri_patch()[0], result)
+        self.assertEqual(self.source.read_bytes(), ORIGINAL)
+        invalid = self.target.with_suffix(".nif")
+        with self.assertRaises(ValueError):
+            edit.export_tri(invalid)
+        self.assertFalse(invalid.exists())
+
+    def test_patch_rejects_empty_missing_ambiguous_and_rolls_back_batch(self):
+        row = dict(change([(4, .25, 0, 0)]), op="patch")
+        edit = self.editor()
+        for data in [dict(indices=[], deltas=[]), dict(morph="missing"), dict(create=False),
+                     dict(mask={}), dict(indices=[-1]), dict(indices=[99]),
+                     dict(indices=[True]), dict(indices=[4, 4], deltas=[1]*6),
+                     dict(deltas=[0, 0, float("nan")]), dict(deltas=[1e50, 0, 0]),
+                     dict(deltas=[1e-50, 0, 0]), dict(deltas=[10**400, 0, 0])]:
+            with self.subTest(change=data), self.assertRaises(ValueError):
+                edit.apply([row, {**row, **data}])
+            self.assertFalse(edit.changed)
+            self.assertFalse(edit.undo())
+
     def test_add_one_row_without_rewriting_any_other_record(self):
         edit = self.editor().apply(change([(3, .128, 0, 0), (4, .125, 0, 0), (9, -.125, .25, 3.75)]))
         data, info = edit.tri_patch()

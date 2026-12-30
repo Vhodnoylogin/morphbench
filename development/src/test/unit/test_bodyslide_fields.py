@@ -181,7 +181,7 @@ class TestBodySlide(unittest.TestCase):
         self.assertEqual(call("--field-precision", "trip", "--shape", "Cloth", "--morph", "Width")
                          ["fieldPrecision"], "trip")
         edit = json.dumps(dict(op="split", shape="Cloth", morph="Width", inside="Near", outside="Far",
-                               mask={"strokes": [{"points": [[0, 0, 0]], "radius": 2}]}))
+                               mask={"axis": {"start": [0, -1, 0], "end": [0, 2, 0], "radius": 2}}))
         recipe, archive = self.root / "edit.json", self.root / "project.zip"
         report = call("--action", edit, "--recipe-out", str(recipe))
         self.assertEqual(report["basis"], "bodySlideSource")

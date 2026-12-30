@@ -24,6 +24,9 @@
   letter-spacing:.085em; text-transform:uppercase; }
 .fs-block summary { cursor:pointer; }
 .fs-block .fs-group button { flex:1; }
+#fs-offset { min-width:0; padding:0; border:none; color:#c2d1d9; }
+#fs-offset .fs-control { grid-template-columns:1.5em minmax(0,1fr); align-items:center; margin-top:5px; }
+#fs-offset input { font-variant-numeric:tabular-nums; }
 .fs-control { display:grid; gap:4px; cursor:default; color:#c2d1d9; min-width:0; }
 .fs-control > :is(select,input,textarea),.field-studio input[type=search] { width:100%; min-width:0; }
 .fs-check { display:flex; align-items:center; }

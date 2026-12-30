@@ -12,7 +12,7 @@ import numpy as np
 from ..common.i18n import t
 from .. import MorphBench
 from ..morphs.comparison import FieldComparison
-from ..morphs.field_geometry import keys
+from ..morphs.mask import keys
 from ..morphs.fields import name
 from .web import WebPage
 
@@ -41,7 +41,7 @@ def _other_weight(bench, weight):
 
 
 class FieldWorkspace:
-    """Keep one immutable shape basis. Changing the displayed weight never reindexes a brush."""
+    """Keep one immutable shape basis. Changing the displayed weight preserves vertex indices."""
 
     def __init__(self, bench, project=None):
         self.project = project

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -10,7 +11,8 @@ from ..common.documents import DuplicateKey, unique_keys
 from ..common.environment import verify_source
 from ..common.i18n import t
 from . import Morph
-from .field_geometry import FieldMesh, axis, fingerprint, keys, number
+from .field_geometry import FieldMesh, fingerprint
+from .mask import keys, number
 
 
 def name(value):
@@ -22,9 +24,11 @@ def name(value):
 
 def sparse(delta, indices=None):
     """Canonical order, one finite float32 vector per affected vertex."""
-    with np.errstate(over="ignore"):
-        data = np.asarray(delta, np.float32)
-    if data.ndim != 2 or data.shape[1] != 3 or not np.isfinite(data).all():
+    raw = np.asarray(delta)
+    with np.errstate(over="ignore", under="ignore"):
+        data = np.asarray(raw, np.float32)
+    if (data.ndim != 2 or data.shape[1] != 3 or not np.isfinite(data).all()
+            or (raw is not data and np.any((raw != 0) & (data == 0)))):
         raise ValueError(t("fields.float32"))
     rows = np.flatnonzero(data.any(axis=1))
     if indices is None:
@@ -32,14 +36,17 @@ def sparse(delta, indices=None):
     return (indices, data) if len(rows) == len(data) else (indices[rows], data[rows])
 
 
-def decode(count, indices, deltas):
+def decode(count, indices, deltas, *, base=None):
     if (not isinstance(indices, list) or not isinstance(deltas, list) or len(deltas) != 3 * len(indices)
             or len(indices) > count or any(type(i) is not int or not 0 <= i < count for i in indices)
             or any(i >= j for i, j in zip(indices, indices[1:]))
             or any(type(v) not in (int, float) for v in deltas)):
         raise ValueError(t("fields.triples"))
-    data = np.zeros((count, 3), dtype=np.float64)
-    data[indices] = np.asarray(deltas, dtype=float).reshape(-1, 3)
+    data = np.zeros((count, 3)) if base is None else dense(base, count)
+    try:
+        data[indices] = np.asarray(deltas, dtype=float).reshape(-1, 3)
+    except OverflowError:
+        raise ValueError(t("fields.float32")) from None
     return data
 
 
@@ -121,6 +128,8 @@ class FieldEditor:
     def export_tri(self, path):
         """Save a new TRI, refusing existing files. Return the encoding report."""
         from ..common.environment import write_new_file
+        if Path(path).suffix.lower() != ".tri":
+            raise ValueError(t("fields.triPath"))
         data, report = self.tri_patch()
         write_new_file(path, data)
         return report
@@ -166,17 +175,23 @@ class FieldEditor:
         if not isinstance(op, dict) or not all(k in op for k in head):
             raise ValueError(t("fields.operation"))
         kind, shape, morph = op["op"], name(op["shape"]), name(op["morph"])
-        exists = self._lookup(shape, morph) is not None
+        record = self._lookup(shape, morph)
         mesh = self.meshes[shape]
-        if kind == "replace":
-            keys(op, (*head, "indices", "deltas"), ("create",))
-            if op.get("create", False) is not (not exists):
+        if kind != "replace" and record is None:
+            raise ValueError(t("fields.field", shape=shape, morph=morph))
+        if kind in ("replace", "patch"):
+            partial = kind == "patch"
+            keys(op, (*head, "indices", "deltas"), () if partial else ("create",))
+            if op.get("create", False) is not (record is None):
                 raise ValueError(t("fields.create"))
-            return {morph: decode(len(mesh.points), op["indices"], op["deltas"])}
+            if partial and not op["indices"]:
+                raise ValueError(t("fields.empty"))
+            return {morph: decode(len(mesh.points), op["indices"], op["deltas"], base=record if partial else None)}
         # Spatial operations always read a named source. A new target leaves it intact.
-        data = self.delta(shape, morph)
-        spec = op.get("mask", {})
-        weight = mesh.mask(spec)
+        if kind not in ("split", "gain", "radial"):
+            raise ValueError(t("fields.unknownOp", kind=kind))
+        data = dense(record, len(mesh.points))
+        weight, vectors = mesh.selection(op.get("mask", {}))
         if kind == "split":
             keys(op, (*head, "inside", "outside"), ("mask",))
             first, other = name(op["inside"]), name(op["outside"])
@@ -190,27 +205,15 @@ class FieldEditor:
         if kind == "gain":
             keys(op, (*head, "amount"), optional)
             result = data * (1 + weight[:, None] * amount)
-        elif kind == "smooth":
-            keys(op, (*head, "amount", "steps"), optional)
-            if not 0 <= amount <= 1:
-                raise ValueError(t("fields.strength"))
-            result = mesh.smooth(data, weight * amount, op["steps"])
-        elif kind == "mix":
-            keys(op, (*head, "amount", "other"), optional)
-            result = data + self.delta(shape, name(op["other"])) * (weight * amount)[:, None]
-        elif kind == "radial":
+        else:
             keys(op, (*head, "amount"), (*optional, "add"))
-            if "axis" not in spec or type(op.get("add", False)) is not bool:
+            if vectors is None or type(op.get("add", False)) is not bool:
                 raise ValueError(t("fields.radialAxis"))
-            band = spec["axis"]
-            vectors, _, _ = axis(mesh.points, band["start"], band["end"], spec.get("mirror", False))
             result = (weight * amount)[:, None] * vectors
             if op.get("add", False):
                 result += data
             elif target == morph:
                 raise ValueError(t("fields.radialName"))
-        else:
-            raise ValueError(t("fields.unknownOp", kind=kind))
         return {target: result}
 
     def _step(self, op):

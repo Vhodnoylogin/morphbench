@@ -77,31 +77,29 @@ class TestTopology(unittest.TestCase):
         self.assertFalse(np.array_equal(triangle_key(abc, oriented=True), triangle_key(cba, oriented=True)))
 
 
-class TestBrush(unittest.TestCase):
-    def test_indexed_dabs_equal_full_distance_evaluation(self):
-        rng = np.random.default_rng(817)
-        vertices = rng.normal(size=(503, 3))
+class TestAxisMasks(unittest.TestCase):
+    def test_radial_vectors_and_mask_share_the_same_projection(self):
+        vertices = np.random.default_rng(817).normal(size=(503, 3))
         vertices[:4] = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [10, 0, 0]]
         mesh = FieldMesh(vertices, np.empty((0, 3), dtype=int))
-        for mirror in (False, True, False):
+        for mirror in (False, True):
+            x, y, z = mesh.points.T
+            dx = x - np.where((x < 0) & mirror, -1, 1)
+            if mirror:
+                dx[x == 0] = 0
+            dist = np.hypot(dx, y)
             for radius, fade in ((.00001, .2), (1., 0.), (1.2, .9), (30., 1.)):
-                centers = [[0, 0, 0], [99, 0, 0], *rng.normal(size=(18, 3)).tolist()]
-                strokes = [{"points": centers, "radius": radius, "feather": fade, "opacity": .7},
-                           {"points": centers[:1], "radius": radius, "feather": fade, "erase": True}]
-                dabs = []
-                for center in centers:
-                    delta = mesh.points - center
-                    if mirror:
-                        delta[:, 0] = np.abs(mesh.points[:, 0]) - abs(center[0])
-                    distance = np.sqrt(np.einsum("ij,ij->i", delta, delta))
-                    if fade:
-                        x = np.clip((radius - distance) / (radius * fade), 0, 1)
-                        dabs.append(x * x * (3 - 2 * x))
-                    else:
-                        dabs.append((distance <= radius).astype(float))
-                expected = .7 * np.max(dabs, axis=0) * (1 - dabs[0])
-                actual = mesh.mask({"strokes": strokes, "mirror": mirror, "protect": "none"})
-                np.testing.assert_array_equal(expected, actual)
+                band = dict(start=[1, 0, -1], end=[1, 0, 1], radius=radius, feather=fade, ramp=0)
+                mask, vectors = mesh.selection(dict(axis=band, mirror=mirror, protect="none"))
+                if fade:
+                    v = np.clip((radius - dist) / (radius * fade), 0, 1)
+                    expected = v * v * (3 - 2 * v)
+                else:
+                    expected = dist <= radius
+                np.testing.assert_allclose(mask, expected * (abs(z) <= 1), atol=1e-14)
+                np.testing.assert_array_equal(vectors[:, 0], dx)
+                np.testing.assert_array_equal(vectors[:, 1], y)
+                np.testing.assert_array_equal(vectors[:, 2], 0.)
 
     def test_welded_boundary_does_not_merge_original_indices(self):
         shape = common.grid("plane", 6, 6)

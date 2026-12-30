@@ -16,7 +16,7 @@ class FieldProjection {
     for(let i=0; i<out.length; i+=3) out.set(this.point(vertices,i), i);
     return out;
   }
-  hit(shapes, x, y) {
+  hit(shapes, x, y, vertex=false) {
     let best = Infinity, result = null;
     for(const part of shapes) {
       const p = part.screen ??= this.project(part.pos);
@@ -33,7 +33,10 @@ class FieldProjection {
         const z=p[a+2]*w+p[b+2]*u+p[c+2]*v;
         if(z >= best) continue;
         best=z;
-        result=[0,1,2].map(i=>basis[a+i]*w + basis[b+i]*u + basis[c+i]*v);
+        if(vertex) {
+          const d=i=>(p[i]-x)**2+(p[i+1]-y)**2;
+          result=[a,b,c].reduce((i,j)=>d(j)<d(i)?j:i)/3;
+        } else result=[0,1,2].map(i=>basis[a+i]*w + basis[b+i]*u + basis[c+i]*v);
       }
     }
     return result;

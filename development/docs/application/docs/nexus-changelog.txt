@@ -1,8 +1,8 @@
-Added the PPB 3 panel under Physics > Havok for Skyrim VR NPCs.
-Check skeleton assignments, active sculpt rules and per-base npcCap overrides before export.
-Inspect the bone weights at each end of a capsule and preview pelvis tilt.
-Use the HKX ragdoll reference to mirror paired capsules, including the werewolf's feet.
-Compare the original NIF and PPB prediction with imported Skyrim Autotest observations. Reconstructed points are marked separately.
-Preserve list order, separate end radii and unrelated file bytes during supported numeric NIF edits.
-Added English and Russian guides for PPB editing, export and verification.
-Keep Launcher v3. Only the Application package needs updating.
+Added a morph field editor with linked before and after views, colour maps and displacement arrows.
+Paint soft masks, mirror edits, restrict them to a limb axis and protect joins.
+Adjust local gain, smooth, taper, mix or split fields. Undo, redo and replay edits with a JSON recipe.
+Compare both weights and check triangle orientation, joins and cross sections.
+Export a separate BodySlide project and verify rebuilt NIF and TRI files after Zap.
+Kept small nonzero XYZ offsets and UTF-8 names when reading TRIP files.
+Added the fields command, Python editing and optional SDK v1 methods for plugin previews.
+Launcher v3 is unchanged. Update only Morphbench Application.

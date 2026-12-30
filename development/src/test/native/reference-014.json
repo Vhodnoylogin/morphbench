@@ -1,0 +1,453 @@
+{
+  "HIMBO": {
+    "tri": "b8f336e87a3d591abdfa8ea3d540b392e32d5dfa13abc773adc3ef62ad68d7ee",
+    "xyz": "47f9cf926fde76d44f21d070f85ec030f7c4fdb9d4244678815ee3e9f7e190e5",
+    "0": {
+      "nif": "e2da3bceb700c2e2f3c34330af4cd67fef9be8d62cc04f7ad296e15db5b53a7e",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "HIMBO - Body HP",
+            "vertices": 11712,
+            "triangles": 22698,
+            "bones": 24,
+            "morphs": 124,
+            "bounds": {
+              "min": [
+                -28.9,
+                -11.1,
+                11.4
+              ],
+              "max": [
+                28.9,
+                8.1,
+                114.0
+              ]
+            }
+          },
+          {
+            "name": "HIMBO - Boxers",
+            "vertices": 917,
+            "triangles": 1406,
+            "bones": 5,
+            "morphs": 64,
+            "bounds": {
+              "min": [
+                -15.1,
+                -11.6,
+                45.6
+              ],
+              "max": [
+                15.0,
+                10.5,
+                78.9
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    },
+    "1": {
+      "nif": "4fd6ad1847cb357b66a612a1b22cf68c61580f8fa510d07ed1878d20c5657215",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "HIMBO - Body HP",
+            "vertices": 11712,
+            "triangles": 22698,
+            "bones": 24,
+            "morphs": 124,
+            "bounds": {
+              "min": [
+                -29.2,
+                -11.3,
+                11.3
+              ],
+              "max": [
+                29.2,
+                8.1,
+                115.1
+              ]
+            }
+          },
+          {
+            "name": "HIMBO - Boxers",
+            "vertices": 917,
+            "triangles": 1406,
+            "bones": 5,
+            "morphs": 64,
+            "bounds": {
+              "min": [
+                -15.1,
+                -11.7,
+                45.6
+              ],
+              "max": [
+                15.0,
+                11.3,
+                78.9
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    }
+  },
+  "CBBE": {
+    "tri": "5c38ad92de1389abb90812e3d5b980cc459b96b59262178b7c02dc968e4b89ea",
+    "xyz": "24ef1d6645c8c8886c3755dc9093df69c17fa61c3599a8b8c8f0efcb32aebabf",
+    "0": {
+      "nif": "b4675bd86328fcd73999a561f68446a2a02fec4530ed74c33ea559ded1ba2b69",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "Bra",
+            "vertices": 500,
+            "triangles": 926,
+            "bones": 7,
+            "morphs": 76,
+            "bounds": {
+              "min": [
+                -10.3,
+                -8.1,
+                90.2
+              ],
+              "max": [
+                10.3,
+                8.7,
+                113.1
+              ]
+            }
+          },
+          {
+            "name": "CBBE",
+            "vertices": 13554,
+            "triangles": 26286,
+            "bones": 26,
+            "morphs": 121,
+            "bounds": {
+              "min": [
+                -28.3,
+                -11.7,
+                11.5
+              ],
+              "max": [
+                28.3,
+                8.2,
+                114.1
+              ]
+            }
+          },
+          {
+            "name": "Panty",
+            "vertices": 664,
+            "triangles": 1056,
+            "bones": 5,
+            "morphs": 61,
+            "bounds": {
+              "min": [
+                -11.0,
+                -12.2,
+                64.5
+              ],
+              "max": [
+                11.1,
+                5.8,
+                81.4
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    },
+    "1": {
+      "nif": "e5c43c7164184f322eb63f61e50ad840abd9b65ec40665bb644805b5eeb24c47",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "Bra",
+            "vertices": 500,
+            "triangles": 926,
+            "bones": 7,
+            "morphs": 76,
+            "bounds": {
+              "min": [
+                -10.3,
+                -8.1,
+                90.2
+              ],
+              "max": [
+                10.3,
+                8.7,
+                113.0
+              ]
+            }
+          },
+          {
+            "name": "CBBE",
+            "vertices": 13554,
+            "triangles": 26286,
+            "bones": 26,
+            "morphs": 121,
+            "bounds": {
+              "min": [
+                -28.7,
+                -11.7,
+                11.4
+              ],
+              "max": [
+                28.7,
+                8.2,
+                114.0
+              ]
+            }
+          },
+          {
+            "name": "Panty",
+            "vertices": 664,
+            "triangles": 1056,
+            "bones": 5,
+            "morphs": 61,
+            "bounds": {
+              "min": [
+                -11.0,
+                -12.2,
+                64.5
+              ],
+              "max": [
+                11.1,
+                5.8,
+                81.4
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    }
+  },
+  "3BA": {
+    "tri": "5ca16ecd5f78c284933f7e7c73b87c9b153be0f8d64e4338ddb47631b3ff4e15",
+    "xyz": "7e51fc31bf1ddc7fab2722df821cf385f75376419f94fe1e689dfd3d6d23e29c",
+    "0": {
+      "nif": "6c2d19ad19eaaf06fc9690cfb1218268a24b8bcb5b7b71ab3fae6eb7c447697a",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "3BA",
+            "vertices": 16277,
+            "triangles": 31398,
+            "bones": 49,
+            "morphs": 132,
+            "bounds": {
+              "min": [
+                -28.3,
+                -11.7,
+                11.5
+              ],
+              "max": [
+                28.3,
+                8.2,
+                114.1
+              ]
+            }
+          },
+          {
+            "name": "3BA_Anus",
+            "vertices": 201,
+            "triangles": 362,
+            "bones": 6,
+            "morphs": 25,
+            "bounds": {
+              "min": [
+                -0.5,
+                -5.5,
+                67.3
+              ],
+              "max": [
+                0.4,
+                -4.3,
+                70.3
+              ]
+            }
+          },
+          {
+            "name": "3BA_Vagina",
+            "vertices": 1905,
+            "triangles": 3576,
+            "bones": 8,
+            "morphs": 36,
+            "bounds": {
+              "min": [
+                -1.1,
+                -3.6,
+                65.1
+              ],
+              "max": [
+                1.1,
+                2.9,
+                70.6
+              ]
+            }
+          },
+          {
+            "name": "Bra",
+            "vertices": 500,
+            "triangles": 926,
+            "bones": 11,
+            "morphs": 92,
+            "bounds": {
+              "min": [
+                -10.3,
+                -8.1,
+                90.2
+              ],
+              "max": [
+                10.3,
+                8.7,
+                113.1
+              ]
+            }
+          },
+          {
+            "name": "Panty",
+            "vertices": 664,
+            "triangles": 1056,
+            "bones": 10,
+            "morphs": 67,
+            "bounds": {
+              "min": [
+                -11.0,
+                -12.2,
+                64.5
+              ],
+              "max": [
+                11.1,
+                5.8,
+                81.4
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    },
+    "1": {
+      "nif": "1b62116054e2f653f8ee874d0cd6a3337cedf940f41611f5640de6c3c45eae2d",
+      "shapes": {
+        "code": 0,
+        "out": [
+          {
+            "name": "3BA",
+            "vertices": 16277,
+            "triangles": 31398,
+            "bones": 49,
+            "morphs": 132,
+            "bounds": {
+              "min": [
+                -28.7,
+                -11.7,
+                11.4
+              ],
+              "max": [
+                28.7,
+                8.2,
+                114.0
+              ]
+            }
+          },
+          {
+            "name": "3BA_Anus",
+            "vertices": 201,
+            "triangles": 362,
+            "bones": 6,
+            "morphs": 25,
+            "bounds": {
+              "min": [
+                -0.5,
+                -5.5,
+                67.3
+              ],
+              "max": [
+                0.4,
+                -4.3,
+                70.3
+              ]
+            }
+          },
+          {
+            "name": "3BA_Vagina",
+            "vertices": 1905,
+            "triangles": 3576,
+            "bones": 8,
+            "morphs": 36,
+            "bounds": {
+              "min": [
+                -1.1,
+                -3.6,
+                65.1
+              ],
+              "max": [
+                1.1,
+                2.9,
+                70.6
+              ]
+            }
+          },
+          {
+            "name": "Bra",
+            "vertices": 500,
+            "triangles": 926,
+            "bones": 11,
+            "morphs": 92,
+            "bounds": {
+              "min": [
+                -10.3,
+                -8.1,
+                90.2
+              ],
+              "max": [
+                10.3,
+                8.7,
+                113.0
+              ]
+            }
+          },
+          {
+            "name": "Panty",
+            "vertices": 664,
+            "triangles": 1056,
+            "bones": 10,
+            "morphs": 67,
+            "bounds": {
+              "min": [
+                -11.0,
+                -12.2,
+                64.5
+              ],
+              "max": [
+                11.1,
+                5.8,
+                81.4
+              ]
+            }
+          }
+        ],
+        "error": ""
+      }
+    }
+  },
+  "missingInput": {
+    "code": 2,
+    "out": null,
+    "error": "usage: mb shapes [-h] [--tri TRI] [--skeleton SKELETON] [--hkx HKX]\r\n                 [--respect-file-visibility] [--show-file-hidden] [--json]\r\n                 nif\r\nmb shapes: error: the following arguments are required: nif"
+  }
+}

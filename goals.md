@@ -24,6 +24,7 @@
           "goal": "Зафиксировать эталонные результаты и ошибки 0.14.0 для CLI, HTTP, SDK v1, интерфейса и файлов.",
           "createdOn": "2026-12-30",
           "targetVersion": "0.15.0",
+          "evidence": "9ed18c2 — эталон shapes для шести NIF, ошибка без входа и хеши XYZ трёх TRIP.",
           "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
           "completedOn": ""
         },
@@ -40,6 +41,7 @@
           "goal": "Перенести на C++ морфы тела и лица, сравнение моделей и правку TRI с сохранением малых смещений и UV.",
           "createdOn": "2026-12-30",
           "targetVersion": "0.15.0",
+          "evidence": "82a44d8 — C++ чтение XYZ. Индексы и float32 побитно совпали с 0.14.0 для HIMBO, CBBE и 3BA. Проверены усечения и малые смещения.",
           "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
           "completedOn": ""
         },

@@ -9,11 +9,11 @@
 
 namespace mb {
 namespace {
-[[noreturn]] void invalid() { throw std::invalid_argument("Invalid TRIP XYZ data"); }
+[[noreturn]] void invalid() { throw std::invalid_argument("Invalid TRI XYZ data"); }
 
-std::string decode(std::string_view text) {
+std::string decode(std::string_view text, bool legacy = false) {
     if (text.empty() || text.find('\0') != text.npos) invalid();
-    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+    if (!legacy && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
                             static_cast<int>(text.size()), nullptr, 0)) return std::string(text);
     // Legacy BodySlide names use ISO-8859-15.
     std::string result;
@@ -49,23 +49,27 @@ struct Reader {
         if (!seen.insert(value).second) invalid();
         return value;
     }
-    std::vector<Delta> rows() {
-        const float scale = take<float>();
-        auto n = take<std::uint16_t>();
-        if (!std::isfinite(scale) || data.size() / 8 < n) invalid();
-        std::vector<Delta> result;
-        result.reserve(n);
-        for (; n; --n) {
-            Delta row{take<std::uint16_t>(), {}};
+    void skip(std::size_t n) {
+        if (n > data.size()) invalid();
+        data = data.subspan(n);
+    }
+    Field field(std::string name, std::size_t size, std::uint32_t vertices = 0) {
+        const auto scale = take<float>();
+        const auto n = vertices ? vertices : take<std::uint16_t>();
+        if (!std::isfinite(scale) || data.size() / (vertices ? 6 : 8) < n) invalid();
+        Field field{std::move(name), {}, scale, size - data.size(), n};
+        field.rows.reserve(n);
+        for (std::uint32_t i = 0; i < n; ++i) {
+            Delta row{vertices ? i : take<std::uint16_t>(), {}};
             bool nonzero = false;
             for (auto& component : row.xyz) {
                 component = take<std::int16_t>() * scale;
                 if (!std::isfinite(component)) invalid();
                 nonzero |= component != 0;
             }
-            if (nonzero) result.push_back(row);
+            if (nonzero) field.rows.push_back(row);
         }
-        return result;
+        return field;
     }
 };
 }
@@ -80,9 +84,46 @@ std::vector<ShapeFields> read_trip(std::span<const char> bytes) {
         ShapeFields shape{reader.name(shapes), {}};
         std::unordered_set<std::string> names;
         for (auto n = reader.take<std::uint16_t>(); n; --n)
-            shape.fields.push_back({reader.name(names), reader.rows()});
+            shape.fields.push_back(reader.field(reader.name(names), bytes.size()));
         result.push_back(std::move(shape));
     }
     return result;
+}
+
+Face read_face(std::span<const char> bytes, float epsilon) {
+    if (!std::isfinite(epsilon) || epsilon < 0) invalid();
+    Reader reader{bytes};
+    if (bytes.size() < 64 || std::string_view(bytes.data(), 8) != "FRTRI003") invalid();
+    reader.skip(8);
+    const auto h = reader.take<std::array<std::uint32_t, 14>>();
+    const std::size_t n = h[0], faces = h[1];
+    if (!n || h[2] || h[3] || h[4] || h[5] != n || h[6] != 1 ||
+        h[10] || h[11] || h[12] || h[13]) invalid();
+    Face face;
+    reader.skip(12 * (n + h[9]));
+    if (faces > reader.data.size() / 12) invalid();
+    face.triangles.reserve(faces);
+    for (std::size_t i = 0; i < faces; ++i) {
+        auto triangle = reader.take<std::array<std::uint32_t, 3>>();
+        for (auto index : triangle) if (index >= n) invalid();
+        face.triangles.push_back(triangle);
+    }
+    reader.skip(8 * n + 12 * faces);
+    face.vertices = h[0];
+    std::unordered_set<std::string> names;
+    for (auto count = h[7]; count; --count) {
+        const auto length = reader.take<std::uint32_t>();
+        if (length < 2 || length > reader.data.size() || reader.data[length - 1]) invalid();
+        auto name = decode({reader.data.data(), length - 1}, true);
+        if (!names.insert(name).second) invalid();
+        reader.skip(length);
+        auto field = reader.field(std::move(name), bytes.size(), h[0]);
+        if (epsilon > 0) std::erase_if(field.rows, [epsilon](const auto& row) {
+            auto [x, y, z] = row.xyz;
+            return std::sqrt(x*x + y*y + z*z) <= epsilon;
+        });
+        face.fields.push_back(std::move(field));
+    }
+    return face;
 }
 }

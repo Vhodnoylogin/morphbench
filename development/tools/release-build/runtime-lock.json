@@ -1,20 +1,29 @@
 {
   "schemaVersion": 1,
-  "id": "runtime-3-win64",
-  "contentHash": "4fbe50ae1a4fc022744728bb034bd69cd420402d88f983466d93ffdfae1f92d1",
-  "python": "3.12.8",
-  "archive": "https://github.com/Vhodnoylogin/morphbench/releases/download/v0.8.7/morphbench-runtime-3-win64.zip",
-  "archiveSha256": "529514b50d752b0dbfea7dfb23fc8dbfcc37c42e58cbfa85d435853417627960",
+  "id": "runtime-4-win64",
+  "contentHash": "17e5e47260d2cbb4682884c54e15f3db8efb84566471816468b3ed0e02e7cd7a",
+  "python": "3.15.3",
+  "archive": "https://github.com/Vhodnoylogin/morphbench/releases/download/v0.14.0/morphbench-launcher-v4-win64.zip",
+  "archiveSha256": "aeaf6e1f8d4a5ebf0f6600cd61465ec76b15b74d09f8a2cc816ad3a6765432e1",
   "manifestPath": "root/Morphbench/launcher/runtime-manifest.json",
-  "sourceCommit": "ac15b242dbe1013d2c46a521fb6fad1f03161b52",
+  "sourceCommit": "9045e70efde62d737e2c016b9c10793c3e14aeb3",
   "applicationApi": 1,
-  "pythonAbi": "cp312-win_amd64",
+  "pythonAbi": "cp315-win_amd64",
   "launcherProtocol": 1,
   "correspondingNativeSource": {
-    "archive": "https://github.com/Vhodnoylogin/morphbench/releases/download/v0.8.7/morphbench-nifly-corresponding-source.zip",
-    "sha256": "eac96bd45bc26a5bb0031d73d3e52695340cd417506ee1b51a26454b7fe7daff"
+    "archive": "https://github.com/Vhodnoylogin/morphbench/releases/download/v0.14.0/morphbench-nifly-corresponding-source.zip",
+    "sha256": "2cba314b6259798ff77c1f8730d3576a864882b09ba54ed321ec9ee853d004ad"
   },
-  "note": "Exact native build dependency pin; installed Application schema 2 checks API/ABI compatibility independently of Runtime ID/content hash. Keep each published Runtime inventory immutable.",
-  "nativeLauncherSourceCommit": "ac15b242dbe1013d2c46a521fb6fad1f03161b52",
-  "launcherHostProtocol": 1
+  "note": "Use the exact local archives before publication at these URLs. The application checks compatibility by API and ABI. Keep every released runtime immutable.",
+  "nativeLauncherSourceCommit": "9045e70efde62d737e2c016b9c10793c3e14aeb3",
+  "launcherHostProtocol": 1,
+  "priorIds": [
+    "runtime-1-win64",
+    "runtime-2-win64",
+    "runtime-3-win64"
+  ],
+  "migrationBaseline": {
+    "archive": "https://github.com/Vhodnoylogin/morphbench/releases/download/v0.13.0/morphbench-launcher-v3-win64.zip",
+    "archiveSha256": "529514b50d752b0dbfea7dfb23fc8dbfcc37c42e58cbfa85d435853417627960"
+  }
 }

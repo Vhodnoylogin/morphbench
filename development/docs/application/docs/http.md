@@ -73,6 +73,9 @@ payload, including geometry/morph data, fresh view/workspace state and empty sli
 Its `server` field is `null`: it is data for an independent preview, not another root viewer.
 Success or failure leaves the server's selected model, morphs, camera, workspace, browse root,
 catalogue cache and settings file unchanged. A per-request `root` applies only to that preview.
+An exact name can reuse the listing for that root and filter. Each preview reads the files
+again. Missing entries or files and numeric selections use a fresh scan. Refresh the main
+listing with `rescan=1` after changing the set of files in a mod directory.
 No model handle or mutable scene is stored by this HTTP route; later browser edits belong to
 the host-owned preview and are not submitted back to the main server scene.
 

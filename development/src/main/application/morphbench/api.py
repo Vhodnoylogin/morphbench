@@ -14,7 +14,7 @@ import numpy as np
 
 from .common.bounds import box_dict
 from .common.catalog import Catalog, resolve_morph_source
-from .common.environment import Environment
+from .common.environment import Environment, file_exists
 from .common.i18n import t
 from .common.model import BodyModel, vertex_normals
 from .config import Config
@@ -65,10 +65,13 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
             raise PermissionError(t("core.outsideData", data=self.env.data_root()))
         return root
 
+    @staticmethod
+    def _catalog_key(root, with_morphs):
+        return os.path.normcase(str(root)), bool(with_morphs)
+
     def _catalog(self, root, with_morphs, rescan=False) -> Catalog:
-        """Check the root on every request, even if the walk is cached."""
         root = self._catalog_root(root)
-        key = (os.path.normcase(str(root)), bool(with_morphs))
+        key = self._catalog_key(root, with_morphs)
         cat = self._catalogs.get(key)
         if cat is None or rescan:
             cat = Catalog(root, self.cfg["catalogSubdirs"], with_morphs, environment=self.env)
@@ -90,6 +93,24 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
         summary["entry"] = entry.name          # which entry of the listing was opened
         summary["root"] = str(entry.root)
         return summary
+
+    def preview_entry(self, key, root=None, with_morphs: bool = True) -> MorphBench:
+        """Read an independent scene. Borrow only a known exact name, never cached mesh data."""
+        preview = MorphBench(self.cfg)
+        root = preview._catalog_root(root)
+        catalog = self._catalogs.get(self._catalog_key(root, with_morphs))
+        if isinstance(key, str) and catalog is not None:
+            try:
+                entry = catalog.get(key, exact=True)
+            except KeyError:
+                pass
+            else:
+                if all(preview.env.allows(path) and file_exists(path)
+                       for path in (entry.nif, entry.tri) if path is not None):
+                    preview.open(entry.nif)
+                    return preview
+        preview.open_entry(key, root, with_morphs, exact=True)
+        return preview
 
     # ---- opening ----------------------------------------------------------------------
     def open(self, nif, tri=None, skeleton=None) -> dict:

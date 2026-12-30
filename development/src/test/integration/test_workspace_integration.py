@@ -273,6 +273,14 @@ class TestWorkspaceHttp(unittest.TestCase):
         self.assertEqual(code, 200, result)
         return result
 
+    def test_duplicate_json_key_cannot_shadow_an_edit(self):
+        before = self.current()
+        for raw in (b'{"actions":[{}],"actions":[]}', b'{"actions":[{"op":"a","op":"b"}]}'):
+            code, _, result = self.request("/api/workspace", raw=raw)
+            self.assertEqual(code, 400)
+            self.assertIn("JSON", result["error"])
+        self.assertEqual(self.current(), before)
+
     def test_no_physics_workspace_get_returns_null_export(self):
         code, content_type, result = self.request("/api/workspace")
         self.assertEqual(code, 200, result)

@@ -29,7 +29,7 @@ from struct import error as StructError, unpack
 
 import numpy as np
 
-from ..common.bounds import vector_lengths, vertex_rows
+from ..common.mesh import triangle_key as _triangle_key, vector_lengths, vertex_rows
 from ..config import Config
 from ..common.environment import file_exists
 from ..common.i18n import t
@@ -121,17 +121,6 @@ def _read_tri(reader, stream, path):
     if tri is None:
         raise ValueError(t("model.unreadableTri", path=path))
     return tri
-
-
-def _triangle_key(triangles, *, oriented=False):
-    """Ignore face order. Only the FRTRI association also ignores winding."""
-    faces = np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
-    if oriented:
-        order = (faces.argmin(axis=1)[:, None] + np.arange(3)) % 3
-        ordered = np.take_along_axis(faces, order, axis=1)
-    else:
-        ordered = np.sort(faces, axis=1)
-    return ordered[np.lexsort(ordered.T[::-1])]
 
 
 def _face_shape_name(stem, model, vertex_count, faces):

@@ -9,6 +9,7 @@ from sys import float_info
 import numpy as np
 
 from ..common.i18n import t
+from ..common.mesh import indexed_rows, triangle_edges
 
 
 def number(value, *, low=-np.inf, high=np.inf):
@@ -61,7 +62,40 @@ def axis(points, start, end, mirror=False):
     return radial, along, length
 
 
-def spatial_mask(points, spec):
+class _BrushIndex:
+    """Restrict each dab to a slab, then evaluate the same spherical falloff."""
+
+    def __init__(self, points, mirror):
+        self.points = points
+        self.mirror = mirror
+        if mirror:
+            self.points = points.copy()
+            self.points[:, 0] = np.abs(points[:, 0])
+        self.dim = np.ptp(self.points, axis=0).argmax()
+        self.order = np.argsort(self.points[:, self.dim])
+        self.values = self.points[self.order, self.dim]
+
+    def coverage(self, points, radius, feather):
+        centers = np.array([vector(p) for p in points])
+        if self.mirror:
+            centers[:, 0] = np.abs(centers[:, 0])
+        # Expand the candidate interval by one ULP. The distance test below
+        # decides whether an exact boundary point belongs to a hard brush.
+        width = np.nextafter(radius, np.inf)
+        starts = self.values.searchsorted(centers[:, self.dim] - width)
+        ends = self.values.searchsorted(centers[:, self.dim] + width, side="right")
+        coverage = np.zeros(len(self.points))
+        for center, lo, hi in zip(centers, starts, ends):
+            if lo == hi:
+                continue
+            rows = self.order[lo:hi] if hi - lo < len(self.points) // 2 else slice(None)
+            delta = self.points[rows] - center
+            dist = np.sqrt(np.einsum("ij,ij->i", delta, delta))
+            coverage[rows] = np.maximum(coverage[rows], _falloff(dist, radius, feather))
+        return coverage
+
+
+def spatial_mask(points, spec, *, brushes=None):
     """Paint and erase soft dabs, optionally restricted to a tapered axis interval."""
     keys(spec, (), ("axis", "strokes", "mirror", "protect", "fade", "invert"))
     for key in ("mirror", "invert"):
@@ -82,6 +116,10 @@ def spatial_mask(points, spec):
         strokes = spec["strokes"]
         if not isinstance(strokes, list) or not strokes:
             raise ValueError(t("fields.strokes"))
+        if brushes is None:
+            brushes = {}
+        if mirror not in brushes:
+            brushes[mirror] = _BrushIndex(points, mirror)
         paint = np.ones(len(points)) if isinstance(strokes[0], dict) and strokes[0].get("erase") else np.zeros(len(points))
         for stroke in strokes:
             keys(stroke, ("points", "radius"), ("feather", "erase", "opacity"))
@@ -91,14 +129,7 @@ def spatial_mask(points, spec):
             erase = stroke.get("erase", False)
             if type(erase) is not bool or not isinstance(stroke["points"], list) or not stroke["points"]:
                 raise ValueError(t("fields.stroke"))
-            coverage = np.zeros(len(points))
-            for point in stroke["points"]:
-                center = vector(point)
-                delta = points - center
-                if mirror:
-                    delta[:, 0] = np.abs(points[:, 0]) - abs(center[0])
-                dist = np.sqrt(np.einsum("ij,ij->i", delta, delta))
-                np.maximum(coverage, _falloff(dist, radius, feather), out=coverage)
+            coverage = brushes[mirror].coverage(stroke["points"], radius, feather)
             if erase:
                 paint *= 1 - strength * coverage
             else:
@@ -126,16 +157,13 @@ class FieldMesh:
         self.points = v.astype(float)
         self.faces = f.astype("<u4")
         self._distances = {}
+        self._brushes = {}
         self.identity = fingerprint(v, self.faces)
 
     @cached_property
     def weld(self):
-        positions, ids = np.unique(self.points.round(3), axis=0, return_inverse=True)
-        ids = ids.ravel()
-        faces = ids[self.faces]
-        edges = np.concatenate([faces[:, [i, (i+1) % 3]] for i in range(3)])
-        edges = edges[edges[:, 0] != edges[:, 1]]
-        edges, uses = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+        positions, ids = indexed_rows(self.points.round(3))
+        edges, uses = triangle_edges(ids[self.faces], counts=True)
         return positions, ids, edges, np.unique(edges[uses == 1])
 
     def boundary(self, protection):
@@ -154,7 +182,8 @@ class FieldMesh:
         # Reference vertices and the two boundary selections are immutable.
         # A slider drag can reuse distances even when the fade width changes.
         if protection not in self._distances:
-            anchors = np.unique(self.points[protected].round(3), axis=0)
+            positions, ids, _, _ = self.weld
+            anchors = positions[np.unique(ids[protected])]
             distances = np.full(len(self.points), np.inf)
             for anchor in anchors:
                 diff = self.points - anchor
@@ -163,7 +192,7 @@ class FieldMesh:
         return self._distances[protection]
 
     def mask(self, spec):
-        mask = spatial_mask(self.points, spec)
+        mask = spatial_mask(self.points, spec, brushes=self._brushes)
         protection = spec.get("protect", "boundary")
         protected = self.boundary(protection)
         fade = number(spec.get("fade", 0.), low=0)
@@ -231,7 +260,7 @@ class FieldMesh:
         keep = (np.linalg.norm(ends - origin, axis=2) <= radius).all(axis=1)
         ends = ends[keep]
         # Half-open cuts can share a complete edge in a plane tangent to a ridge.
-        _, ids = np.unique(ends.reshape(-1, 3).round(5), axis=0, return_inverse=True)
+        _, ids = indexed_rows(ends.reshape(-1, 3).round(5))
         pairs = np.sort(ids.reshape(-1, 2), axis=1)
         unique, indices = np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0, return_index=True)
         segments = ends[pairs[:, 0] != pairs[:, 1]][indices]

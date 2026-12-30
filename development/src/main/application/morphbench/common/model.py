@@ -18,7 +18,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .bounds import Sphere, vector_lengths
+from .bounds import Sphere
+from .mesh import vector_lengths
 from ..config import Config
 from .environment import file_exists
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,

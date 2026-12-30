@@ -24,6 +24,7 @@ import common
 import morphbench
 from morphbench.analysis import Analyzer
 from morphbench.bounds import Sphere
+from morphbench.morphs.field_geometry import FieldMesh
 
 if Path(morphbench.__file__).resolve().parent != checkout / "development/src/main/application/morphbench":
     raise SystemExit(f"Unexpected Morphbench source at {morphbench.__file__}")
@@ -114,6 +115,25 @@ def geometry(folder):
     measure("bounds 32x32", bench.bounds)
 
 
+def editor(folder):
+    # Isolate selection from disk access and the native mesh parser.
+    root = Path(folder)
+    browser = morphbench.MorphBench(common.config(folder))
+    browser.catalog(root)
+    catalog = next(iter(browser._catalogs.values()))
+    catalog._entries = [morphbench.CatalogEntry(root, root / "meshes" / f"Mesh{i:05}.nif", None, None)
+                        for i in range(4000)]
+    browser.open = lambda path: {"path": path}
+    target = catalog.entries[-1].name
+    measure("select name 4000", lambda: browser.open_entry(target, root))
+    measure("select index 4000", lambda: browser.open_entry(3999, root))
+    shape = common.grid("body", 128, 128)
+    mesh = FieldMesh(shape.verts, shape.tris)
+    stroke = {"points": mesh.points[::100].tolist(), "radius": 4.0}
+    measure("weld 128x128", lambda: FieldMesh(shape.verts, shape.tris).weld)
+    measure("mirrored brush 164 dabs", lambda: mesh.mask({"strokes": [stroke], "mirror": True}))
+
+
 def deformation(folder):
     skin = common.grid("body", 96, 96)
     morphs = common.morph_set(*(common.morph(f"Move{i}", "body", range(i, i + 4608),
@@ -139,4 +159,5 @@ if __name__ == "__main__":
             names(folder, count)
         strain(folder)
         geometry(folder)
+        editor(folder)
         deformation(folder)

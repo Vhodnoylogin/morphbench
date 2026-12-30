@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import numpy as np
 
+# Keep historical imports from bounds working.
+from .mesh import vector_lengths, vertex_groups, vertex_rows
+
 
 def rounded_point(point, digits=3):
     """Unbox NumPy coordinates together, keeping Python's rounding at ties."""
@@ -29,28 +32,6 @@ def box_dict(bounds) -> dict | None:
     if lo is None:
         return None
     return {"min": rounded_point(lo, 1), "max": rounded_point(hi, 1)}
-
-
-def vertex_rows(vertices: np.ndarray, indices: np.ndarray) -> np.ndarray:
-    """Gather signed file indices quickly and preserve NumPy indexing for other inputs."""
-    return vertices.take(indices, axis=0) if indices.dtype.kind == "i" else vertices[indices]
-
-
-def vector_lengths(vectors: np.ndarray) -> np.ndarray:
-    """Euclidean lengths without a general reduction over each three-component vector."""
-    if vectors.shape[-1] != 3 or vectors.dtype not in (np.float32, np.float64):
-        return np.linalg.norm(vectors, axis=-1)
-    squared = vectors * vectors
-    return np.sqrt(squared[..., 0] + squared[..., 1] + squared[..., 2])
-
-
-def vertex_groups(labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Group equal rows lexicographically, retaining vertex order within each group."""
-    order = np.lexsort(labels.T[::-1])
-    rows = labels[order]
-    boundary = np.ones(len(rows) + 1, dtype=bool)
-    boundary[1:-1] = np.any(rows[1:] != rows[:-1], axis=1)
-    return order, np.flatnonzero(boundary)
 
 
 class Sphere:

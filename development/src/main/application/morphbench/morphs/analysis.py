@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..common.bounds import box_dict, vector_lengths, vertex_groups, vertex_rows
+from ..common.bounds import box_dict
+from ..common.mesh import triangle_edges, vector_lengths, vertex_groups, vertex_rows
 from ..common.i18n import t
 from . import _offset_rows, _unordered_names
 
@@ -257,18 +258,7 @@ class Analyzer:
         return [name for name in expected if name not in have]
 
     # ---- tearing ----------------------------------------------------------------------
-    @staticmethod
-    def _edges(tris: np.ndarray) -> np.ndarray:
-        # Sort integer columns directly, so shared edges are adjacent in either winding.
-        a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
-        start, end = np.concatenate((a, b, c)), np.concatenate((b, c, a))
-        lo, hi = np.minimum(start, end), np.maximum(start, end)
-        del start, end
-        order = np.lexsort((hi, lo))
-        lo, hi = lo[order], hi[order]
-        keep = lo != hi  # a degenerate triangle gives a loop, not an edge
-        keep[1:] &= (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1])
-        return np.column_stack((lo[keep], hi[keep]))
+    _edges = staticmethod(triangle_edges)
 
     def edges(self, shape_name: str) -> np.ndarray:
         """Unique edges of a shape of the mesh; computed once per shape."""

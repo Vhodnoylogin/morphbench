@@ -37,7 +37,7 @@ import zipfile
 import zlib
 
 from ..config import DEFAULTS
-from ..common.documents import unique_keys
+from ..common.documents import strict_json
 from ..common.numbers import is_number
 from ..common.environment import valid_component
 from ..common.i18n import t
@@ -115,7 +115,7 @@ def _no_link(path: Path) -> os.stat_result:
 
 def _json(data: bytes):
     try:
-        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+        return strict_json(data.decode("utf-8-sig"))
     except RecursionError:
         raise ValueError() from None
 

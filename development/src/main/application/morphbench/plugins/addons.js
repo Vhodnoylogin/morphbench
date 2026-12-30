@@ -288,8 +288,8 @@ class AddonHost {
       const storage=window.sessionStorage;
       if(method==="state.reset"){storage.removeItem(key);return {value:null};}
       if(method==="state.set"){
-        const raw=JSON.stringify(bench.addon_validate_state(params.value)),value=bench.addon_decode_state(raw);
-        storage.setItem(key,raw);return {value};
+        const value=bench.addon_validate_state(params.value);
+        storage.setItem(key,bench.addon_state_text(JSON.stringify(value)));return {value};
       }
       const raw=storage.getItem(key);
       if(raw===null)return {value:null};

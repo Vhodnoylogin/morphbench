@@ -35,6 +35,7 @@ class TestAddonStateCodec(unittest.TestCase):
                 (' "😀"', {"max_bytes": 6, "max_depth": 1}, "limitExceeded"),
                 ('[[0]]', {"max_bytes": 10, "max_depth": 1}, "limitExceeded"),
                 ('NaN', {"max_bytes": 10, "max_depth": 1}, "invalidState"),
+                ('{"a":1,"a":2}', {"max_bytes": 20, "max_depth": 1}, "invalidState"),
                 ('"\\ud800"', {"max_bytes": 10, "max_depth": 1}, "invalidState"),
                 ('{broken', {"max_bytes": 10, "max_depth": 1}, "invalidState")):
             with self.subTest(data=repr(data)):
@@ -73,6 +74,19 @@ class TestAddonState(unittest.TestCase):
         nested = None
         for _ in range(self.bench.addon_state_limits()["maxDepth"] + 1): nested = [nested]
         with self.assertRaises(AddonError): self.bench.addon_validate_state(nested)
+
+    def test_browser_state_copies_json_once_and_refuses_ambiguous_wire_data(self):
+        code = common.script("addon_session.js").read_text(encoding="utf8")
+        actual = run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + r"""
+const b=new BenchMirror(DATA),shared=JSON.parse('{"__proto__":{"x":1},"n":[2]}');
+let repeated,reads=0;
+const obj={get value(){return ++reads;}},v=b.addon_validate_state([shared,shared,obj]);
+v[0].n[0]=3;
+try{b.addon_decode_state('{"x":{"a":1,"\\u0061":2}}');}catch(e){repeated=e.code;}
+const keys=v.every(o=>Object.getPrototypeOf(o)===Object.prototype)&&Object.hasOwn(v[0],"__proto__");
+console.log(JSON.stringify([reads,shared.n[0],v[1].n[0],keys,repeated]));
+""")
+        self.assertEqual(actual, [1, 2, 2, True, "invalidState"])
 
     def test_wire_byte_limit_is_identical_for_the_same_json_despite_encoder_differences(self):
         # Python emits 0.0 and JS emits 0. Bound the supplied wire text, not a

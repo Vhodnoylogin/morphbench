@@ -251,3 +251,36 @@ json havok(json scene,const Input* mapping) {
     return scene;
 }
 }
+
+namespace mb {
+nlohmann::json skeleton_nodes(const nlohmann::json& scene) {
+    auto frames=resolve(scene,{});
+    std::map<unsigned,std::string> names;
+    std::map<std::string,int> counts;
+    for(auto& row:scene.at("nodes")) {
+        auto name=row.at("name").get<std::string>();
+        names[row.at("block").get<unsigned>()]=name;
+        ++counts[name];
+    }
+    json nodes=json::array(),parents=json::object(),matrices=json::object();
+    json unresolved=json::array(),reflected=json::array(),ambiguous=json::array();
+    for(auto& [key,n]:counts) if(n>1) ambiguous.push_back(key);
+    for(auto& row:scene.at("nodes")) {
+        auto name=row.at("name").get<std::string>();
+        auto parent=row.at("parent");
+        nodes.push_back({{"block",row.at("block")},{"name",name},{"parentBlock",parent}});
+        if(name.empty() || counts[name]>1) continue;
+        if(!frames.contains(name)) {unresolved.push_back(name);continue;}
+        auto& m=frames.at(name).rest;
+        double det=dot(column(m,0),cross(column(m,1),column(m,2)));
+        if(!std::isfinite(det) || det==0) {unresolved.push_back(name);continue;}
+        if(det<0) reflected.push_back(name);
+        matrices[name]=m;
+        parents[name]=parent.is_null()?json(nullptr):json(names.at(parent.get<unsigned>()));
+    }
+    std::sort(nodes.begin(),nodes.end(),[](auto& a,auto& b){return a.at("block")<b.at("block");});
+    return {{"space","scene"},{"sourceSha256",scene.at("nifSha256")},{"nodeMatrices",matrices},
+        {"parents",parents},{"nodes",nodes},{"ambiguousNames",ambiguous},{"unresolved",unresolved},
+        {"reflectedNames",reflected},{"issues",json::array()}};
+}
+}

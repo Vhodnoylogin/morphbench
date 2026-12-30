@@ -485,13 +485,11 @@ class EditorPanel {
     this.refreshPPB();
     this.ppb3?.refresh();
   }
-  projection() {
-    const canvas=this.app.canvas,{width,height}=canvas.getBoundingClientRect();
-    const scale=this.app.scale/(window.devicePixelRatio||1);
-    // The WebGL buffer is rounded to whole pixels separately on each axis.
-    return {centre:this.bench.framing()[0],basis:this.bench.view.basis(),width,height,
-      scale:canvas.width?this.app.scale*width/canvas.width:scale,
-      scaleY:canvas.height?this.app.scale*height/canvas.height:scale};
+  projection(rect=this.app.canvas.getBoundingClientRect()) {
+    const canvas=this.app.canvas;
+    const [x,y]=ViewportDrawing.pixels(canvas,rect);
+    return {centre:this.bench.framing()[0],basis:this.bench.view.basis(),width:rect.width,height:rect.height,
+            scale:this.app.scale/x,scaleY:this.app.scale/y};
   }
   project(point,projection=this.projection()) {
     const {centre,basis,scale,scaleY=scale,width,height}=projection;
@@ -500,22 +498,24 @@ class EditorPanel {
   pick(event) {
     if(!this.bench.view.colliders)return null;
     const rect=this.app.canvas.getBoundingClientRect(),at=[event.clientX-rect.left,event.clientY-rect.top],state=this.bench.collider_edit_state();
-    const basis=this.bench.view.basis(),scale=this.app.scale/(window.devicePixelRatio||1),tolerance=this.bench.settings.editorPickPixels;
     const visible=new Set(this.bench.collider_mesh().map((chunk)=>chunk.bone));let best=null,rank=null;
     if(!visible.size)return null;
-    const projection=this.projection();
+    const projection=this.projection(rect), {basis,scale,scaleY}=projection;
     for(const cap of state.capsules.filter((item)=>item.editable)) {
       if(!visible.has(cap.bone)||!Object.hasOwn(state.bodyMatrices,cap.bone))continue;
       const matrix=state.bodyMatrices[cap.bone],a=editorPoint(matrix,cap.p1),b=editorPoint(matrix,cap.p2),pa=this.project(a,projection),pb=this.project(b,projection);
-      const axis=pb.map((x,i)=>x-pa[i]),length=axis[0]*axis[0]+axis[1]*axis[1];
-      const along=length?clamp(((at[0]-pa[0])*axis[0]+(at[1]-pa[1])*axis[1])/length,0,1):0;
-      const distance=Math.hypot(at[0]-pa[0]-along*axis[0],at[1]-pa[1]-along*axis[1]);
-      const bodyScale=Math.max(...[0,1,2].map((i)=>Math.hypot(matrix[0][i],matrix[1][i],matrix[2][i]))),radius=cap.radius*bodyScale*scale;
-      const outside=Math.max(0,distance-radius);if(outside>tolerance)continue;
+      // Measure the capsule in world units. Only the extra click tolerance uses CSS pixels.
+      const x=(at[0]-pa[0])/scale,y=(at[1]-pa[1])/scaleY;
+      const u=(pb[0]-pa[0])/scale,v=(pb[1]-pa[1])/scaleY,length=u*u+v*v;
+      const along=length?clamp((x*u+y*v)/length,0,1):0;
+      const dx=x-along*u,dy=y-along*v,distance=Math.hypot(dx,dy);
+      const radius=cap.radius*Math.max(...[0,1,2].map(i=>Math.hypot(matrix[0][i],matrix[1][i],matrix[2][i])));
+      const outside=distance>radius?(1-radius/distance)*Math.hypot(dx*scale,dy*scaleY):0;
+      if(outside>this.bench.settings.editorPickPixels)continue;
       // Projection picking covers the whole capsule. Where silhouettes overlap, prefer
       // the foreground body; an actual silhouette hit wins over the outside tolerance.
       const point=a.map((x,i)=>x+along*(b[i]-x));
-      const depth=dot(point,basis.forward)-Math.sqrt(Math.max(0,radius*radius-distance*distance))/scale;
+      const depth=dot(point,basis.forward)-Math.sqrt(Math.max(0,radius*radius-distance*distance));
       const candidate=[outside>0?1:0,outside>0?outside:depth,depth];
       if(!rank||candidate[0]<rank[0]||(candidate[0]===rank[0]&&(candidate[1]<rank[1]||(candidate[1]===rank[1]&&candidate[2]<rank[2])))) {best=cap;rank=candidate;}
     }

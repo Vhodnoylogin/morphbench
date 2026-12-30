@@ -263,52 +263,33 @@ class Renderer {
     gl.uniform1f(this.uni.uFill, view.fill);
     gl.uniform1i(this.uni.uFlat, this.flat ? 1 : 0);
     gl.uniform1f(this.uni.uAlpha, 1.0);
-    for (const name of bench.visible_shapes()) {
-      const m = this.meshes.get(name);
-      if (!m) continue;
-      gl.bindVertexArray(m.vao);
-      gl.drawElements(gl.TRIANGLES, m.count, m.type, 0);
-    }
-    this._overlayColliders(bench);
-    this._overlaySlots(bench);
+    for (const name of bench.visible_shapes()) this._drawMesh(name);
+    this._overlay(this._colliderChunks(bench), ()=>this.colliderAlpha);
+    this._overlay(this._slotChunks(bench), chunk=>chunk.kind === "region" ? this.settings.placementOpacity : 1);
     gl.bindVertexArray(null);
-    return { scale: scale };
+    return {scale};
   }
-  // Capsules over the body - translucent, with a depth of their own: the mirror of the
-  // rasteriser's _overlay_colliders. The point is that both shells are visible at once: inside
-  // the body a capsule shows through the skin, outside it lies on the background. That is why
-  // the body's depth does not cut the capsules - the depth buffer is cleared once for the whole
-  // layer before it, and the capsules sort only against each other (the near wall hides the far
-  // one and the neighbouring capsule, not the body). The chunks go by bone, but their buffer is
-  // shared: one buffer per bone and the capsules would cut each other by drawing order instead
-  // of by depth. The body is drawn by this point, and nobody needs its depth any more. The
-  // vertex colour is one per chunk, the light is the same formula of the same shader, the
-  // opacity is uAlpha.
-  _overlayColliders(bench) {
-    const chunks = this._colliderChunks(bench);
+  _drawMesh(name) {
+    const gl = this.gl, mesh = this.meshes.get(name);
+    if (!mesh) return;
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+  }
+  _overlay(chunks, opacity) {
     if (!chunks.length) return;
     const gl = this.gl;
     gl.enable(gl.BLEND);
-    // The canvas alpha stays at one: otherwise the page would show through the capsules.
+    // Keep canvas alpha opaque. All members of one layer share a fresh depth buffer.
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.uniform1f(this.uni.uAlpha, this.colliderAlpha);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    let last = 1;
     for (const chunk of chunks) {
-      const m = this.meshes.get(chunk.name);
-      gl.bindVertexArray(m.vao);
-      gl.drawElements(gl.TRIANGLES, m.count, m.type, 0);
+      const alpha = opacity(chunk);
+      if (alpha !== last) gl.uniform1f(this.uni.uAlpha, alpha);
+      last = alpha;
+      this._drawMesh(chunk.name);
     }
-    gl.uniform1f(this.uni.uAlpha, 1.0);
+    gl.uniform1f(this.uni.uAlpha, 1);
     gl.disable(gl.BLEND);
-  }
-  _overlaySlots(bench) {
-    const chunks=this._slotChunks(bench);if(!chunks.length) return;
-    const gl=this.gl;gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    for(const chunk of chunks) {
-      gl.uniform1f(this.uni.uAlpha,chunk.kind === "region" ? this.settings.placementOpacity : 1);
-      const mesh=this.meshes.get(chunk.name);gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,mesh.type,0);
-    }
-    gl.uniform1f(this.uni.uAlpha,1);gl.disable(gl.BLEND);
   }
 }

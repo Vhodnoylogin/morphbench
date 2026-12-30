@@ -23,6 +23,7 @@ MODEL_SOURCES = (
     "slots/placements.js",
     "slots/body_slots.js",
     "gui/bench.js",
+    "gui/viewport.js",
 )
 SOURCES = {"js/" + Path(path).name: path for path in (
     *MODEL_SOURCES,

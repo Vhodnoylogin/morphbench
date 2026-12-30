@@ -131,6 +131,22 @@ console.log(JSON.stringify({distance,afterDown,state:bench.collider_edit_state()
         self.assertEqual(result["released"], [7])
         self.assertEqual(result["error"], "")
 
+    def test_drag_matches_screen_pixels_with_independently_rounded_buffer_axes(self):
+        result = self.run_js(r'''
+canvas.getBoundingClientRect=()=>({left:100,top:50,width:600.24,height:399.76});
+// Automatic framing tracks the single capsule. Hold the camera fixed to measure screen travel.
+bench.view.focus_on(...bench.framing(), "fixed");
+const down=atCapsule("A",0,0.5,{shiftKey:true});
+canvas.fire("pointerdown",down);
+canvas.fire("pointermove",{...down,clientX:down.clientX+47,clientY:down.clientY-29});
+canvas.fire("pointerup",down);
+const after=atCapsule();
+console.log(JSON.stringify({delta:[after.clientX-down.clientX,after.clientY-down.clientY],
+  selections:app.calls.filter(call=>call.method==="collider_select").length}));
+''')
+        np.testing.assert_allclose(result["delta"], [47, -29], atol=0.0001)
+        self.assertEqual(result["selections"], 1)
+
     def test_empty_shift_drag_does_not_move_preselected_capsule_or_orbit(self):
         self.bench.collider_select("A", 0)
         before = self.bench.collider_edit_state()

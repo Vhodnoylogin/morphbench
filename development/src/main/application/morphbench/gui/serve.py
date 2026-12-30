@@ -293,6 +293,11 @@ class WebServer:
             raise ValueError(t("workspace.invalid", field="ppb"))
         return self._replay_clone(body["recipe"], verify_hkx=True).ppb_plan(**options)
 
+    def api_nodes(self, recipe, *, export=False):
+        with self.lock:
+            pose = self.bench.skeleton_plan(recipe)
+            return pose.export() if export else pose.report()
+
     def api_skeleton(self, recipe):
         clone = self._replay_clone(recipe)
         directory = self.cfg["editorTempDirectory"] or None

@@ -31,6 +31,22 @@ class HavokSession:
         self._ppb_binding = None
         return summary
 
+    def skeleton_pose(self, edits=()):
+        """Preview a standalone NIF copy from its file pose, without moving any HKX body."""
+        from ...common.skeleton import SkeletonPose
+        self._require_rig()
+        if self.rig.changed_bodies():
+            raise ValueError(t("nodes.pending"))
+        return SkeletonPose(self.rig, edits)
+
+    def skeleton_plan(self, recipe):
+        """Bind a batch of node edits to the exact NIF used to select its block IDs."""
+        self._require_rig()
+        if (not isinstance(recipe, dict) or recipe.keys() != {"sourceSha256", "edits"}
+                or recipe["sourceSha256"] != self.rig.source_sha256):
+            raise ValueError(t("workspace.stale"))
+        return self.skeleton_pose(recipe["edits"])
+
     def explicit_skeleton(self) -> str | None:
         """The skeleton path requested by the caller, excluding automatic model matches."""
         return str(self.rig.path) if self._explicit_skeleton and self.rig is not None else None

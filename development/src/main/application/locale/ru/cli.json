@@ -196,5 +196,15 @@
   "cli.opt.fields.presets": "показать пресеты в выбранных каталогах BodySlide",
   "cli.opt.fields.buildzip": "собрать в фоне через BodySlide 6.2.0 и записать два проверенных NIF и общий TRI в новый локальный ZIP",
   "cli.opt.fields.fieldprecision": "проверить поле OSD в исходной точности, после загрузки BodySlide или после округления в TRI",
-  "cli.opt.fields.triout": "записать новый TRI с исходной точностью без изменений соседних полей"
+  "cli.opt.fields.triout": "записать новый TRI с исходной точностью без изменений соседних полей",
+  "cli.cmd.nodes": "локальные трансформации узлов и их правка в копии скелета SSE",
+  "cli.opt.nodes.find": "показывать узлы с такой подстрокой в имени",
+  "cli.opt.nodes.recipe": "JSON с sourceSha256 и массивом edits по номерам блоков",
+  "cli.opt.nodes.out": "сохранить скелет в новый NIF",
+  "cli.nodes.block": "Блок",
+  "cli.nodes.name": "Узел",
+  "cli.nodes.parent": "Родитель",
+  "cli.nodes.translation": "Локальные XYZ",
+  "cli.nodes.scale": "Масштаб",
+  "cli.nodes.position": "Положение в NIF"
 }

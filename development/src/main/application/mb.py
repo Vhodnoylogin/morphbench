@@ -522,6 +522,23 @@ def cmd_bounds(args) -> int:
         "cli.msg.boundsWritten", path=result["saved"], count=len(result["shapes"]), kept=kept))
 
 
+def cmd_nodes(args) -> int:
+    bench = MorphBench()
+    bench.open_skeleton(args.skeleton)
+    pose = (bench.skeleton_plan(files.read_project(args.recipe))
+            if args.recipe else bench.skeleton_pose())
+    report = pose.report(args.find)
+    if args.out:
+        report["output"] = str(pose.save(args.out))
+    if args.json:
+        return _out(args, report)
+    print("SHA-256", report["sourceSha256"])
+    if args.out:
+        print(report["output"], report["resultSha256"])
+    return _out(args, report["nodes"], [(k, t("cli.nodes." + k)) for k in
+                                        ("block", "parent", "name", "translation", "scale", "position")])
+
+
 def cmd_colliders(args) -> int:
     """Capsules of the skeleton in numbers: where they stand, what they are, how they
     sit against the skin."""
@@ -979,6 +996,11 @@ COMMANDS = (
         # because links and scripts written before it was unified still say so.
         Arg("--out", "--write", dest="write", help_key="cli.opt.bounds.write"),
         Arg("--shrink", action="store_true", help_key="cli.opt.bounds.shrink"),
+    )),
+    _command("nodes", cmd_nodes, mesh=MESH_NONE, args=(
+        Arg("skeleton", help_key="cli.opt.top.skeleton"),
+        Arg("--find", default="", help_key="cli.opt.nodes.find"),
+        *_options("nodes", "recipe", "out"),
     )),
     _command("colliders", cmd_colliders, mesh=MESH_OPTIONAL, args=(
         Arg("--find", help_key="cli.opt.colliders.find"),

@@ -236,5 +236,18 @@
   "page.ppbTransient": "смена кадра или состояния",
   "page.ppbInputGap": "нет актуального входа анимации",
   "page.ppbNoReading": "неполные данные PPB или Havok",
-  "page.edDuplicateKey": "Ключ JSON «%(key)s» указан повторно."
+  "page.edDuplicateKey": "Ключ JSON «%(key)s» указан повторно.",
+  "page.nodeTitle": "Локальная поза · копия NIF",
+  "page.nodeScope": "Охрой показаны исходные кости, бирюзовым — копия. Сетка, капсулы и HKX сохраняют загруженную позу. Чтобы применить правку, откройте копию.",
+  "page.nodeChoose": "Поиск кости или номера блока",
+  "page.nodeEmpty": "Узел не найден",
+  "page.nodeShift": "Локальные XYZ",
+  "page.nodeTurn": "Поворот по локальным XYZ, °",
+  "page.nodeScale": "Равномерный масштаб",
+  "page.nodeCopy": "Сохранить копию NIF",
+  "page.nodeRecipe": "Сохранить рецепт",
+  "page.nodeReset": "Сбросить кость",
+  "page.nodeMirror": "Поворот недоступен",
+  "page.nodeCounts": "Изменено узлов %(edited)s · сместилось %(moved)s",
+  "page.nodeCapsules": "Сохраните изменения капсул и откройте копию перед правкой костей."
 }

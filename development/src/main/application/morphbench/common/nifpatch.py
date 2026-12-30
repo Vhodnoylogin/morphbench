@@ -88,7 +88,7 @@ class NifPatch:
     def has_block(self, block: int) -> bool:
         return block in self.offsets
 
-    def _known_havok(self):
+    def skyrim_header(self):
         # Skyrim and SSE use the same capsule/list format. A few of the
         # distributed PPB files retain the earlier Bethesda stream version.
         pos = self.raw.find(b"\n") + 1
@@ -99,7 +99,7 @@ class NifPatch:
     def _unrelated_shape_match(self, i: int, block: int) -> bool:
         """Disambiguate a raw byte match only for known Skyrim block layouts."""
         start, size, kind = self.offsets[i], self.sizes[i], self.types[i]
-        if not self._known_havok() or start + size > len(self.raw):
+        if not self.skyrim_header() or start + size > len(self.raw):
             return False
         if (kind, size) in (("bhkRagdollConstraint", 169), ("bhkLimitedHingeConstraint", 157)):
             # bhkConstraintCInfo links two entities. The motor-less payload has
@@ -122,7 +122,7 @@ class NifPatch:
 
     def _list_children(self, block):
         """Skyrim list with optional per-child filters. Empty arrays are common in PPB."""
-        if not self.has_block(block) or self.types[block] != "bhkListShape" or not self._known_havok():
+        if not self.has_block(block) or self.types[block] != "bhkListShape" or not self.skyrim_header():
             return None
         start, size = self.offsets[block], self.sizes[block]
         if size < 40 or start + size > len(self.raw):
@@ -182,7 +182,18 @@ class NifPatch:
                 if old != new:
                     struct.pack_into("<f", self.raw, offset + pos + 4 * axis, float(new) / scale)
 
-    # ---- the bounding sphere of a shape -----------------------------------------------
+    # ---- shared NiAVObject prefix and shape bounds --------------------------------------
+    def transform_offset(self, block: int) -> int:
+        """Start of an SSE NiAVObject's translation, rotation and uniform scale."""
+        start = self.offsets[block]
+        end = start + self.sizes[block]
+        if start + self.SHAPE_HEAD > end or end > len(self.raw):
+            raise ValueError(t("nodes.layout"))
+        extra = struct.unpack_from("<I", self.raw, start + 4)[0]
+        if start + self.SHAPE_HEAD + 4 * extra > end:
+            raise ValueError(t("nodes.layout"))
+        return start + 16 + 4 * extra
+
     def _bounds_offset(self, block: int) -> int:
         if block not in self.offsets:
             raise KeyError(t("model.noBlock", block=block, count=self.block_count))
@@ -190,9 +201,7 @@ class NifPatch:
             raise ValueError(t("model.notAShape", block=block, kind=self.types[block]))
         if self.bs_version < 100:
             raise ValueError(t("model.oldBethesda", version=self.bs_version))
-        off = self.offsets[block]
-        extra = struct.unpack_from("<I", self.raw, off + 4)[0]
-        return off + self.SHAPE_HEAD + 4 * extra
+        return self.transform_offset(block) + self.SHAPE_HEAD - 16
 
     def read_bounds(self, block: int) -> tuple[tuple[float, float, float], float]:
         """The centre and radius of the shape's bounding sphere, as they lie in the file."""

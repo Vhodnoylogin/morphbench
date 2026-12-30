@@ -54,8 +54,7 @@ python mb.py render --entry 42 --root "D:\...\Data" --out frame.png
 the folder that numbering belongs to (under MO2 it defaults to the game's `Data`, which is
 where every mod of the build is visible at once).
 
-Three commands need no mesh at all: `env`, `catalog` and `serve`. `colliders` needs only a
-skeleton — the capsules can be looked at with no body in front of them.
+Commands such as `env`, `catalog` and `serve` can run without a mesh. Use `nodes` and `colliders` with a standalone skeleton.
 
 **Exit codes.** `0` — the command answered. `2` — a refusal: the mesh is not there, the key
 was written wrong, the skeleton is missing. A refusal is one line on stderr (`command:
@@ -322,6 +321,24 @@ not a reproducible slider combination. `--out` returns `{saved, shapes, kept, ro
 What the numbers mean and why the walk is exact: [physics.md](physics.md).
 
 ---
+
+## Local node pose in a skeleton copy
+
+```text
+mb nodes skeleton.nif --find Pelvis --json
+mb nodes skeleton.nif --recipe node-edits.json --json
+mb nodes skeleton.nif --recipe node-edits.json --out pose.nif
+```
+
+```json
+{"sourceSha256":"<SHA-256>","edits":[{"block":17,"translation":[-1,2,0],"turn":[0,0,5],"scale":1}]}
+```
+
+Inspect the NIF first. Substitute the source hash and block number from the first result, or save the recipe from **Physics → Havok → Local pose** in the local server. Block IDs belong to one specific file. The middle command previews the same bytes that the last one writes. The output path must be new.
+
+Each node may appear once. All three properties are optional, with at least one per edit. Translation sets local XYZ in game units. Scale sets a positive uniform factor. A turn uses degrees about local axes, post-multiplying the stored rotation by Rz · Ry · Rx. A reflected or sheared basis keeps its original axes and cannot take a turn. Positions include every ancestor. Angles are relative to the original file, including after several previews.
+
+The tool patches only the selected transforms in an SSE/VR skeleton. It checks the header, hierarchy, native local matrices and source hash. Skinning, animation, HKX, body-local capsule data and physical constraints remain unchanged. The lines in the viewer compare file poses. They make no prediction about an animation or a physics solver overwriting the result at run time.
 
 ## Collision capsules
 

@@ -141,6 +141,8 @@ class _Handler(BaseHTTPRequestHandler):
                      "/api/fields": owner.api_fields,
                      "/api/workspace": lambda body: owner.api_workspace(body, fields=Query(url.query).workspace_fields),
                      "/api/workspace/skeleton": owner.api_skeleton,
+                     "/api/workspace/nodes": owner.api_nodes,
+                     "/api/workspace/nodes/nif": lambda body: owner.api_nodes(body, export=True),
                      "/api/workspace/ppb": owner.api_ppb,
                      "/api/addons/enabled": owner.api_addons,
                      "/api/addons/load": owner.api_addon_load}
@@ -160,7 +162,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
 
             result = edits[path](decode_json(self.rfile.read(length)))
-            if path == "/api/workspace/skeleton":
+            if path in ("/api/workspace/skeleton", "/api/workspace/nodes/nif"):
                 self._send(result, "application/octet-stream")
             else:
                 self._send_json(result)

@@ -196,5 +196,15 @@
   "cli.opt.fields.presets": "list SliderPresets in active BodySlide roots",
   "cli.opt.fields.buildzip": "run BodySlide 6.2.0 privately and write both verified NIFs and their TRI to a new local ZIP",
   "cli.opt.fields.fieldprecision": "test the selected OSD field at source, after BodySlide loading or after TRI quantization",
-  "cli.opt.fields.triout": "write a new TRI, preserving unrelated records and the original precision"
+  "cli.opt.fields.triout": "write a new TRI, preserving unrelated records and the original precision",
+  "cli.cmd.nodes": "inspect or patch local node transforms in an SSE skeleton copy",
+  "cli.opt.nodes.find": "show nodes matching this substring",
+  "cli.opt.nodes.recipe": "JSON with sourceSha256 and edits keyed by block",
+  "cli.opt.nodes.out": "save as a new skeleton NIF",
+  "cli.nodes.block": "Block",
+  "cli.nodes.name": "Node",
+  "cli.nodes.parent": "Parent",
+  "cli.nodes.translation": "Local XYZ",
+  "cli.nodes.scale": "Scale",
+  "cli.nodes.position": "NIF position"
 }

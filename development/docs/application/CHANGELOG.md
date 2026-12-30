@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0]
+
+- In [Morphs → Sliders](docs/fields.md), select a vertex on the model, change its XYZ
+  offset and save a separate TRI. Existing TRIP body records and full FRTRI003 face
+  fields retain their original encoding scale. The tool preserves unrelated fields
+  and UV data. Use `fields --tri-out` for the same operation in a script.
+- Use Outfit Studio for painting masks, sculpting, smoothing and mixing. These tools
+  have left the MorphBench editor. The [recipe migration guide](docs/fields.md#open-older-recipes)
+  covers projects created with the previous editor.
+- MorphBench sends source changes to Outfit Studio and can invoke BodySlide with
+  a preset on a private Windows desktop. Both tools are external, version 6.2.0.
+  The build check reads both NIFs and their TRI and verifies the surviving vertices
+  and fields after Zap. File inspection and direct TRI edits work without either tool.
+- In **Physics → Havok → Local pose**, preview local translation, rotation and
+  uniform scale through the node hierarchy. Export a copy of the skeleton NIF
+  or replay the recipe with [`nodes`](docs/cli.md). The original collision blocks stay intact.
+- The optional [SDK v1](docs/addons.md) method `previews.fields.getMany` reads
+  several fields from one preview at the same revision. Plugin state and recipe
+  readers reject repeated JSON keys.
+- Faster NIF and weight loading, image rendering, field comparisons and capsule
+  clearance calculations. The local viewer loads its scripts and styles in two requests.
+- Launcher v4 includes Python 3.15.3, NumPy 2.6.0, Pillow 13.0.0 and PyNifly 30.4.0.
+  Existing Launcher v3 installations can still load the Application.
+
 ## [0.13.0]
 
 - Compare linked views in the [morph field editor](docs/fields.md). Paint a feathered

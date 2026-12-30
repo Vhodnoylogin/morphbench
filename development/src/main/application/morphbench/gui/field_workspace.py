@@ -1,7 +1,6 @@
 """Isolated field workspaces for the local viewer. The browser owns the edit history."""
 from __future__ import annotations
 
-from base64 import b64encode
 from copy import copy
 import json
 from pathlib import Path
@@ -106,11 +105,14 @@ class FieldWorkspace:
 
     def handle(self, body):
         common = ("op", "id", "recipe")
-        if body["op"] in ("package", "verify"):
+        if body["op"] in ("package", "verify", "build"):
             if not self.project:
                 raise ValueError(t("fields.openProject"))
             project = copy(self.project)
             project.editor = self._editor(body["recipe"])
+            if body["op"] == "build":
+                keys(body, common)
+                return project
             if body["op"] == "verify":
                 keys(body, (*common, "weight", "nif"))
                 path = Path(body["nif"]) if isinstance(body["nif"], str) else None
@@ -120,14 +122,11 @@ class FieldWorkspace:
                 sample.open(path, skeleton="")
                 return {"shapes": project.compare_trip(sample, body["weight"]), "source": sample.morph_source()}
             keys(body, (*common, "title"))
-            try:
-                return {"zip": b64encode(project.archive(body["title"])).decode("ascii")}
-            except FileExistsError as exc:
-                raise ValueError(str(exc)) from exc
+            return project
         if body["op"] != "preview":
             raise ValueError(t("fields.request"))
         keys(body, (*common, "shape", "morph", "weight", "amount", "mask"),
-             ("section", "reference", "combine"))
+             ("section", "reference", "combine", "precision"))
         editor = self._editor(body["recipe"])
         weight = body["weight"]
         shape, key = name(body["shape"]), name(body["morph"])
@@ -141,6 +140,7 @@ class FieldWorkspace:
             pair = self.compare.preview(
                 s, key, weight=weight, editor=editor, amount=body["amount"], reference=body.get("reference"),
                 combine=body.get("combine"), related=s != shape, protection="joins",
+                precision=body.get("precision", "source"),
                 section=body.get("section"), contours=contours)
             before, after = pair["before"], pair["after"]
             part.update(before=_float(before), after=_float(after))

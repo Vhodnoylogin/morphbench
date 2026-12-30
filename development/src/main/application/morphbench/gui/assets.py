@@ -40,6 +40,7 @@ SOURCES = {"js/" + Path(path).name: path for path in (
     "morphs/field_pane.js",
     "morphs/field_view.js",
     "morphs/field_controls.js",
+    "morphs/field_project.js",
     "morphs/field_studio.js",
     "plugins/addon_previews.js",
     "slots/slots_panel.js",

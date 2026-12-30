@@ -55,7 +55,7 @@ class WebServer:
         self.assets = PageAssets()
         self.host = str(host or self.cfg["serveHost"])
         self.lock = threading.Lock()
-        self.fields = FieldService(bench)
+        self.fields = FieldService(bench, self.lock)
         self.root: Path | None = None
         if root is None:
             root = bench.environment()["dataRoot"]
@@ -132,6 +132,7 @@ class WebServer:
 
     def close(self) -> None:
         self.httpd.server_close()
+        self.fields.close()
         self.journal.close()
 
     # ---- answers: every one of them facade calls under the lock ------------------------
@@ -280,8 +281,7 @@ class WebServer:
             return clone
 
     def api_fields(self, body):
-        with self.lock:
-            return self.fields.request(body)
+        return self.fields.request(body)
 
     def api_ppb(self, body):
         if not isinstance(body, dict) or set(body) != {"recipe", "options"}:

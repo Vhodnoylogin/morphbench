@@ -7,7 +7,8 @@ class FieldStudio {
     this.app=app;
     this.panel=new FieldControls(this);
     this.u=this.panel.ui;
-    this.history=[];this.cursor=0;this.strokes=[];this.projects=[];
+    this.history=[];this.cursor=0;this.strokes=[];
+    this.files=new FieldProject(this);
     this.pending=false;this.busy=false;this.seq=0;
     this.bind();
     this.tool("orbit");
@@ -32,7 +33,7 @@ class FieldStudio {
   ready() {
     const u=this.u, available=!!this.ws;
     this.panel.work.inert=this.busy||!available;
-    u.source.disabled=this.busy;
+    u.source.disabled=u.scan.disabled=u.build.disabled=u.check.disabled=u.download.disabled=this.busy;
     u.undo.disabled=this.busy||(!this.cursor&&!this.pending);
     u.redo.disabled=this.busy||this.pending||this.cursor===this.history.length;
     u.load.disabled=!available||this.busy;
@@ -64,35 +65,6 @@ class FieldStudio {
       if(msg)msg.textContent=e.message;
     } finally {this.busy=false;this.ready();}
   }
-  roots() {return this.u.roots.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}
-  async scan() {
-    const u=this.u;
-    await this.exclusive(async()=>{
-      const roots=this.roots();
-      if(!roots.length)throw Error(T.fsFolders);
-      const {projects}=await this.request({op:"catalog",roots});
-      if(this.roots().join("\n")!==roots.join("\n"))throw Error(T.fsRescan);
-      this.projects=projects;
-      u.filter.value="";
-      this.filterProjects();
-      u.sourceMsg.textContent=say(T.fsFound,{n:this.projects.length});
-    },u.sourceMsg);
-  }
-  filterProjects() {
-    const u=this.u;
-    u.project.replaceChildren();
-    const query=u.filter.value.toLowerCase().trim();
-    this.projects.forEach(({project,osp},i)=>{
-      const text=project+"  ·  "+osp;
-      if(!query || text.toLowerCase().includes(query))u.project.append(el("option",{text,value:i}));
-    });
-    u.project.selectedIndex=u.project.options.length?0:-1;
-    u.open.disabled=!u.project.value;
-  }
-  openProject() {
-    const entry=this.projects[Number(this.u.project.value)];
-    if(entry)return this.open({op:"project",...entry,roots:this.roots()});
-  }
   openBuilt() {return this.open({op:"built",source:this.app.bench._payload.morphSource});}
   open(body) {
     if((this.pending||this.unsaved())&&!window.confirm(T.fsDiscardAll))return;
@@ -122,7 +94,9 @@ class FieldStudio {
       u.name.textContent=ws.label;
       u.name.title=ws.label;
       u.projectName.value=ws.label+" · MorphBench";
-      u.basis.textContent=this.project?T.fsSourceBasis:T.fsBuiltBasis;
+      u.basis.textContent=this.project?T.fsSourceBasis+" · "+(ws.preset?.name||T.fsDefaults):T.fsBuiltBasis;
+      p.labels.precision.hidden=!this.project;
+      u.precision.value="source";
       u.pin.textContent=ws.recipe.sources.nifSha256;
       this.options(u.shape,order.map(s=>s.name),shape);
       u.weight.replaceChildren(...ws.weights.map((v,i)=>el("option",{value:i,text:v==null?"NIF":String(v)})));
@@ -310,6 +284,7 @@ class FieldStudio {
     if(!selection.morph)throw Error(T.fsChoose);
     const body={op:"preview",id:this.ws.id,recipe,...selection,
       amount:this.read("value"),weight:this.ws.weights[+u.weight.value],mask};
+    if(this.project)body.precision=u.precision.value;
     if(u.section.checked)body.section={origin:this.xyz("origin"),normal:this.xyz("normal"),radius:this.read("limit")};
     return this.request(body);
   }
@@ -417,33 +392,6 @@ class FieldStudio {
       this.status(T.fsReady);
     });
   }
-  exportProject() {
-    if(this.pending||!this.project||!this.cursor)return;
-    return this.exclusive(async()=>{
-      const title=this.u.projectName.value.trim();
-      const result=await this.request({op:"package",id:this.ws.id,recipe:this.recipe(),title});
-      downloadDocument("BodySlide-"+title.replace(/[^a-z0-9 _.-]/gi,"_")+".zip",
-                                    Codec.bytes(result.zip),"application/zip");
-      this.panel.exporter.close();
-      this.u.exportMsg.textContent="";
-      this.status(T.fsOverlay);
-    },this.u.exportMsg);
-  }
-  verifyProject() {
-    const u=this.u;
-    return this.exclusive(async()=>{
-      const nif=u.nif.value.trim(), weight=+u.endpoint.value;
-      const report=await this.request({op:"verify",id:this.ws.id,recipe:this.recipe(),nif,weight});
-      if(nif!==u.nif.value.trim()||weight!==+u.endpoint.value)return;
-      const values=Object.entries(report.shapes).map(([shape,x])=>el("p",{text:say(T.fsVerified,{
-        shape,n:x.source,k:x.built,base:fmtFieldError(x.maxError),
-        count:Object.keys(x.fields||{}).length,error:fmtFieldError(Math.max(0,...Object.values(x.fields||{})))
-      })}));
-      function fmtFieldError(n){return n?Number(n.toPrecision(5)):0;}
-      u.verifyMsg.replaceChildren(el("b",{text:T.fsMatch}),...values,
-        el("small",{text:"TRI · "+report.source.triSha256}));
-    },u.verifyMsg);
-  }
   coefficient(value) {
     this.u.value.value=this.u.coeff.value=String(value);
     this.schedule(false);
@@ -452,7 +400,7 @@ class FieldStudio {
     const u=this.u;
     u.coeff.oninput=()=>this.coefficient(u.coeff.value);
     u.value.oninput=()=>{u.coeff.value=u.value.value;this.schedule(false);};
-    u.weight.onchange=()=>this.schedule(false,0);
+    u.weight.onchange=u.precision.onchange=()=>this.schedule(false,0);
     for(const key of ["display","vectors","alerts","radius","vectorScale"])u[key].oninput=()=>this.style();
     u.shape.onchange=()=>{u.search.value="";this.populate(u.morph.value);this.schedule(false);};
     u.search.oninput=()=>{this.populate(u.morph.value);this.schedule(false);};

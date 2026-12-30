@@ -11,7 +11,7 @@ Open **Morphs → Sliders → Open field editor** in the running application. Ed
 | Source | What the indices refer to | Output |
 | --- | --- | --- |
 | Open NIF and TRI | Vertices already built by BodySlide | A trial on a private copy and a JSON recipe |
-| BodySlide project | The source NIF before Zap removes vertices | A recipe and a separate project ZIP |
+| BodySlide project | The source NIF before Zap removes vertices | A recipe, a project ZIP and an optional verified mesh ZIP |
 
 For a project, choose **Source**, supply a `CalienteTools/BodySlide` directory per line and use **Find projects**. The first directory containing each required relative path wins. In MO2 use the active Data tree. Select the exact project inside its OSP. Keep the original NIF and all contributing OSD files installed.
 
@@ -43,16 +43,27 @@ After applying a split, choose a half and **Compare both halves together**. The 
 
 ## Build and verify
 
-Choose a unique title and **Download ZIP**. Install this local overlay alongside the source project. It contains a sibling OSP, an OSD for the edited data and a group XML under `CalienteTools/BodySlide`. Original shapes and unchanged fields are referenced. No body mesh is included. UV, Zap and inverted sliders remain reserved. Check permissions before sharing any derived data.
+**Project ZIP** saves an editable project. Give it a unique title. The ZIP contains a sibling OSP, edited OSD fields and a group XML under `CalienteTools/BodySlide`. Keep the original body and unchanged fields installed. UV, Zap and inverted sliders stay reserved.
 
-In BodySlide select the new project alone, keep the project defaults including its Zaps, enable **Build Morphs** and use a separate output directory. Project names are different but output mesh paths can be identical. Back in the editor use **Check build** for the `_0.nif` and `_1.nif` files under `meshes`. The check follows BODYTRI, tests vertex counts, indexed connectivity and the default pose, then compares the edited offsets on surviving vertices. The tolerances are 0.001 game units for default positions and 0.0002 per offset component. A different preset or Zap selection needs a separate comparison.
+**Build & verify → Build in background** runs the original [BodySlide 6.2.0](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) Windows CLI. Include the folder with `BodySlide.exe` and `res` in the source list. Use trusted local projects. Select the preset under **Source** or leave **Project defaults**. The trial coefficient does not set the build weight. Save the recipe before switching projects. The preset belongs to the build and can be changed without changing the recipe.
+
+1. Apply the edits. MorphBench copies the selected inputs and verified tool resources to a temporary directory, creates private settings and runs one named project on a separate Windows desktop. BodySlide still creates its own windows. No desktop switch, input automation or MO2 installation is required.
+2. MorphBench reads both NIFs, their BODYTRI links and the shared TRI. It checks the oriented triangles, surviving vertex positions within 0.001 game units, and every predicted XYZ field after rounding. It verifies no animation or in-game contact here. A missing file, a timeout or a mismatch prevents the download.
+3. **Download NIF + TRI ZIP** gives a local `meshes` overlay. Install this separately if desired. It includes generated meshes. Check the authors' terms before sharing derived content.
+
+The background builder targets Skyrim weight pairs with Build Morphs. It uses the specified preset, including linked zaps and toggles. The big zap applies to both endpoints. It does not import personal build history or automatically conform add-ons. Use **Check an existing NIF instead** for a manual build. Select the matching project and preset, then check each endpoint under `meshes`. This checks the edited fields with an absolute tolerance of 0.0002 per component.
+
+**Field precision** affects the selected slider in both views. **Original OSD** keeps source values for edits and split checks. **Loaded by BodySlide** zeros each component smaller than 0.0001 in magnitude. **Encoded in TRI** also removes zapped rows and truncates values to signed integers using the largest surviving absolute component divided by 32767. Every field rounds separately, so two split halves may no longer sum exactly. These choices do not remove small displacements from an existing TRI.
 
 ## Python and CLI
 
 From the application directory with the runtime configured, or from the source application with the documented dependencies, run the following in PowerShell 7. Replace the paths with local inputs. Output files must be new.
 
 ```powershell
-python mb.py fields --body-slide "D:\Example\CalienteTools\BodySlide" --json
+$bs = "D:\Example\CalienteTools\BodySlide"
+python mb.py fields --body-slide $bs --json
+python mb.py fields --body-slide $bs --presets --json
+python mb.py fields --body-slide $bs --osp HIMBO.osp --project "HIMBO Body - Vanilla High Poly Nevernude" --preset "HIMBO.xml?HIMBO Chonky" --recipe elbow.json --shape "HIMBO - Body HP" --morph ArmsFore --field-precision trip --build-zip meshes.zip --json
 python mb.py fields "D:\Example\meshes\body_1.nif" --tri "D:\Example\meshes\body.tri" --shape CBBE --morph ForearmSize --amount -0.5 --sparse --json
 python mb.py fields --body-slide "D:\Example\CalienteTools\BodySlide" --osp HIMBO.osp --project "HIMBO Body - Vanilla High Poly Nevernude" --recipe elbow.json --title "My elbow" --package elbow.zip --json
 python mb.py fields --body-slide "D:\Example\CalienteTools\BodySlide" --osp HIMBO.osp --project "HIMBO Body - Vanilla High Poly Nevernude" --recipe elbow.json --weight 100 --check-build "D:\Build\meshes\actors\character\character assets\malebody_1.nif" --json
@@ -78,6 +89,12 @@ print(project.preview(shape, morph, amount=-0.5, weight=0)["metrics"])
 ed.check_files()
 with open("elbow.json", "x", encoding="utf-8") as stream:
     json.dump(ed.recipe(), stream, allow_nan=False)
+
+variant = project.with_preset("HIMBO.xml", "HIMBO Chonky")
+print(variant.preview(shape, morph, precision="trip", weight=100)["metrics"])
+build = variant.build()
+print(build.report["weights"], build.report["files"])
+build.export("local-body.zip")
 ```
 
 For built inputs use `bench.open(nif, tri=tri)` and `ed = bench.field_editor()`. Read `ed.get(shape, morph, source=True)` for the base, or omit `source` for the current field. `indices` are sorted, `deltas` are flat float32 XYZ triples, and omitted vertices have zero offsets. `ed.apply([edit1, edit2])` updates all shapes together. Use `ed.undo()`, `ed.redo()` or `ed.replay(recipe)`. CLI `--action` accepts JSON for one operation or an array, `--recipe-out` saves the result. Set `--reference` and `--combine` to compare a split against a source. For a plane use `--section` with JSON keys `origin`, `normal` and optional `radius`.

@@ -16,6 +16,7 @@ import numpy as np
 
 import common
 from morphbench.morphs import bodyslide as bs, osd
+from morphbench.morphs import bodyslide_build as batch, outfit_project as studio
 
 SOURCE = r"""<SliderSetInfo version="1">
 <SliderSet name="NeverNude">
@@ -29,10 +30,31 @@ SOURCE = r"""<SliderSetInfo version="1">
  </Slider>
  <Slider name="UV" uv="true"><Data name="UV" target="Skin">Base.osd\UV</Data></Slider>
  <Slider name="Crop" zap="true" hidden="true" small="100" big="100">
-  <Data name="Zap" target="Skin" local="true">Original.osd\Zap</Data>
+  <Data name="Zap" target="Skin">Base.osd\Zap</Data>
  </Slider>
 </SliderSet>
 </SliderSetInfo>"""
+
+
+def studio_result(project, stem, data):
+    """Saved fixture for Width on two targets or a Near/Far clothing split."""
+    rows = osd.records(data)
+    output = ET.fromstring(SOURCE)
+    item = output.find("SliderSet")
+    item.find("DataFolder").text = stem
+    item.find("Shape[@target='Bra']").set("DataFolder", "Body")
+    for link in item.findall("Slider/Data[@local='true']"):
+        link.attrib.pop("local")
+    for key in ("SkinWidth", "BraWidth"):
+        if key.encode() in rows:
+            link = item.find(f"Slider/Data[@name='{key}']")
+            link.text = f"{stem}.osd\\{key}"
+            link.set("local", "true")
+    if b"BraNear" in rows:
+        for key in ("Near", "Far"):
+            slider = ET.SubElement(item, "Slider", name=key, invert="false", small="0", big="0")
+            ET.SubElement(slider, "Data", target="Bra", name="Bra" + key, local="true").text = f"{stem}.osd\\Bra{key}"
+    return output, rows
 
 
 class TestBodySlide(unittest.TestCase):
@@ -57,13 +79,77 @@ class TestBodySlide(unittest.TestCase):
         mock.start()
         field = np.zeros((9, 3))
         field[4, 1] = 2
-        self.osd.write_bytes(osd.encode(dict(SkinWidth=field, UV=field)))
+        self.osd.write_bytes(osd.encode(dict(SkinWidth=field, UV=field, Zap=field)))
         field[4, 1] = 1
-        self.nif.with_name("Original.osd").write_bytes(osd.encode(dict(BraWidth=field, Zap=field)))
+        self.nif.with_name("Original.osd").write_bytes(osd.encode(dict(BraWidth=field)))
 
     def project(self):
         return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
 
+    def preset(self, sliders, *, root=None):
+        path = (root or self.lib) / "SliderPresets/Control.xml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('<SliderPresets><Preset name="Test" set="Family">' + sliders
+                        + '</Preset></SliderPresets>', encoding="utf-8")
+        return path
+
+    def test_preset_two_weights_share_big_zap_and_keep_original_recipe(self):
+        path = self.preset('<SetSlider name="Width" size="small" value="-25"/>'
+                           '<SetSlider name="Width" size="big" value="45"/>'
+                           '<SetSlider name="Crop" size="big" value="0"/>'
+                           '<SetSlider name="Added" size="both" value="50"/>', root=self.second)
+        lib = bs.Library([self.lib, self.second])
+        item, = lib.presets()
+        self.assertEqual(item["sha256"], sha256(path.read_bytes()).hexdigest())
+        project = lib.open("Body.osp", "NeverNude")
+        chosen = project.with_preset(item["file"], item["name"], sha256=item["sha256"])
+        self.assertEqual(chosen.preset["sha256"], item["sha256"])
+        self.assertIsNone(project.preset)
+        self.assertEqual(len(project.visible_rows("Body", 0)), 8)
+        for weight, delta in ((0, -.5), (100, .9)):
+            self.assertEqual(len(chosen.visible_rows("Body", weight)), 9)
+            diff = chosen.default_points("Body", weight) - self.mesh.shapes["Body"].verts
+            self.assertAlmostEqual(diff[4, 1], delta, places=5)
+        project.editor.apply(dict(op="gain", shape="Body", morph="Width", target="Added", amount=1))
+        self.assertEqual(project.editor.recipe(), chosen.editor.recipe())
+        diff = chosen.default_points("Body", 0) - self.mesh.shapes["Body"].verts
+        self.assertAlmostEqual(diff[4, 1], 1.5, places=5)
+        chosen.check_sources()
+        self.preset("")
+        self.assertEqual(len(lib.presets()), 1)
+        with self.assertRaises(ValueError):
+            chosen.check_sources()
+        with self.assertRaises(ValueError):
+            project.with_preset(item["file"], item["name"], sha256=item["sha256"])
+        project.check_sources()
+
+    def test_batch_toggles_precede_inversion_and_linked_zaps_only_change_defaults(self):
+        self.osp.write_text(SOURCE.replace('name="Width"', 'name="Width" invert="true"')
+                            .replace('name="Crop"', 'name="Crop" zaptoggles="Second;"')
+                            .replace('</SliderSet>', '<Slider name="Second" zap="true"/>'
+                                     '<Slider name="Hold" toggle="true" small="0" big="100">'
+                                     '<Sets slider="Width" value="60"/></Slider></SliderSet>'), encoding="utf-8")
+        project = self.project()
+        self.preset('<SetSlider name="Crop" size="both" value="0"/>'
+                    '<SetSlider name="Width" size="both" value="30"/>'
+                    '<SetSlider name="Second" size="small" value="0"/>')
+        chosen = project.with_preset("Control.xml", "Test")
+        np.testing.assert_allclose(chosen.defaults["Width"], [.7, .4])
+        self.assertEqual(chosen.defaults["Second"], (0., 1.))
+
+    def test_presets_reject_ambiguous_invalid_and_escaping_selectors(self):
+        project = self.project()
+        entry = '<SetSlider name="Width" size="both" value="25"/>'
+        for invalid in [entry * 2, entry.replace("25", "NaN"), entry.replace("both", "low")]:
+            self.preset(invalid)
+            with self.assertRaises(ValueError):
+                project.with_preset("Control.xml", "Test")
+        self.preset(entry)
+        for file, title in (("../Control.xml", "Test"), ("Control.xml", "Tes")):
+            with self.assertRaises(ValueError):
+                project.with_preset(file, title)
+
+    @patch.object(studio, "_run", studio_result)
     def test_cli_replay_split_and_output_preflight(self):
         import mb
         cfg = common.config(self.root)
@@ -83,9 +169,17 @@ class TestBodySlide(unittest.TestCase):
                 return json.loads(output.getvalue())
 
         self.assertEqual(call(), [{"project": "NeverNude", "osp": "Body.osp"}])
+        self.preset('<SetSlider name="Width" size="both" value="25"/>')
+        self.assertEqual(call("--presets")[0]["file"], "Control.xml")
         call("--project", "NeverNude", fail=True)
         call("--recipe-out", "unused", fail=True)
         base.extend(["--osp", "Body.osp", "--project", "NeverNude"])
+        self.assertEqual(call("--preset", "Control.xml?Test")["preset"]["name"], "Test")
+        call("--presets", fail=True)
+        call("--preset", "Test", fail=True)
+        call("--field-precision", "trip", fail=True)
+        self.assertEqual(call("--field-precision", "trip", "--shape", "Cloth", "--morph", "Width")
+                         ["fieldPrecision"], "trip")
         edit = json.dumps(dict(op="split", shape="Cloth", morph="Width", inside="Near", outside="Far",
                                mask={"strokes": [{"points": [[0, 0, 0]], "radius": 2}]}))
         recipe, archive = self.root / "edit.json", self.root / "project.zip"
@@ -94,6 +188,8 @@ class TestBodySlide(unittest.TestCase):
         self.assertEqual(report["sources"]["targets"]["Cloth"], "Bra")
         self.assertEqual(report["changed"], [["Cloth", "Near"], ["Cloth", "Far"]])
         base.extend(["--recipe", str(recipe)])
+        call("--title", "Trial", "--package", str(archive), "--build-zip", str(archive), fail=True)
+        call("--title", "Trial", "--package", str(archive), "--build-zip", str(self.lib/"out.zip"), fail=True)
         call("--title", "Trial", "--package", str(archive), "--recipe-out", str(recipe), fail=True)
         call("--title", "Trial", "--package", str(archive), "--recipe-out", str(archive), fail=True)
         call("--combine", "Far", fail=True)
@@ -107,6 +203,61 @@ class TestBodySlide(unittest.TestCase):
         self.assertTrue(archive.is_file())
         self.assertEqual(second["sources"], report["sources"])
 
+    def test_field_precision_keeps_recipe_and_raw_delta_separate_from_compiler(self):
+        p = self.project()
+        delta = np.zeros((9, 3), dtype=np.float32)
+        delta[2] = [.00009, .0001, 2.]
+        p.editor.apply(dict(op="replace", shape="Cloth", morph="Width", indices=[2], deltas=delta[2].tolist()))
+        recipe = p.editor.recipe()
+        raw = p.preview("Cloth", "Width")["effective"]
+        np.testing.assert_array_equal(raw, delta)
+        loaded = p.preview("Cloth", "Width", precision="bodyslide")["effective"]
+        np.testing.assert_array_equal(loaded, osd.build_offsets(raw))
+        trip = p.preview("Cloth", "Width", precision="trip")["effective"]
+        np.testing.assert_array_equal(trip, osd.trip_offsets(loaded.astype("f")))
+        self.assertEqual(recipe, p.editor.recipe())
+        with self.assertRaises(ValueError):
+            p.preview("Cloth", "Width", precision="invalid")
+
+    def test_build_releases_viewer_lock_and_rejects_foreign_parameters(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from morphbench.gui.field_service import FieldService
+        service = FieldService(common.MorphBench(common.config(self.root)))
+        roots = [str(self.lib), str(self.second)]
+        self.preset('<SetSlider name="Width" size="big" value="45"/>')
+        listing = service.request(dict(op="catalog", roots=roots, presets=True))
+        request = dict(op="project", roots=roots, preset=listing["presets"][0], **listing["projects"][0])
+        with self.assertRaises(ValueError):
+            service.request({**request, "preset": {**request["preset"], "sha256": None}})
+        ws = service.request(request)
+        self.assertEqual(ws["preset"]["name"], "Test")
+        build = dict(op="build", id=ws["id"], recipe=ws["recipe"])
+        with self.assertRaises(ValueError):
+            service.request(dict(build, executable="other.exe"))
+        waiting, finish = Event(), Event()
+
+        def fake(project, *, read_guard):
+            self.assertFalse(read_guard.locked())
+            waiting.set()
+            self.assertTrue(finish.wait(5))
+            self.assertEqual(project.editor.recipe(), ws["recipe"])
+            return batch.BodySlideBuild({}, b"zip", ())
+
+        with (patch("morphbench.gui.field_service.build_project", fake),
+              ThreadPoolExecutor(max_workers=1) as worker):
+            result = worker.submit(service.request, build)
+            try:
+                self.assertTrue(waiting.wait(5))
+                with self.assertRaisesRegex(ValueError, "already running"):
+                    service.request(build)
+                self.assertEqual(service.request({"op": "close", "id": ws["id"]}), {})
+            finally:
+                finish.set()
+            self.assertEqual(result.result()["zip"], "emlw")
+        service.close()
+
+    @patch.object(studio, "_run", studio_result)
     def test_field_workspace_zip_and_preview_keep_original_indices(self):
         from base64 import b64decode
         from morphbench.gui.field_service import FieldService
@@ -131,6 +282,7 @@ class TestBodySlide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Source changed"):
             service.request(output)
 
+    @patch.object(studio, "_run", studio_result)
     def test_layers_and_written_overlay(self):
         p = self.project()
         self.assertEqual(p.editor.names("Body"), ["Width"])
@@ -231,3 +383,122 @@ class TestBodySlide(unittest.TestCase):
         for bad in [b"bad", blob[:-1], blob+b"\0", b"BAD!"+blob[4:], blob[:8]+b"\2\0\0\0"+blob[12:]*2]:
             with self.assertRaises(ValueError):
                 osd.records(bad)
+
+    def test_osd_component_threshold_is_distinct_from_trip_quantization(self):
+        tiny = np.nextafter(np.float32(.0001), np.float32(0))
+        raw = np.array([[tiny, -tiny, 0], [.0001, -.0001, -2], [.16, -.16, tiny]], dtype=np.float32)
+        before = raw.copy()
+        src = osd.read_field(osd.records(osd.encode({"A": raw})), "A", "S", "M", 3)
+        np.testing.assert_array_equal(src.offsets, raw)
+        loaded = osd.build_offsets(src.offsets)
+        np.testing.assert_array_equal(raw, before)
+        np.testing.assert_array_equal(loaded[0], [0, 0, 0])
+        np.testing.assert_array_equal(loaded[1], raw[1])
+        self.assertEqual(loaded[2, 2], 0.)
+        step = np.float32(2 / 32767)
+        np.testing.assert_array_equal(osd.trip_offsets(loaded)[1], [step, -step, -2])
+        # A quantized component below the OSD threshold remains legitimate in TRIP.
+        self.assertLess(step, tiny)
+
+    def test_outfit_studio_authoring_requires_a_verified_external_result(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        (self.lib / "OutfitStudio.exe").write_bytes(b"unrecognized binary")
+        with patch.object(studio.tool, "run_hidden") as run:
+            with self.assertRaisesRegex(ValueError, "OutfitStudio.exe"):
+                p.archive("Study")
+            run.assert_not_called()
+        folder = self.root / "fake"
+        with patch.object(studio.tool, "stage_tool", return_value=(folder, None)), \
+                patch.object(studio.tool, "run_hidden") as run:
+            with self.assertRaisesRegex(ValueError, "Outfit Studio"):
+                p.archive("Study")
+            self.assertEqual(run.call_args.args[0][1:], ["--automation", "Transfer"])
+            program = ET.parse(folder / "Automations/Transfer.xml")
+            self.assertEqual([step.get("type") for step in program.findall("Step")],
+                             ["AddProject", "ImportSliderData", "SaveProject"])
+            self.assertNotIn("Study", ET.tostring(program.getroot(), encoding="unicode"))
+
+    def test_studio_silent_skip_bad_link_and_unrequested_change_block_export(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        for fault in ("skip", "data", "settings", "path", "target", "missing"):
+            with self.subTest(fault=fault):
+                def damaged(project, stem, data):
+                    tree, fields = studio_result(project, stem, data)
+                    if fault == "skip":
+                        return ET.fromstring(SOURCE), fields
+                    if fault == "data":
+                        return tree, osd.records(self.osd.read_bytes())
+                    if fault == "settings":
+                        tree.find(".//Slider[@name='Crop']").set("small", "0")
+                    if fault == "path":
+                        tree.find(".//Data[@name='SkinWidth']").set("local", "false")
+                    if fault == "target":
+                        tree.find(".//Shape").set("target", "Other")
+                    if fault == "missing":
+                        fields.clear()
+                    return tree, fields
+                target = self.root / "broken.zip"
+                with patch.object(studio, "_run", damaged), self.assertRaisesRegex(ValueError, "Outfit Studio"):
+                    p.export("Study", target)
+                self.assertFalse(target.exists())
+
+    def test_body_slide_does_not_run_an_unrecognized_binary_or_trust_exit_zero(self):
+        p = self.project()
+        (self.lib / "BodySlide.exe").write_bytes(b"unrecognized binary")
+        with patch.object(batch.tool, "run_hidden") as launch:
+            with self.assertRaisesRegex(ValueError, "6.2.0"):
+                p.build()
+            launch.assert_not_called()
+        folder = self.root / "output"
+        folder.mkdir()
+        with self.assertRaisesRegex(ValueError, "two weight"):
+            batch._readback(p, folder, batch._outputs(p))
+        with patch.object(batch.tool, "run_hidden") as launch:
+            launch.side_effect = batch.tool.subprocess.TimeoutExpired(["BodySlide"], 1)
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                batch.tool.run(folder, folder, None)
+            launch.side_effect = batch.tool.subprocess.CalledProcessError(17, ["BodySlide"])
+            with self.assertRaisesRegex(RuntimeError, "17"):
+                batch.tool.run(folder, folder, None)
+
+    @patch.object(studio, "_run", studio_result)
+    def test_staging_limits_scope_to_selected_inputs_and_edited_fields(self):
+        self.preset('<SetSlider name="Width" size="both" value="25"/>')
+        extra = self.lib / "ShapeData" / "Ignored.osd"
+        extra.write_bytes(b"not referenced")
+        p = self.project().with_preset("Control.xml", "Test")
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        stage = self.root / "private"
+        batch._stage_project(p, stage)
+        self.assertEqual({f.relative_to(stage).as_posix() for f in stage.rglob("*") if f.is_file()},
+                         {"SliderSets/MorphBench.osp", "Selected.xml", "ShapeData/Body/Shape.nif",
+                          "ShapeData/Body/Original.osd", "ShapeData/Base/Base.osd", "ShapeData/Body/MorphBench.osd"})
+        preset = ET.parse(stage / "Selected.xml").find("Preset")
+        self.assertEqual(preset.get("name"), "MorphBench")
+        self.assertEqual(preset.find("SetSlider").get("value"), "25")
+        fresh = bs.Library([stage]).open("MorphBench.osp", "MorphBench")
+        np.testing.assert_array_equal(fresh.editor.delta("Body", "Width"), p.editor.delta("Body", "Width"))
+
+    def test_build_rejects_wrong_output_and_unsupported_single_weight(self):
+        for output in ('<OutputFile GenWeights="false">', '<OutputFile PreventMorphFile="true">',
+                       '<OutputFile KeepZappedShapes="true">'):
+            self.osp.write_text(SOURCE.replace("<OutputFile>", output), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "paired"):
+                self.project().build()
+        self.osp.write_text(SOURCE.replace("meshes", "scripts"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "paired"):
+            self.project().build()
+
+    def test_shared_trip_fails_if_even_one_component_differs_from_prediction(self):
+        from morphbench.morphs import Morph, MorphSet
+        p = self.project()
+        trip = MorphSet(self.root / "Test.tri", "TRIP", {
+            "Cloth": {"Width": Morph("Width", "Cloth", np.array([4]), np.array([[0., 1., 0.]], dtype="f"))}})
+        report = {"Cloth": {}, "Body": {}}
+        p._compare_fields(report, trip)
+        self.assertEqual(report["Cloth"]["fields"]["Width"], 0.)
+        trip.get("Cloth", "Width").offsets[0, 1] = np.nextafter(np.float32(1), np.float32(0))
+        with self.assertRaisesRegex(ValueError, "TRIP"):
+            p._compare_fields(report, trip)

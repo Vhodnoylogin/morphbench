@@ -1,30 +1,19 @@
 """Optional Windows QA only. Run a supplied BodySlide 6.2.0 copy in private folders."""
-from hashlib import sha256
-from pathlib import Path
 import shutil
-import subprocess
-from xml.etree import ElementTree as ET
+from morphbench.common.windows_process import run_hidden
+from morphbench.morphs.bodyslide_library import Library
+from morphbench.morphs.bodyslide_tool import stage_tool
 
 
 class LocalBuild:
     def __init__(self, library, parent):
         self.work = parent / "private"
-        self.bs = self.work / "CalienteTools/BodySlide"
         if parent.resolve().is_relative_to(library.resolve()):
             raise ValueError("Use a temporary directory outside the supplied library")
-        shutil.copytree(library, self.bs, ignore=shutil.ignore_patterns("Log_BS.txt"))
-        exe = self.bs / "BodySlide.exe"
-        if sha256(exe.read_bytes()).hexdigest() != "356a6b79de9efe5ecbf5cad136193dd1f29ef21e5b7976f7981c889139445a3a":
-            raise ValueError("This check uses the BodySlide 6.2.0 reference binary")
-        data, outputs = self.work / "data", self.work / "output"
-        data.mkdir()
-        outputs.mkdir()
-        tree = ET.parse(self.bs / "Config.xml")
-        for key, value in {"GameDataPath": data, "OutputDataPath": outputs, "ProjectPath": self.bs,
-                           "GameDataPaths/SkyrimSpecialEdition": data, "TargetGame": 4,
-                           "WarnMissingGamePath": "false", "BSATextureScan": "false", "Language": 0}.items():
-            tree.find(key).text = str(value) + ("\\" if isinstance(value, Path) else "")
-        tree.write(self.bs / "Config.xml", encoding="utf-8", xml_declaration=True)
+        self.work.mkdir()
+        self.bs, _ = stage_tool(Library([library]), self.work)
+        for folder in ("SliderSets", "SliderGroups", "SliderPresets", "ShapeData"):
+            shutil.copytree(library / folder, self.bs / folder)
 
     def install(self, directory):
         for file in directory.rglob("*"):
@@ -41,12 +30,8 @@ class LocalBuild:
     def build(self, group, preset, dest):
         dest = dest.resolve()
         dest.mkdir()
-        startup = subprocess.STARTUPINFO()
-        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        startup.wShowWindow = subprocess.SW_HIDE
-        subprocess.run([str(self.bs / "BodySlide.exe"), "--quiet", "--groupbuild", group,
-                        "--preset", preset, "--trimorphs", "--targetdir", str(dest)], cwd=self.bs,
-                       stdin=subprocess.DEVNULL, startupinfo=startup, timeout=90, check=True)
+        run_hidden([str(self.bs / "BodySlide.exe"), "--quiet", "--groupbuild", group,
+                    "--preset", preset, "--trimorphs", "--targetdir", str(dest)], cwd=self.bs)
         [low] = dest.rglob("*_0.nif")
         [high] = dest.rglob("*_1.nif")
         [tri] = dest.rglob("*.tri")

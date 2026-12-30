@@ -13,11 +13,7 @@ class FieldControls {
     this.header=el("div",{class:"fs-top"},[left,source,
       this.group(cmd("undo",T.fsUndo,()=>studio.navigate(-1)),cmd("redo",T.fsRedo,()=>studio.navigate(1))),
       cmd("load",T.fsLoad,()=>u.file.click()),cmd("save",T.fsSave,()=>studio.save()),
-      cmd("verify",T.fsVerify,()=>{
-        u.verifyMsg.replaceChildren();
-        u.endpoint.value=String(studio.ws.weights[+u.weight.value]);
-        this.verifier.showModal();
-      }),
+      cmd("verify",T.fsVerify,()=>studio.files.show()),
       cmd("package",T.fsExport,()=>this.exporter.showModal(),"primary"),
       cmd("close","×",()=>this.dialog.close(),"fs-close")]);
     u.close.title=T.fsClose;
@@ -101,7 +97,9 @@ class FieldControls {
     const fields=section(T.fsField,
       this.select("shape",T.fsShape,{}),this.ref("rows",el("small")),
       this.input("search","search",{placeholder:T.fsFind,"aria-label":T.fsFind}),
-      this.select("morph",T.fsMorph,{}),this.check("linked",T.fsLinked,false),
+      this.select("morph",T.fsMorph,{}),
+      this.select("precision",T.fsPrecision,{source:T.fsRaw,bodyslide:T.fsOSD,trip:T.fsTrip}),
+      this.check("linked",T.fsLinked,false),
       this.ref("links",el("small")),this.check("combine",T.fsCombine,false));
     const operation=section(T.fsOperation,
       this.select("kind",T.fsTool,{gain:T.fsGain,smooth:T.fsSmooth,radial:T.fsRadial,mix:T.fsMix,split:T.fsSplit}),
@@ -144,16 +142,14 @@ class FieldControls {
     const dlg=el("dialog",{class:"fs-pop","aria-label":T.fsSources},[
       el("h2",{text:T.fsSources}),built,el("p",{text:T.fsTrial}),
       this.label("roots",T.fsFolders,paths),el("small",{text:T.fsPriority}),
-      this.button("scan",T.fsScan,()=>s.scan()),
+      this.button("scan",T.fsScan,()=>s.files.scan()),
       this.input("filter","search",{placeholder:T.fsFilter,"aria-label":T.fsFilter}),
-      this.select("project",T.fsProject,{}),this.ref("sourceMsg",el("div",{role:"status"})),
-      this.group(this.button("open",T.fsOpen,()=>s.openProject(),"primary"),
+      this.select("project",T.fsProject,{}),this.select("preset",T.fsPreset,{}),
+      this.ref("sourceMsg",el("div",{role:"status"})),
+      this.group(this.button("open",T.fsOpen,()=>s.files.open(),"primary"),
                  this.button("cancel",T.fsBack,()=>dlg.close()))]);
     u.project.size=6;
     u.open.disabled=true;
-    paths.oninput=()=>{u.project.replaceChildren();s.projects=[];u.open.disabled=true;};
-    u.filter.oninput=()=>s.filterProjects();
-    u.project.onchange=()=>{u.open.disabled=u.project.selectedIndex<0;};
     return dlg;
   }
   makeExport() {
@@ -161,20 +157,23 @@ class FieldControls {
     const dlg=el("dialog",{class:"fs-pop","aria-label":T.fsExport},[
       el("h2",{text:T.fsExport}),el("p",{text:T.fsOverlay}),this.xyz("projectName",T.fsProject,""),
       this.ref("exportMsg",el("div",{role:"status"})),
-      this.group(this.button("zip",T.fsZip,()=>s.exportProject(),"primary"),
+      this.group(this.button("zip",T.fsZip,()=>s.files.exportProject(),"primary"),
                  this.button("back",T.fsBack,()=>dlg.close()))]);
     return dlg;
   }
   makeVerifier() {
-    const s=this.studio;
-    const dlg=el("dialog",{class:"fs-pop","aria-label":T.fsVerify},[
-      el("h2",{text:T.fsVerify}),el("p",{text:T.fsVerifyHint}),
+    const s=this.studio,u=this.ui;
+    const manual=this.ref("manual",el("details",{},[
+      el("summary",{text:T.fsManual}),el("p",{text:T.fsVerifyHint}),
       this.xyz("nif",T.fsBuiltPath,""),this.select("endpoint",T.fsWeight,{0:"0",100:"100"}),
-      this.ref("verifyMsg",el("div",{role:"status"})),
-      this.group(this.button("check",T.fsCompare,()=>s.verifyProject(),"primary"),
-                 this.button("done",T.fsBack,()=>dlg.close()))]);
-    const u=this.ui;
+      this.group(this.button("check",T.fsCompare,()=>s.files.verify())),
+      this.ref("verifyMsg",el("div",{role:"status"}))]));
     u.nif.oninput=u.endpoint.onchange=()=>u.verifyMsg.replaceChildren();
-    return dlg;
+    return el("dialog",{class:"fs-pop","aria-label":T.fsVerify},[
+      el("h2",{text:T.fsVerify}),this.ref("batchTitle",el("b")),el("p",{text:T.fsBatchNote}),
+      this.group(this.button("build",T.fsBatch,()=>s.files.build(),"primary")),
+      this.ref("buildMsg",el("div",{role:"status"})),
+      this.button("download",T.fsDownload,()=>s.files.download(),"primary"),
+      manual,this.group(this.button("done",T.fsBack,()=>this.verifier.close()))]);
   }
 }

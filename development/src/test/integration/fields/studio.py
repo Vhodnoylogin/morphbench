@@ -74,8 +74,13 @@ def run(args, work):
                 print(args.family, weight, "max absolute error", max(
                     v for row in rows.values() for v in row.get("fields", {}).values()))
             request["builds"] = [str(p) for p in endpoints]
+            request["preset"] = bs_copy.zero(args.family) + " · " + ("HIMBO.xml" if args.family == "himbo" else "CBBE.xml")
             subprocess.run(["node", str(HERE/"studio.cjs")], input=json.dumps(request), text=True,
                            encoding="utf-8", check=True, timeout=120)
+            with ZipFile(work / "meshes.zip") as archive:
+                assert len(archive.namelist()) == 3
+                for file in archive.namelist():
+                    assert archive.read(file) == (work / "generated" / file).read_bytes()
     finally:
         server.stop()
 

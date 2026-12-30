@@ -13,6 +13,18 @@ _COUNT = Struct("<H")
 _ROW = np.dtype([("index", "<u2"), ("xyz", "<f4", (3,))])
 
 
+def build_offsets(delta):
+    """BodySlide 6.2 DiffData clamps each OSD component on load. Keep the source intact."""
+    values = np.asarray(delta, dtype=np.float32)
+    return np.where(np.abs(values) < np.float32(.0001), np.float32(0), values)
+
+
+def trip_offsets(values):
+    """Predict the shared TRIP field after deleting zaps and truncating to int16."""
+    step = np.abs(values).max(initial=0) / np.float32(32767)
+    return np.trunc(values / step) * step if step else values
+
+
 def records(blob):
     if len(blob) < _HEADER.size:
         raise ValueError(t("fields.osdShort"))

@@ -62,6 +62,11 @@
 .field-studio .fs-error { color:var(--danger); }
 .fs-pop { padding:22px; width:min(90vw,580px); max-height:90dvh; overflow:auto; }
 .fs-pop h2 { font-size:17px; margin:0; }
+.fs-pop>b { display:block; color:var(--accent); overflow-wrap:anywhere; }
+.fs-pop details { border-top:1px solid var(--line); padding-top:12px; }
+.fs-pop details>*+* { margin-top:10px; }
+.fs-pop summary { cursor:pointer; }
+.fs-pop [role=status] b { display:block; margin-bottom:6px; color:var(--accent); }
 .fs-pop>*+* { margin-top:12px; }
 .fs-pop .fs-group { justify-content:end; gap:8px; }
 .fs-pop textarea { resize:vertical; }

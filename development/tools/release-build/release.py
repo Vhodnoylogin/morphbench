@@ -606,6 +606,11 @@ def split_release(args, parser) -> int:
                     "launcherHostProtocols": [distribution.LAUNCHER_HOST_PROTOCOL],
                     "sourceCommit": commit, "requiresRuntime": contract,
                     "files": {name: distribution.digest(data) for name, data in contents.items()}}
+        # Keep the installer contract readable by existing updaters. Old applications
+        # never opt into a newer Python ABI merely because the runtime is installed.
+        if contract["pythonAbi"] != distribution.PYTHON_ABI:
+            manifest["additionalPythonAbis"] = [contract["pythonAbi"]]
+            manifest["requiresRuntime"] = dict(contract, pythonAbi=distribution.PYTHON_ABI)
         if layout == "structured":
             manifest["layout"] = distribution.STRUCTURED
         distribution.validate_manifest(manifest, "application")
@@ -800,11 +805,7 @@ def combined_release(args, parser) -> int:
         raise distribution.PackageError("manifest")
     runtime = distribution.validate_manifest(distribution._json(contents[marker]), "runtime")
     check_runtime_pin(HERE, runtime)
-    requirement = ({key: runtime[key] for key in ("id", "contentHash")}
-                   if app["schemaVersion"] == 1 else distribution.runtime_contract(runtime))
-    if (app["requiresRuntime"] != requirement or runtime.get("launcherHostProtocol") is not None
-            and runtime["launcherHostProtocol"] not in app.get("launcherHostProtocols", [])):
-        raise distribution.PackageError("runtimeMismatch")
+    distribution.require_compatible(app, runtime)
     overlays = set(launcher_overlay())
     if set(contents) - runtime["files"].keys() - {marker} - overlays:
         raise distribution.PackageError("manifest")

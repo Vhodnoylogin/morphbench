@@ -10,7 +10,7 @@ use the UI to inspect the picture or for an operation not exposed by the API.
 
 The page uses the internal `POST /api/fields` route. It selects inputs through
 `catalog`, `built` or `project`. The server retains up to four recently used sessions.
-The page sends the session ID and complete recipe for `preview`, `package` and
+The page sends the session ID and complete recipe for `preview`, `tri`, `package`, `build` and
 `verify`. A `close` request releases the session. Save the recipe locally. For scripted
 edits use [Python or the CLI](fields.md). Plugins can use [SDK v1](addons.md)
 with their own previews.

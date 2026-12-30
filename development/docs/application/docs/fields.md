@@ -1,4 +1,4 @@
-# Editing a morph field
+# Compare morphs and edit a TRI copy
 
 [Русский](fields.ru.md) · [Command line](cli.md) · [Plugin SDK](addons.md)
 
@@ -6,44 +6,52 @@ A field is the XYZ displacement of each vertex on **one shape** at slider value 
 
 ## Choose the right mesh
 
-Open **Morphs → Sliders → Open field editor** in the running application. Editing requires the local Python server. A saved static page has no editor service.
+Open **Morphs → Sliders → Compare morphs and edit TRI** in the running application. A saved static page has no local editor service.
+
+Use **Outfit Studio** to sculpt, paint masks, mix or smooth sliders and author projects. Use **BodySlide** to apply presets and build meshes. MorphBench compares results on a linked pair, checks topology and supports precise corrections on the original TRI grid. Both external tools are optional for reading and patching a built TRI.
 
 | Source | What the indices refer to | Output |
 | --- | --- | --- |
-| Open NIF and TRI | Vertices already built by BodySlide | A trial on a private copy and a JSON recipe |
+| Open NIF and TRI | The mesh as built, including any vertex removal | A separate TRI and a JSON recipe |
 | BodySlide project | The source NIF before Zap removes vertices | A recipe, a project ZIP and an optional verified mesh ZIP |
 
 For a project, choose **Source**, supply a `CalienteTools/BodySlide` directory per line and use **Find projects**. The first directory containing each required relative path wins. In MO2 use the active Data tree. Select the exact project inside its OSP. Keep the original NIF and all contributing OSD files installed.
 
 A recipe pins the input files by SHA-256, names, shape blocks, positions and indexed triangles. Use **Load recipe** after opening the same inputs. A change in model, topology or basis rejects the replay. A built TRI cannot recover vertices removed from the source. For example, our 3BA NeverNude project has 18,436 body vertices and the default build has 16,277. The editor keeps source indices through the cut. A missing matching weight in built mode leaves just one weight available.
 
+## Correct a single vertex
+
+1. Select a shape and an existing XYZ slider. Choose **TRI vertex**. Enter its zero-based index, or use **Pick on model** and click either view. The marker identifies the nearest corner of the frontmost hit triangle of the selected shape in screen space. Other shapes are ignored.
+2. Edit X, Y and Z at +1. The comparison coefficient can be zero, negative or positive and does not change these inputs. **Apply edit** commits this vertex. Repeat for other vertices, undo or save a recipe.
+3. **Save TRI copy** writes a separate file. MorphBench retains the original signed 16-bit step per field, vertex order, UV data and other fields. It appends an entry when a previously absent body vertex moves. It reports the largest rounding error and rejects overflow, a nonzero input rounding to zero, a wholly unchanged result or a changed input file.
+
+This covers existing body TRIP fields and supported full difference morphs in single-shape FRTRI003 files. A built TRI cannot restore vertices removed by Zap. Use the source project to add a slider. A new BodySlide build may replace the TRI.
+
 ## Reduce the effect around an elbow
 
 1. Select **HIMBO Body - Vanilla High Poly Nevernude**, shape `HIMBO - Body HP` and slider `ArmsFore`. On CBBE or 3BA, try `ForearmSize` on the main shape. Compare +1 and −0.5 at weights 0 and 100. Orbit either view and zoom with the wheel.
-2. Paint a soft mask on the elbow. Use the eraser or undo a stroke to adjust it. Mirror across X = 0 for both arms. With no strokes the mask covers all unlocked vertices. The optional limb axis limits it to a cylinder with tapered ends. Pick two distinct points on the model. Points are stored on the undeformed source even when the displayed weight changes.
+2. Expand **Limb axis**. Pick a point above and below the elbow, enable the axis and adjust the radius and falloff. Mirror across X = 0 to include both arms. The axis stays in the unposed source mesh at both weights.
 3. Choose **Local gain** and set the amount to `-0.26`. Where the mask is 1, the edited displacement is 74% of the original. The rest blends towards 100%. This is a local adjustment to the field. The comparison coefficient controls how much of that field you see. Try the vector overlay and the magnitude and difference maps.
 4. Check the affected parts. **Edit all shapes with this slider** applies the same spatial rule independently to each matching shape. Vertex indices are never shared across parts. Check the clothing visually for intersections. Choose **Apply edit** to commit the preview to the working copy. Undo and redo operate on complete edits. Save the recipe before switching source.
-5. Check the highlighted triangles, join displacement and section lengths. The join option finds likely neck, wrist and ankle seams by position on a typical Skyrim body. For different proportions inspect all open edges or choose the mask yourself. Coincident UV splits share neighbourhoods for smoothing and boundary checks. The original indexing stays intact.
+5. Check triangle warnings, join displacement and section lengths. Join detection uses the neck, wrist and ankle locations of a typical Skyrim body. For other proportions inspect all open boundaries. Coincident UV splits share a boundary test but retain their own vertex numbers.
 
 A section sums all segments inside its radius. An asterisk marks an empty or open cut. Select a small enough radius to isolate one limb and check the drawn contour before treating its length as a circumference. Triangle orientation is compared with the reference. These measurements do not simulate collisions or a character animation.
 
-## Combine fields and make new ones
+## Adjust the field along an axis
 
 Let `M` be the final mask between 0 and 1 and `D` the effective field at this step. A new target leaves the original in place.
 
 | Operation | Result |
 | --- | --- |
 | Gain | `D × (1 + M × amount)` |
-| Smooth | Blend towards neighbouring vectors over 1–64 iterations, strength 0–1 |
-| Mix | `D + M × amount × other` on the same shape |
 | Split | Two new fields `M × D` and `D − M × D` |
-| Radial | Scale the vector perpendicular to the chosen axis by `M × amount`. Negative values narrow the limb. Use a new target or add the result to D. |
+| Radial | Multiply the vector perpendicular to the axis by `M × amount`. Negative amounts narrow the limb. This creates a named field in a project or adjusts an existing field in a TRI. |
 
-After applying a split, choose a half and **Compare both halves together**. The sum should reproduce the field as it was just before the split. In the final preset use equal coefficients on the two new sliders and keep the original at zero. For independent positive and negative shapes, use separate fields and choose their coefficients in the consuming mod.
+**Split** is available in a source project. Select one half and **Compare both halves together** to check reconstruction. Set equal coefficients on the two new sliders in the preset and keep the original at zero.
 
 ## Build and verify
 
-**Project ZIP** saves an editable project. Give it a unique title. The ZIP contains a sibling OSP, edited OSD fields and a group XML under `CalienteTools/BodySlide`. Keep the original body and unchanged fields installed. UV, Zap and inverted sliders stay reserved.
+**Project ZIP** requires the original 64-bit Outfit Studio 6.2.0 and its resources. Include its installation directory in **Source**. MorphBench passes the calculated offsets to Outfit Studio through XML automation, then checks the saved shape links, slider flags and loaded XYZ values. The overlay uses the original mesh and retains the edited float32 values before BodySlide filtering. Give it a unique name and keep the original project installed. UV, Zap and inverted channels stay reserved.
 
 **Build & verify → Build in background** runs the original [BodySlide 6.2.0](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) Windows CLI. Include the folder with `BodySlide.exe` and `res` in the source list. Use trusted local projects. Select the preset under **Source** or leave **Project defaults**. The trial coefficient does not set the build weight. Save the recipe before switching projects. The preset belongs to the build and can be changed without changing the recipe.
 
@@ -69,7 +77,13 @@ python mb.py fields --body-slide "D:\Example\CalienteTools\BodySlide" --osp HIMB
 python mb.py fields --body-slide "D:\Example\CalienteTools\BodySlide" --osp HIMBO.osp --project "HIMBO Body - Vanilla High Poly Nevernude" --recipe elbow.json --weight 100 --check-build "D:\Build\meshes\actors\character\character assets\malebody_1.nif" --json
 ```
 
-Example of an operation for `--action`, using a brush centre from our HIMBO example. The Python example saves a recipe for the last two commands. Pick the point on your own mesh before using the result.
+To clear the XYZ offset at one index, verify the shape and index first. `patch` changes the specified rows of an existing field. A full `replace` clears every omitted row.
+
+```powershell
+python mb.py fields "D:\Example\meshes\body_1.nif" --tri "D:\Example\meshes\body.tri" --action '{"op":"patch","shape":"CBBE","morph":"ForearmSize","indices":[10711],"deltas":[0,0,0]}' --tri-out "D:\Work\test.tri" --json
+```
+
+The Python example saves the elbow recipe. Adjust its axis to your model.
 
 ```python
 import json
@@ -80,10 +94,10 @@ project = bench.bodyslide([r"D:\Example\CalienteTools\BodySlide"], "HIMBO.osp",
                           "HIMBO Body - Vanilla High Poly Nevernude")
 ed = project.editor
 shape, morph = "HIMBO - Body HP", "ArmsFore"
-point = [20.24, -4.77, 89.97]
 edit = {"op": "gain", "shape": shape, "morph": morph, "amount": -0.26,
         "mask": {"mirror": True, "protect": "joins", "fade": 2,
-                 "strokes": [{"points": [point], "radius": 6, "feather": 0.7}]}}
+                 "axis": {"start": [20.24, -4.77, 83.97], "end": [20.24, -4.77, 95.97],
+                          "radius": 6, "feather": 0.9, "ramp": 0.45}}}
 ed.apply(edit)
 print(project.preview(shape, morph, amount=-0.5, weight=0)["metrics"])
 ed.check_files()
@@ -99,4 +113,16 @@ build.export("local-body.zip")
 
 For built inputs use `bench.open(nif, tri=tri)` and `ed = bench.field_editor()`. Read `ed.get(shape, morph, source=True)` for the base, or omit `source` for the current field. `indices` are sorted, `deltas` are flat float32 XYZ triples, and omitted vertices have zero offsets. `ed.apply([edit1, edit2])` updates all shapes together. Use `ed.undo()`, `ed.redo()` or `ed.replay(recipe)`. CLI `--action` accepts JSON for one operation or an array, `--recipe-out` saves the result. Set `--reference` and `--combine` to compare a split against a source. For a plane use `--section` with JSON keys `origin`, `normal` and optional `radius`.
 
-Recipes use `morphbench.fields` version 1, basis `built` or `bodySlideSource`. A `replace` operation stores local sparse data rather than a brush history. The [plugin methods](addons.md) operate on a plugin's own previews. A preview revision is distinct from the recipe format version.
+Use `ed.export_tri(path)` for a new file or `ed.tri_patch()` for the bytes and encoding report. Recipes use `morphbench.fields` version 1 and the `built` or `bodySlideSource` basis. The [plugin methods](addons.md) edit temporary fields on the plugin's own previews.
+
+## Open older recipes
+
+Unchanged inputs and supported operations are enough to replay an older recipe directly. Recipes with painted strokes, smoothing or mixing need a one-time conversion. Extract the [0.13.0 package](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.13.0) separately and run `development/tools/convert_013_recipe.py` from the source checkout with the old interpreter. Choose one command. Repeat `--bodyslide` for additional roots in the original priority order.
+
+```powershell
+$py = "D:\Old\Morphbench\launcher\python\python.exe"
+& $py -IB development\tools\convert_013_recipe.py old.json local.json --nif "D:\Example\body_1.nif" --tri "D:\Example\body.tri"
+& $py -IB development\tools\convert_013_recipe.py old-project.json local-project.json --bodyslide "D:\Example\CalienteTools\BodySlide"
+```
+
+The result contains complete offsets for each edited field. It preserves the final values and loses the old brush and undo history. Keep the original recipe and treat the converted data as private. Replay it with the same input files and topology.

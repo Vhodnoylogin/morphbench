@@ -502,8 +502,13 @@ class AddonRegistry:
                 return data
             if not stat.S_ISDIR(info.st_mode):
                 raise AddonError("unsafePath", t("err.addonPath", path=source_path.name))
-            manifest, entries = self._directory(source_path)
+            manifest, entries, size = self._directory(source_path)
             self._compatible(manifest)
+            # The temporary ZIP never leaves this process. Skip DEFLATE when
+            # both headers per name and the complete payload already fit.
+            overhead = 22 + sum(76 + 2 * (len(name.encode()) + is_dir)
+                                for name, is_dir, _ in entries.values())
+            compress = size + overhead > self.limits["maxArchiveBytes"]
             buffer = io.BytesIO()
             total = 0
             with zipfile.ZipFile(buffer, "w") as archive:
@@ -519,14 +524,12 @@ class AddonRegistry:
                     self._limit("maxFileBytes", len(data))
                     total += len(data)
                     self._limit("maxTotalBytes", total)
-                    # Use ZIP's raw DEFLATE encoding for the size probe. This
-                    # snapshot must pass the same ratio check as incoming ZIPs.
-                    compressed_size = len(zlib.compress(data, wbits=-zlib.MAX_WBITS))
-                    ratio = len(data) / max(1, compressed_size)
-                    compression = zipfile.ZIP_DEFLATED
-                    if ratio > self.limits["maxCompressionRatio"]:
-                        compression = zipfile.ZIP_STORED
-                    archive.writestr(name, data, compress_type=compression)
+                    method = zipfile.ZIP_STORED
+                    if compress:
+                        packed = len(zlib.compress(data, wbits=-zlib.MAX_WBITS))
+                        if len(data) <= packed * self.limits["maxCompressionRatio"]:
+                            method = zipfile.ZIP_DEFLATED
+                    archive.writestr(name, data, compress_type=method)
                     self._limit("maxArchiveBytes", buffer.tell())
             self._limit("maxArchiveBytes", buffer.tell())
             return buffer.getvalue()
@@ -698,12 +701,12 @@ class AddonRegistry:
     def _installed(self, identifier: str, state: dict) -> tuple[dict, dict]:
         identifier = _identifier(identifier)
         folder = self._package_folder(identifier, state)
-        manifest, entries = self._directory(folder)
+        manifest, entries, _ = self._directory(folder)
         if manifest["id"] != identifier:
             raise AddonError("invalidManifest", t("err.addonManifest"))
         return manifest, entries
 
-    def _directory(self, folder: Path) -> tuple[dict, dict]:
+    def _directory(self, folder: Path) -> tuple[dict, dict, int]:
         """Validate one directory; shared by installed reads and immutable imports."""
         if not stat.S_ISDIR(_no_link(folder).st_mode):
             raise AddonError("invalidManifest", t("err.addonManifest"))
@@ -723,7 +726,7 @@ class AddonRegistry:
                 self._limit("maxTotalBytes", total)
                 records.append((path.relative_to(folder).as_posix(), is_dir, size, path))
                 self._limit("maxFiles", len(records))
-        return self._package(records)
+        return (*self._package(records), total)
 
     def _entry(self, identifier: str, state: dict) -> dict:
         generation = self._generation(identifier, state)

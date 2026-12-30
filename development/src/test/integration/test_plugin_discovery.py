@@ -164,7 +164,8 @@ class TestPluginDiscovery(RegistryCase):
 
     def test_folder_import_can_store_members_above_the_compression_ratio_limit(self):
         drop = folder(self.folder / "generated-tool")
-        payload = b"// generated plugin content\n" * 16000
+        # This exceeds 200:1 under both zlib (Python 3.12) and zlib-ng (3.15).
+        payload = b"/" * 448000
         (drop / "generated.js").write_bytes(payload)
         extra = (("generated.js", payload),)
         zip_manifest = manifest(id="zip-tool")

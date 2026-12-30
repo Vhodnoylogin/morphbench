@@ -27,7 +27,7 @@ python mb.py <команда> <меш.nif> [ключи]
 
 Запускайте команды с `mb.py` из каталога `development/src/main/application/`.
 Из папки `Morphbench` нового выпуска заменяйте
-`python mb.py` на `.\launcher\python\python.exe .\launcher\mb.py`. В прежней плоской
+`python mb.py` на `python app/mb.py` (Launcher v3 — `.\launcher\python\python.exe .\launcher\mb.py`). В прежней плоской
 установке используйте `.\python\python.exe .\mb.py`. Аргументы команд не меняются.
 
 Файл морфов подбирается рядом с мешем сам — то же имя либо имя без суффикса веса

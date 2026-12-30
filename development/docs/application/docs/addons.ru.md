@@ -70,7 +70,7 @@ V1 поддерживает только браузерные дополнени
 
 Те же операции доступны без открытия модели. Примеры из исходников используют `python mb.py`;
 в новом выпуске из папки `Morphbench` замените его на
-`.\launcher\python\python.exe .\launcher\mb.py`:
+`python app/mb.py` (Launcher v3 — `.\launcher\python\python.exe .\launcher\mb.py`):
 
 ```text
 python mb.py addons --json

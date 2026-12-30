@@ -1,11 +1,10 @@
 # Launcher and Application compatibility
 
-Launcher v4 is a fixed Windows-to-Python handoff: one class and two
-methods (entry point and Windows argument quoting). Application owns the window,
-discovery, settings, translations, diagnostics and server lifetime. Released v1/v2
-adapters remain supported; their native bytes are not changed.
+The standard Windows package starts with `python app/mb.py` using the installed
+interpreter. It never asks a native host to choose Python. The details below
+apply to the optional Launcher v3 and the retained v1/v2 adapters.
 
-## Minimal native host protocol 1 (Launcher v3, v4)
+## Minimal native host protocol 1 (Launcher v3)
 
 Only `python/python.exe` and `mb.py`, relative to the EXE, are native anchors. The
 host opens these files (MO2-safe), then starts without shell, console or redirected pipes:
@@ -28,18 +27,19 @@ Flat layouts, explicit App and game-root/VFS discovery remain Python policy.
 `MORPHBENCH_PYTHON` no longer selects a native bootstrap interpreter; source development
 stages the same fixed bundled interpreter layout.
 
-`presenters.launcher` contains pure option/root/limit functions and `LauncherSession`,
+`morphbench.gui.launcher` contains pure option/root/limit functions and `LauncherSession`,
 which owns an optional in-process `WebServer` and reuses `ServerLink` for other servers.
 Closing stops only its own server; explicit Stop can stop a separate server.
-`presenters.launcher_window` owns Windows controls, one serialized worker, bounded logs
+`morphbench.gui.launcher_window` owns Windows controls, one serialized worker, bounded logs
 and the native-parent watch. Parent creation times reject recycled PIDs. There is no
 native controller subprocess supervision, pipe reader or server PID shutdown policy.
 
-Launcher v3 and v4 declare `launcherHostProtocol: 1`. The updater checks the application's
-`launcherHostProtocols` before writing files. Application 0.14.0 keeps `cp312-win_amd64` as the
-primary requirement in `requiresRuntime` for previous updaters. Only explicit inclusion in
-`additionalPythonAbis` allows `cp315-win_amd64`. The interpreter version must match the
-runtime's ABI. Update the Application first, then install Launcher v4.
+Launcher v3 declares `launcherHostProtocol: 1`. Its runtime still requires
+`cp312-win_amd64` and its exact interpreter. The Application keeps this
+`requiresRuntime` contract for older updaters. New structured manifests also
+declare `systemPython: true`. This allows direct use of installed x64 CPython.
+A missing or damaged v3 file in a detected v3 installation still causes an error.
+A direct call can use installed Python alongside an intact Launcher v3.
 
 Future UI, discovery, HTTP and lifecycle fixes update Application only. A correction to
 the fixed Python ABI/dependencies, handoff or quoting can still require a new native
@@ -49,7 +49,7 @@ package; this boundary cannot guarantee that an EXE will never need replacement.
 
 | Contract | Current value | Changes that require a new native package |
 |---|---|---|
-| Runtime/Application compatibility | API 1, `cp312-win_amd64` / `cp315-win_amd64` | native dependencies or interpreter actually change |
+| Runtime/Application compatibility | API 1, `cp312-win_amd64` | native dependencies or interpreter actually change |
 | Minimal native handoff | host protocol 1 | fixed interpreter/shim invocation actually needs to change |
 | Native bootstrap and server adapter | protocol 1 | the frozen host cannot implement a required new native facility |
 | Browser plugin API | API 1 | none by itself; Application owns it |
@@ -63,7 +63,7 @@ The hash detects changed files; it is not an authenticity signature.
 The sole pre-contract Runtime v1 is recognized by its recorded exact identity/hash.
 Old Application schema-1 manifests keep their original exact-pin meaning. They are
 never silently reinterpreted. Application 0.8.6 supports both v1 and v2; Application
-0.8.5 must be updated before installing v2. The [installation guide](install-layout.md)
+0.8.5 must be updated before installing v2. The [update guide](updating.md)
 describes the one-time transition using the new updater.
 
 ## Released v2 bootstrap protocol 1
@@ -126,6 +126,3 @@ gets a new Runtime ID and separate qualification. Compatible Runtime releases do
 require rebuilding Application. Application updates contain no EXE/DLL/PYD files and
 preserve user settings and plugins. This separation avoids reuploading unchanged native
 files for each Application update; every new native upload may still require Nexus review.
-
-Do not promise that v4 will never need replacement: a native defect, interpreter ABI
-upgrade or new native facility can require it. Keep such changes out of routine App work.

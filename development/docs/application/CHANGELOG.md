@@ -21,8 +21,9 @@
   readers reject repeated JSON keys.
 - Faster NIF and weight loading, image rendering, field comparisons and capsule
   clearance calculations. The local viewer loads its scripts and styles in two requests.
-- Launcher v4 includes Python 3.15.3, NumPy 2.6.0, Pillow 13.0.0 and PyNifly 30.4.0.
-  Existing Launcher v3 installations can still load the Application.
+- Start with an installed 64-bit Python using `python app/mb.py`. The Windows
+  archive supplies PyNifly 30.4.0, its NIF reader and an optional local installation
+  recipe for NumPy and Pillow. [Launcher v3](docs/install-layout.md) remains compatible.
 
 ## [0.13.0]
 

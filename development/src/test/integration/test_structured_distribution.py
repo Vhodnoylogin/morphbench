@@ -32,7 +32,7 @@ class TestStructuredDistribution(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((helper.root / name).read_bytes())
 
-    def package(self, version, extra=None, *, schema=1):
+    def package(self, version, extra=None, *, schema=1, system=False):
         flat, _ = self.helper.package(version, extra)
         _, contents = dist.read_application(flat)
         files = {"app/" + name: data for name, data in contents.items()}
@@ -45,6 +45,8 @@ class TestStructuredDistribution(unittest.TestCase):
                     "files": {name: dist.digest(data) for name, data in files.items()}}
         if schema == 2:
             manifest["requiresRuntime"] = {"apiVersion": 1, "pythonAbi": "cp312-win_amd64"}
+        if system:
+            manifest["systemPython"] = True
         archive = self.helper.folder / ("structured-" + version + ".zip")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
             for name, data in files.items():
@@ -97,6 +99,12 @@ class TestStructuredDistribution(unittest.TestCase):
         with zipfile.ZipFile(rebuilt[0]) as package:
             self.assertTrue(package.getinfo("root/Morphbench/plugins/").is_dir())
 
+    def install_runtime(self, version):
+        self.runtime.update(applicationApi=1, pythonAbi="cp312-win_amd64", id=f"runtime-{version}-win64")
+        self.runtime.pop("contentHash")
+        self.runtime["contentHash"] = dist.digest(dist.canonical(self.runtime))
+        (self.native / dist.RUNTIME_MANIFEST).write_bytes(dist.canonical(self.runtime))
+
     def test_schema_two_transition_preserves_structured_state_and_future_runtime_support(self):
         archive, _ = self.package("0.8.5")
         dist.update(self.root, archive)
@@ -108,10 +116,7 @@ class TestStructuredDistribution(unittest.TestCase):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        self.runtime.update(applicationApi=1, pythonAbi="cp312-win_amd64", id="runtime-2-win64")
-        self.runtime.pop("contentHash")
-        self.runtime["contentHash"] = dist.digest(dist.canonical(self.runtime))
-        (self.native / dist.RUNTIME_MANIFEST).write_bytes(dist.canonical(self.runtime))
+        self.install_runtime(2)
         native_before = snapshot(self.native)
         archive, manifest = self.package("0.8.6", schema=2)
         dist.update(self.root / "app", archive)
@@ -215,6 +220,59 @@ class TestStructuredDistribution(unittest.TestCase):
                             ("app/morphbench/native.pyd", b"binary")):
             with self.subTest(name=name):
                 self.helper.assert_code("applicationFile", lambda: dist.check_application_file(name, value))
+
+    def test_system_install_update_retains_user_packages_and_obeys_server_lease(self):
+        root = self.helper.folder / "system"
+        local = root / "packages"
+        local.mkdir(parents=True)
+        (local / "user").write_bytes(b"untouched")
+        first, _ = self.package("0.14.0", schema=2, system=True)
+        second, _ = self.package("0.14.1", schema=2, system=True)
+        with (mock.patch.object(sys, "platform", "win32"),
+              mock.patch.object(dist.platform, "machine", return_value="AMD64"),
+              mock.patch.object(sys, "path", sys.path[:])):
+            self.assertEqual(dist.update(root, first)["runtime"]["id"], "system-python")
+            self.assertFalse((root / "launcher/python").exists())
+            lease = dist.startup(root / "app")
+            try:
+                self.assertIn(str(local), sys.path)
+                self.helper.assert_code("busy", lambda: dist.update(root, second))
+            finally:
+                lease.__exit__(None, None, None)
+            self.assertTrue(dist.update(root, second, check=True)["checked"])
+            self.assertEqual(dist.update(root, second)["previousVersion"], "0.14.0")
+            self.assertEqual((local / "user").read_bytes(), b"untouched")
+            self.assertFalse((root / "launcher/morphbench.exe").exists())
+            with mock.patch.dict(os.environ, {"MORPHBENCH_RUNTIME_HOME": str(root / "launcher")}):
+                self.helper.assert_code("runtimeMissing", lambda: dist.startup(root / "app"))
+            with mock.patch.object(dist.platform, "machine", return_value="ARM64"):
+                self.helper.assert_code("systemPython", lambda: dist.startup(root / "app"))
+
+    def test_only_new_structured_manifests_can_use_system_python(self):
+        first, old = self.package("0.12.0")
+        self.helper.assert_code("manifest", lambda: dist.validate_manifest(dict(old, systemPython=True), "application"))
+        _, app = self.package("0.14.0", schema=2, system=True)
+        for wrong in (1, "yes", [], None, False):
+            self.helper.assert_code("manifest", lambda: dist.validate_manifest(
+                dict(app, systemPython=wrong), "application"))
+        root = self.helper.folder / "system"
+        root.mkdir()
+        self.helper.assert_code("runtimeMissing", lambda: dist.update(root, first))
+
+    def test_standalone_entry_does_not_hide_an_invalid_or_partial_launcher(self):
+        self.install_runtime(3)
+        first, _ = self.package("0.14.0", schema=2, system=True)
+        dist.update(self.root, first)
+        with mock.patch.object(dist.sys, "platform", "win32"), mock.patch.object(
+                dist.platform, "machine", return_value="AMD64"):
+            dist.startup(self.root / "app").__exit__(None, None, None)
+            with mock.patch.dict(os.environ, {"MORPHBENCH_RUNTIME_HOME": str(self.native)}):
+                self.helper.assert_code("interpreterMismatch", lambda: dist.startup(self.root / "app"))
+        (self.native / "morphbench.exe").write_bytes(b"changed")
+        self.helper.assert_code("changedFile", lambda: dist.startup(self.root / "app"))
+        (self.native / dist.RUNTIME_MANIFEST).unlink()
+        self.helper.assert_code("runtimeMissing", lambda: dist.startup(self.root / "app"))
+        self.helper.assert_code("runtimeMissing", lambda: dist.update(self.root, first))
 
     def test_shared_lease_is_one_installation_for_app_and_root_paths(self):
         archive, _ = self.package("0.8.1")

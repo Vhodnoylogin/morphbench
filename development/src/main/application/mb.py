@@ -23,8 +23,10 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--launcher-host"]:
     _host = runpy.run_path(str(_shim))
     raise SystemExit(_host["run_host"](_home, sys.argv[1:]))
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+for _stream in ("stdout", "stderr"):
+    if getattr(sys, _stream) is None:  # pythonw.exe
+        setattr(sys, _stream, open(os.devnull, "w", encoding="utf-8"))
+    getattr(sys, _stream).reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 # The release contract is checked before importing numpy/PyNifly or touching config.
@@ -44,7 +46,13 @@ if _installation_lease is not None:
 
 import errno                                  # noqa: E402
 
-from morphbench import MorphBench            # noqa: E402
+try:
+    from morphbench import MorphBench
+except ImportError as error:
+    if not (error.name or "").startswith("numpy"):
+        raise
+    print(message(PackageError("numpyMissing"), Path(__file__).parent), file=sys.stderr)
+    raise SystemExit(2) from None
 from morphbench.config import Config       # noqa: E402
 from morphbench.common.i18n import t         # noqa: E402
 from morphbench.common.journal import Journal, StreamSink   # noqa: E402
@@ -1132,4 +1140,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:] or ["serve"]))

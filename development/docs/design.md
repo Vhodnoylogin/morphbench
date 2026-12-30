@@ -1,19 +1,19 @@
 # Morphbench implementation contracts
 
 Paths for the core, presenters, web and locale are relative to
-`development/src/main/application/`. The host lives in `development/src/main/launcher/`.
+`development/src/main/application/`. The optional v3 compatibility host lives in `development/src/main/launcher/`.
 See [distribution](application/docs/building.md) for versioning, source and compatibility rules.
 For a running instance use the documented [HTTP routes](application/docs/http.md)
-and launch through the MO2 bridge when the virtual filesystem is needed.
-File-based calculations use the Application CLI.
+and [start Python through MO2](application/docs/install-layout.md#mod-organizer-2) for virtual file access.
+File-based calculations use the Application CLI. The [C++ migration plan](native-application.ru.md)
+tracks the next release separately from these Python contracts.
 
 ## What the workbench does
 
 MorphBench opens a Skyrim NIF, reads TRI morphs and inspects the deformed
 geometry. The **Physics** tab places Havok, CBPC and FSMP layers in the same
 scene. Users can save a combined workspace and reopen it, or export edited
-assets separately as NIF, TXT and XML. BodySlide remains responsible for
-building bodies and creating morphs.
+assets separately as NIF, TXT and XML. Outfit Studio writes edited source projects. BodySlide builds the final NIF/TRI pairs.
 
 The NIF pose supplies the displayed mesh. An explicitly selected or adjacent
 animation skeleton HKX can supply the FSMP reference pose. The
@@ -206,18 +206,19 @@ a malformed locale file, a key left as an English sentence.
 
 ## What not to touch
 
-- **`morphbench/common/nifpatch.py`** beyond what it already does. It is the only place that touches raw
-  NIF bytes, deliberately tiny. Parsing the format is PyNifly's job; do not grow a second reader.
-- **A second NIF or TRI parser anywhere.** PyNifly's modules are the same ones that write these
-  files. A reading of our own would drift away from the writing without saying so.
+- **NIF and TRI readers.** Share NIF decoding through PyNifly. The surgical changes in
+  `common/nifpatch.py` preserve unrelated blocks. Use `morphs/trip.py` for sparse
+  BodySlide XYZ fields because PyNifly filters small offsets. Face TRI uses PyNifly.
+  `morphs/tri_patch.py` writes selected records in a copy. Preserve quantization, UVs
+  and all untouched records in round-trip tests.
 - **A second Havok reader.** `ragdoll.py` takes the packfile container of skeleton.hkx -
   sections, fixups, which object is of which class - from PyNifly's `pyn.havok_packfile` and
   decodes on top only the three classes PyNifly does not: the skeleton, the mapper and the
   ragdoll instance. It reads the size of an `hkArray` itself because PyNifly's helper knows only
   the place a 64-bit file keeps it in; the rest of the container stays PyNifly's.
-- **`vendor\` in a release build.** Third-party sources travel as they were taken; edits belong
-  upstream. The bundle list and the licences are stated in `dependencies.json` and produce
-  `THIRD-PARTY.md`, which the GPL-3 obliges us to ship.
+- **Third-party files.** Keep upstream sources separate. The Windows 7z includes a
+  selected PyNifly subset, the compiled NIF library and `NATIVE-LICENSES.txt`.
+  `dependencies.json` and the [build recipe](application/docs/building.md) identify their sources.
 - **Somebody else's mod files.** The bench reads meshes and skeletons and writes only to new
   paths. Nothing here edits a file it did not create.
 - **Machine settings and generated output.** `morphbench.json` and `morphbench.log` are local

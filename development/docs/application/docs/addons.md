@@ -67,7 +67,7 @@ the previously selected package and activation state.
 
 The same operations are available without opening a mesh. These source-checkout examples
 use `python mb.py`; from a structured release's `Morphbench` directory, substitute
-`.\launcher\python\python.exe .\launcher\mb.py`:
+`python app/mb.py` (or `.\launcher\python\python.exe .\launcher\mb.py` with Launcher v3):
 
 ```text
 python mb.py addons --json

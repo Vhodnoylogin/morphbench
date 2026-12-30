@@ -27,7 +27,7 @@ python mb.py <command> <mesh.nif> [options]
 
 Run commands that use `mb.py` from `development/src/main/application/`.
 From a structured release's `Morphbench` directory,
-replace `python mb.py` with `.\launcher\python\python.exe .\launcher\mb.py`. Existing flat
+replace `python mb.py` with `python app/mb.py` (or `.\launcher\python\python.exe .\launcher\mb.py` with Launcher v3). Existing flat
 installations use `.\python\python.exe .\mb.py`. The command arguments are unchanged.
 
 The morph file is picked up beside the mesh on its own — the same name, or the name without

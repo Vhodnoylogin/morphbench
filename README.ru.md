@@ -8,15 +8,17 @@
 
 ## Установка и обновление
 
-**Первая установка.** Скачайте архив `.7z` для Windows x64 со страницы последнего
-выпуска. Извлеките папку `Morphbench` из `root` в доступный для записи каталог
-вне `Data`. Лаунчер, Python и необходимые библиотеки входят в комплект.
-Запустите `Morphbench/launcher/morphbench.exe`. Чтобы открыть файлы из своего
-набора модов, [запустите утилиту через MO2](development/docs/application/docs/install-layout.ru.md).
+**Первая установка.** Извлеките `root/Morphbench` из архива `.7z` для Windows x64 в
+доступный для записи каталог вне `Data`. В папке `Morphbench` выполните
+`python app/mb.py` с установленным на ПК 64-разрядным CPython 3.12–3.15.
+Если нужны NumPy или Pillow, установите их в эту папку командой
+`python -m pip install --target packages -r requirements.txt` и повторите запуск.
+[Запуск через MO2](development/docs/application/docs/install-layout.ru.md) даёт
+доступ к файлам активных модов.
 
-**Обновление.** Если установлен совместимый лаунчер, скачайте ZIP приложения.
-Закройте лаунчер и сервер. Запустите `app/update.py` из распакованного нового ZIP,
-указав каталог установки. [Как сохранить настройки и плагины](development/docs/application/docs/updating.ru.md).
+**Обновление.** Используйте ZIP приложения и входящий в него скрипт обновления,
+чтобы сохранить настройки и плагины. В [установках с Launcher v3](development/docs/application/docs/updating.ru.md)
+можно продолжать пользоваться прежним лаунчером.
 
 ## Работа с моделями
 
@@ -50,7 +52,7 @@ MorphBench показывает геометрию и ограничения и�
 |---|---|
 | [development/src/main/application/](development/src/main/application/) | Python, браузерный интерфейс, переводы и ресурсы |
 | [Модули MorphBench](development/src/main/application/morphbench/README.ru.md) | Общие функции, морфы, Havok, CBPC, FSMP, плагины и интерфейс |
-| [development/src/main/launcher/](development/src/main/launcher/) | нативный хост и точка входа Python |
+| [development/src/main/launcher/](development/src/main/launcher/) | необязательный Launcher v3 и код совместимости |
 | [development/src/test/](development/src/test/README.ru.md) | автоматические проверки, повторно используемые фикстуры и инструкции игровых тестов |
 | `target/` | игнорируемые деревья сборки, сгенерированные значки, пакеты и отчёты |
 | `development/tools/release-build/` | сценарии сборки и упаковки |

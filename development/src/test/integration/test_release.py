@@ -1,7 +1,5 @@
 """Release preflight and the truth of package manifests, without downloads or pip."""
-import base64
 import contextlib
-import csv
 import hashlib
 import io
 import json
@@ -98,42 +96,41 @@ class TestRelease(unittest.TestCase):
         self.home = Path(self.box.name) / "source"
         self.home.mkdir()
         self.out = Path(self.box.name) / "output"
-        self.deps = release.load_manifest(common.BUILD / "dependencies.json")
-        (self.home / "dependencies.json").write_text(json.dumps({"dependencies": self.deps}))
-        (self.home / "morphbench.exe").write_bytes(b"test launcher")
-        for name in ("pyn", "tri"):
-            (self.home / name).mkdir()
-        for name in ("pyn/pynifly.py", "tri/trifile.py", "tri/tripfile.py"):
-            (self.home / name).write_text("test parser")
-        (self.home / "NiflyDLL.dll").write_bytes(b"test dependency")
+        for name in ("mb.py", "mb_distribution.py", "mb_paths.py", "update.py", "morphbench/__init__.py",
+                     "morphbench/api.py", "morphbench/config.py", "LICENSE", "launcher/mb.py",
+                     "locale/en/launcher.json", "locale/ru/launcher.json"):
+            path = self.home / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"# fixture")
+        (self.home / "dependencies.json").write_bytes((common.BUILD / "dependencies.json").read_bytes())
         self.addCleanup(mock.patch.stopall)
         mock.patch.object(release, "HERE", self.home).start()
-        mock.patch.object(release, "vendor_packages", return_value=[]).start()
-        mock.patch.object(release, "vendor_folder", return_value="folder").start()
-        mock.patch.object(release, "find_folder", return_value=self.home).start()
 
     def run_release(self, *args):
         with contextlib.redirect_stdout(Output()), contextlib.redirect_stderr(io.StringIO()):
             return release.main(["--version", "0.7.0", "--out", str(self.out),
-                                 "--source-commit", "a" * 40, "--stage-only", *args])
+                                 "--source-commit", "a" * 40, *args])
 
-    def test_no_vendor_manifest_and_notices_match_package(self):
-        self.assertEqual(self.run_release("--no-vendor"), 0)
-        stage = self.out / "morphbench-0.7.0"
-        manifest = json.loads((stage / "manifest.json").read_text())
-        self.assertIsNone(manifest["python"])
-        self.assertEqual(manifest["bundled"], [])
-        notices = (stage / "THIRD-PARTY.md").read_text()
-        self.assertNotIn("inside: python", notices)
-        self.assertNotIn("inside: vendor", notices)
+    def test_default_build_accepts_system_python_without_any_runtime_input(self):
+        self.assertEqual(self.run_release(), 0)
+        archive = self.out / "morphbench-application-0.7.0.zip"
+        manifest, contents = release.distribution.read_application(archive)
+        self.assertTrue(manifest["systemPython"])
+        self.assertEqual(manifest["requiresRuntime"], {"apiVersion": 1, "pythonAbi": "cp312-win_amd64"})
+        self.assertEqual(set(contents), set(manifest["files"]))
+        self.assertNotIn("launcher/python/python.exe", contents)
 
-    def test_no_python_does_not_claim_python_bundled(self):
-        self.assertEqual(self.run_release("--no-python"), 0)
-        stage = self.out / "morphbench-0.7.0"
-        manifest = json.loads((stage / "manifest.json").read_text())
-        self.assertIsNone(manifest["python"])
-        self.assertNotIn("Python", manifest["bundled"])
-        self.assertEqual(manifest["bundled"], ["numpy", "pillow", "PyNifly"])
+    def test_stray_interpreter_and_programs_never_enter_the_application(self):
+        for name in ("morphbench.exe", "python/python.exe", "app/NewTool.exe",
+                     "launcher/python/python.exe", "launcher/runtime-manifest.json"):
+            path = self.home / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"MZ")
+        self.run_release()
+        archive = self.out / "morphbench-application-0.7.0.zip"
+        with zipfile.ZipFile(archive) as package:
+            self.assertFalse(any(n.endswith((".exe", ".dll", ".pyc", "runtime-manifest.json"))
+                                 for n in package.namelist()))
 
     def test_bad_version_never_discards_previous_stage(self):
         stage = self.out / "morphbench-0.7.0"
@@ -142,35 +139,22 @@ class TestRelease(unittest.TestCase):
         marker.write_text("previous build")
         for label in ("../escape", "0.7.0/../../source", "C:/elsewhere"):
             with self.assertRaises(SystemExit) as caught:
-                self.run_release("--no-vendor", "--version", label)
+                self.run_release("--version", label)
             self.assertEqual(caught.exception.code, 2)
         self.assertEqual(marker.read_text(), "previous build")
 
-    def test_missing_launcher_refuses_before_changing_stage(self):
-        (self.home / "morphbench.exe").unlink()
-        with self.assertRaises(SystemExit) as caught:
-            self.run_release("--no-vendor")
-        self.assertEqual(caught.exception.code, 2)
-        self.assertFalse(self.out.exists())
-
-    def test_incompatible_runtime_refuses_before_staging(self):
-        with self.assertRaises(SystemExit) as caught:
-            self.run_release("--python-version", "3.13.1")
-        self.assertEqual(caught.exception.code, 2)
-        self.assertFalse(self.out.exists())
-
     def test_launcher_sources_and_standalone_icon_do_not_ship(self):
         icon = self.home / "launcher" / "morphbench.ico"
-        icon.parent.mkdir()
+        icon.parent.mkdir(exist_ok=True)
         icon.write_bytes(b"icon")
         for name in ("morphbench.cs", "build.cmd", "morphbench.manifest", "make-icon.py"):
             (icon.parent / name).write_text("developer build input")
         selected = release.own_files(self.home)
-        self.assertFalse(any(path.parent == icon.parent for path in selected))
+        self.assertEqual([path.name for path in selected if path.parent == icon.parent], ["mb.py"])
 
     def test_builder_catalogues_stay_in_source_only(self):
         language = self.home / "locale" / "en"
-        language.mkdir(parents=True)
+        language.mkdir(parents=True, exist_ok=True)
         builder = language / "release.json"
         builder.write_text('{"release.key": "builder text"}')
         runtime = language / "page.json"
@@ -194,17 +178,6 @@ class TestRelease(unittest.TestCase):
         self.assertIn(guide, selected)
         self.assertTrue(selected.isdisjoint(instructions))
         self.assertTrue(all(path.is_file() for path in instructions))
-
-    def test_incomplete_dependency_preserves_previous_stage(self):
-        (self.home / "tri" / "tripfile.py").unlink()
-        stage = self.out / "morphbench-0.7.0"
-        stage.mkdir(parents=True)
-        marker = stage / "keep.txt"
-        marker.write_text("previous build")
-        with self.assertRaises(SystemExit) as caught:
-            self.run_release("--no-python")
-        self.assertEqual(caught.exception.code, 2)
-        self.assertEqual(marker.read_text(), "previous build")
 
 
 class TestCombinedRelease(unittest.TestCase):
@@ -371,153 +344,65 @@ class TestCombinedRelease(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
 
-class TestRuntimeContents(unittest.TestCase):
-    def test_runtime_omits_unused_f2py_build_configuration_and_keeps_licences(self):
-        contents = {"vendor/numpy/f2py/setup.cfg": b"build configuration",
-                    "vendor/numpy/f2py/_backends/meson.build.template": b"build template",
-                    "vendor/numpy/f2py/__init__.py": b"importable module",
-                    "vendor/numpy-2.dist-info/licenses/setup.cfg": b"required notice"}
-        retained = release.trim_runtime_contents(contents)
-        self.assertEqual(set(retained), {"vendor/numpy/f2py/__init__.py",
-                                       "vendor/numpy-2.dist-info/licenses/setup.cfg"})
-
+class TestWindowsPackage(unittest.TestCase):
     def setUp(self):
-        self.box = tempfile.TemporaryDirectory()
-        self.addCleanup(self.box.cleanup)
-        self.stage = Path(self.box.name)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.wrapper = release.windows
+        self.source = self.root / "morphbench-nifly-corresponding-source.zip"
+        self.dll = self.root / "NiflyDLL.dll"
+        self.dll.write_bytes(b"MZ library")
+        catalog = json.loads((common.BUILD / "dependencies.json").read_text())
+        native, = [d for d in catalog["dependencies"] if d.get("bundle")]
+        self.assertEqual(native["name"], "PyNifly")
+        native["nativeBuild"]["dllSha256"] = release.distribution.file_digest(self.dll)
+        self.meta = json.dumps(catalog).encode()
+        self.files = {"app/dependencies.json": self.meta, "app/mb.py": b"# script"}
+        with zipfile.ZipFile(self.source, "w") as z:
+            z.writestr("dependencies.json", self.meta)
+            for name in ("pyn/pynifly.py", "pyn/parsers/common.py", "tri/trifile.py", "tri/import_tri.py",
+                         "run.exe", "python/python.exe", "pyn/old.pyc", "tests/example.py", "tool.nif"):
+                z.writestr("PyNifly/io_scene_nifly/" + name, name.encode())
+        p = mock.patch.object(self.wrapper, "SOURCE_SHA256", release.distribution.file_digest(self.source))
+        p.start()
+        self.addCleanup(p.stop)
 
-    def test_wheel_bundle_omits_developer_files_and_preserves_licences(self):
-        into = self.stage / "vendor"
-        files = {
-            "numpy/__init__.py": "runtime",
-            "numpy/testing/__init__.py": "runtime testing API",
-            "numpy/_typing/__init__.py": "runtime internal typing module",
-            "numpy/f2py/__init__.py": "runtime f2py module",
-            "numpy/f2py/src/fortranobject.h": "f2py source",
-            "numpy/tests/example.py": "test",
-            "numpy/f2py/test/example.py": "nested test",
-            "numpy/typing/tests/data/example.pyi": "test stub",
-            "numpy/typing/__init__.py": "runtime typing module",
-            "numpy/__init__.pyi": "type stub",
-            "numpy/__pycache__/example.pyc": "cache",
-            "numpy/_pyinstaller/hook-numpy.py": "build hook",
-            "numpy/_core/include/numpy/arrayobject.h": "native build header",
-            "numpy/_core/include/numpy/__multiarray_api.c": "native build table",
-            "numpy/_core/lib/npymath.lib": "static build library",
-            "numpy/_core/lib/pkgconfig/numpy.pc": "native build configuration",
-            "numpy/_core/_multiarray_umath.cp312-win_amd64.lib": "import library",
-            "numpy/_core/_multiarray_umath.cp312-win_amd64.pyd": "runtime extension",
-            "numpy/_core/_multiarray_tests.cp312-win_amd64.pyd": "testing API extension",
-            "numpy/random/lib/npyrandom.lib": "static random build library",
-            "numpy.libs/runtime.dll": "native runtime",
-            "bin/f2py.exe": "Fortran build launcher",
-            "bin/numpy-config.exe": "build configuration launcher",
-            "numpy-1.dist-info/licenses/LICENSE.txt": "licence",
-            "numpy-1.dist-info/licenses/numpy/_core/include/numpy/LICENSE.txt": "header licence",
-        }
-        recorded = {
-            name: ["sha256=" + base64.urlsafe_b64encode(hashlib.sha256(body.encode()).digest())
-                   .decode().rstrip("="), str(len(body.encode()))]
-            for name, body in files.items()
-        }
+    def test_verified_native_wrapper_includes_parsers_and_licences_only(self):
+        data = self.wrapper.libraries(self.root, self.meta, b"requirements")
+        self.assertEqual(set(data), {"requirements.txt", *("vendor/io_scene_nifly/" + name for name in
+            ("NiflyDLL.dll", "NATIVE-LICENSES.txt", "pyn/pynifly.py", "pyn/parsers/common.py", "tri/trifile.py"))})
+        self.assertIn(b"GPL", data["vendor/io_scene_nifly/NATIVE-LICENSES.txt"])
 
-        wheel = self.stage / "numpy.whl"
-        with zipfile.ZipFile(wheel, "w") as archive:
-            for name, body in files.items():
-                archive.writestr(name, body)
-            archive.writestr("numpy-1.dist-info/RECORD",
-                "".join(",".join([name, *recorded[name]]) + "\n" for name in files)
-                + "numpy-1.dist-info/RECORD,,\n")
-        dep = {"into": "vendor", "artifact": {"filename": wheel.name,
-                                               "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}}
-        release.vendor_packages([dep], self.stage, self.stage)
-        retained = {p.relative_to(into).as_posix() for p in into.rglob("*") if p.is_file()}
-        expected = {
-            "numpy/__init__.py", "numpy/testing/__init__.py",
-            "numpy/_typing/__init__.py", "numpy/typing/__init__.py",
-            "numpy/f2py/__init__.py",
-            "numpy/_core/_multiarray_umath.cp312-win_amd64.pyd",
-            "numpy.libs/runtime.dll", "numpy-1.dist-info/licenses/LICENSE.txt",
-            "numpy-1.dist-info/licenses/numpy/_core/include/numpy/LICENSE.txt",
-            "numpy-1.dist-info/RECORD",
-        }
-        self.assertEqual(retained, expected)
-        with (into / "numpy-1.dist-info/RECORD").open(newline="") as stream:
-            rows = list(csv.reader(stream))
-        self.assertEqual({row[0] for row in rows}, expected)
-        for row in rows:
-            self.assertEqual(row[1:], ["", ""] if row[0].endswith("/RECORD")
-                             else recorded[row[0]])
+    def test_missing_or_substituted_library_and_wrong_source_refuse_before_staging(self):
+        out = self.root / "out"
+        out.mkdir()
+        saved = out / "morphbench-0.14.0-win64.7z"
+        saved.write_bytes(b"previous")
+        for path in (self.dll, self.source):
+            original = path.read_bytes()
+            for replacement in (None, b"wrong"):
+                if replacement is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(replacement)
+                with self.subTest(path=path, data=replacement), self.assertRaises(
+                        (OSError, release.distribution.PackageError)):
+                    self.wrapper.windows_package(out, {"version": "0.14.0", "systemPython": True},
+                        self.files, self.root, b"requirements")
+                self.assertEqual(saved.read_bytes(), b"previous")
+                self.assertEqual(list(out.iterdir()), [saved])
+            path.write_bytes(original)
+        with self.assertRaisesRegex(release.distribution.PackageError, "changedFile"):
+            self.wrapper.libraries(self.root, self.meta + b" ", b"")
 
-    def test_pynifly_bundle_copies_only_runtime_tree_and_nested_parser_files(self):
-        source = self.stage / "addon"
-        files = {
-            "pyn/pynifly.py": "runtime wrapper",
-            "pyn/nested/helper.py": "runtime helper",
-            "pyn/__pycache__/helper.pyc": "cache",
-            "tri/trifile.py": "FRTRI parser",
-            "tri/tripfile.py": "TRIP parser",
-            "tri/__init__.py": "Blender initialisation",
-            "tri/import_tri.py": "Blender UI",
-            "nif/import_nif.py": "Blender NIF UI",
-            "NiflyDLL.dll": "native runtime",
-        }
-        for name, body in files.items():
-            target = source / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(body)
-        dep = next(d for d in release.load_manifest(common.BUILD / "dependencies.json")
-                   if d["name"] == "PyNifly")
-        release.vendor_folder(dep, self.stage, self.stage, str(source))
-        target = self.stage / dep["into"]
-        retained = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
-        self.assertEqual(retained, {"pyn/pynifly.py", "pyn/nested/helper.py",
-                                    "tri/trifile.py", "tri/tripfile.py", "NiflyDLL.dll"})
-        self.assertEqual((target / "tri/trifile.py").read_text(), "FRTRI parser")
-        self.assertEqual((target / "tri/tripfile.py").read_text(), "TRIP parser")
-
-    def test_dependency_proof_refuses_a_directory_in_place_of_a_parser(self):
-        source = self.stage / "addon"
-        (source / "tri" / "tripfile.py").mkdir(parents=True)
-        dep = {"name": "PyNifly", "proof": ["tri/tripfile.py"]}
-        with self.assertRaises(SystemExit):
-            release.find_folder(dep, self.stage, str(source))
-
-    def test_rejects_a_substituted_wheel_and_an_unsafe_zip_before_writing(self):
-        wheel = self.stage / "substituted.whl"
-        with zipfile.ZipFile(wheel, "w") as archive:
-            archive.writestr("numpy/__init__.py", b"content")
-            archive.writestr("../other.py", b"untrusted")
-        for checksum, reason in (("0" * 64, "changedFile"),
-                                 (hashlib.sha256(wheel.read_bytes()).hexdigest(), "unsafePath")):
-            dep = {"into": "vendor", "artifact": {"filename": wheel.name, "sha256": checksum}}
-            with self.assertRaises(release.distribution.PackageError) as failure:
-                release.vendor_packages([dep], self.stage, self.stage)
-            self.assertEqual(failure.exception.code, reason)
-            self.assertEqual(list(self.stage.iterdir()), [wheel])
-
-    def test_embedded_stdlib_is_unpacked_and_import_path_is_updated(self):
-        library = io.BytesIO()
-        with zipfile.ZipFile(library, "w") as archive:
-            archive.writestr("json/__init__.pyc", b"official runtime bytecode")
-        embed = io.BytesIO()
-        with zipfile.ZipFile(embed, "w") as archive:
-            archive.writestr("python312.zip", library.getvalue())
-            archive.writestr("python312._pth", "python312.zip\n.\n#import site\n")
-            archive.writestr("LICENSE.txt", "PSF licence")
-        embed.seek(0)
-        dep = {"into": "python", "version": "3.12.8", "artifact": {
-            "url": "https://example.invalid/3.12.8.zip", "filename": "3.12.8.zip",
-            "sha256": hashlib.sha256(embed.getvalue()).hexdigest()}}
-        with mock.patch("urllib.request.urlopen", return_value=embed):
-            release.vendor_python(dep, self.stage, "3.12.8")
-        into = self.stage / "python"
-        self.assertEqual(list(into.rglob("*.zip")), [])
-        self.assertEqual((into / "python312/json/__init__.pyc").read_bytes(),
-                         b"official runtime bytecode")
-        self.assertEqual((into / "python312._pth").read_text().splitlines(),
-                         ["python312", ".", "..", "..\\vendor", "import site"])
-        self.assertEqual((into / "LICENSE.txt").read_text(), "PSF licence")
+    def test_system_package_refuses_launchers_and_legacy_manifests(self):
+        app = {"version": "0.14.0", "systemPython": True}
+        for path in ("launcher/morphbench.exe", "launcher/python/site.py", "app/a.pyd"):
+            with self.assertRaisesRegex(release.distribution.PackageError, "archive"):
+                self.wrapper.windows_package(self.root, app, dict(self.files, **{path: b"x"}), self.root, b"")
+        with self.assertRaisesRegex(release.distribution.PackageError, "manifest"):
+            self.wrapper.windows_package(self.root, {}, self.files, self.root, b"")
 
 
 if __name__ == "__main__":

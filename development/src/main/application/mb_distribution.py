@@ -44,8 +44,7 @@ APP_ROOT_FILES = frozenset(("mb.py", "mb_distribution.py", "update.py", "LICENSE
 NATIVE_SUFFIXES = frozenset((".exe", ".dll", ".pyd", ".so", ".dylib", ".lib", ".a",
                              ".o", ".obj", ".pdb", ".pyc", ".pyi", ".zip", ".7z"))
 APPLICATION_API = 1
-PYTHON_ABI = "cp312-win_amd64"  # Also understood by updaters shipped before Launcher v4.
-PYTHON_ABIS = {"3.12": PYTHON_ABI, "3.15": "cp315-win_amd64"}
+PYTHON_ABI = "cp312-win_amd64"  # ABI of the optional Launcher v3.
 LAUNCHER_HOST_PROTOCOL = 1
 # Only this frozen pre-contract release has an implicit compatibility contract.
 # New Runtime releases advertise compatibility independently of their byte inventory.
@@ -243,17 +242,10 @@ def _inventory(files, kind: str, layout=None) -> dict:
     return files
 
 
-def python_abi(version: str) -> str:
-    series, _, patch = str(version).rpartition(".")
-    if series not in PYTHON_ABIS or not re.fullmatch("[0-9]+", patch):
-        raise PackageError("manifest")
-    return PYTHON_ABIS[series]
-
-
 def _api_contract(value) -> bool:
     return (isinstance(value, dict) and set(value) == {"apiVersion", "pythonAbi"}
             and type(value["apiVersion"]) is int and value["apiVersion"] == APPLICATION_API
-            and value["pythonAbi"] in PYTHON_ABIS.values())
+            and value["pythonAbi"] == PYTHON_ABI)
 
 
 def runtime_contract(runtime: dict) -> dict | None:
@@ -274,14 +266,19 @@ def validate_manifest(value: dict, kind: str) -> dict:
     layout = application_layout(value) if kind == "application" else None
     if kind == "application" and layout not in ("flat-v1", STRUCTURED):
         raise PackageError("manifest")
+    # Only new structured applications support direct use of an installed interpreter.
+    # Older and flat packages keep the exact runtime checks they were issued with.
+    if "systemPython" in value and (layout != STRUCTURED or schema != 2 or value["systemPython"] is not True):
+        raise PackageError("manifest")
     _inventory(value.get("files"), kind, layout)
     if kind == "runtime":
         if ("launcherHostProtocol" in value and
                 (type(value["launcherHostProtocol"]) is not int or value["launcherHostProtocol"] <= 0)):
             raise PackageError("manifest")
-        abi = python_abi(value.get("python", ""))
-        if abi != PYTHON_ABI or "applicationApi" in value or "pythonAbi" in value:
-            if value.get("pythonAbi") != abi or not _api_contract(runtime_contract(value)):
+        if not re.fullmatch(r"3\.12\.[0-9]+", str(value.get("python", ""))):
+            raise PackageError("manifest")
+        if "applicationApi" in value or "pythonAbi" in value:
+            if not _api_contract(runtime_contract(value)):
                 raise PackageError("manifest")
         if (not re.fullmatch(r"runtime-[A-Za-z0-9._-]+-win64", str(value.get("id", "")))
                 or value.get("platform") != "win-amd64"
@@ -298,13 +295,12 @@ def validate_manifest(value: dict, kind: str) -> dict:
                 or len(set(protocols)) != len(protocols)):
             raise PackageError("manifest")
         runtime = value.get("requiresRuntime")
-        other = value.get("additionalPythonAbis", [])
+        if "additionalPythonAbis" in value:
+            raise PackageError("manifest")
         if schema == 2:
-            compatible = (_api_contract(runtime) and isinstance(other, list)
-                          and all(abi in PYTHON_ABIS.values() for abi in other)
-                          and runtime["pythonAbi"] not in other and len(set(other)) == len(other))
+            compatible = _api_contract(runtime)
         else:
-            compatible = ("additionalPythonAbis" not in value and isinstance(runtime, dict)
+            compatible = (isinstance(runtime, dict)
                           and set(runtime) == {"id", "contentHash"}
                           and isinstance(runtime["id"], str)
                           and re.fullmatch("[0-9a-f]{64}", str(runtime["contentHash"])))
@@ -365,9 +361,7 @@ def require_compatible(app: dict, runtime: dict) -> None:
     requirement = app["requiresRuntime"]
     installed = ({key: runtime[key] for key in ("id", "contentHash")}
                  if app["schemaVersion"] == 1 else runtime_contract(runtime))
-    accepted = [requirement, *(dict(requirement, pythonAbi=abi)
-                               for abi in app.get("additionalPythonAbis", ()))]
-    if installed not in accepted:
+    if installed != requirement:
         raise PackageError("runtimeMismatch", required=requirement, installed=installed)
     host = runtime.get("launcherHostProtocol")
     if host is not None and host not in app.get("launcherHostProtocols", []):
@@ -385,6 +379,29 @@ def runtime_for(root: Path, app: dict, *, verify=True, launch=False) -> dict:
     if verify:
         verify_files(base, runtime)
     return runtime
+
+
+def installed_runtime(root: Path, app: dict, *, launch=False) -> dict | None:
+    """Return the verified legacy installation or None for a system-Python installation."""
+    if not app.get("systemPython") or (launch and os.environ.get("MORPHBENCH_RUNTIME_HOME")):
+        return runtime_for(root, app, launch=launch)
+    # The optional shim always sets the runtime hint. A direct app/mb.py call can
+    # use installed Python next to a valid v3, but never mask a damaged installation.
+    native = runtime_home(root, app)
+    try:
+        runtime = runtime_for(root, app)
+    except PackageError as exc:
+        if exc.code != "runtimeMissing" or any(os.path.lexists(native / name)
+                for name in ("morphbench.exe", "python", "vendor")):
+            raise
+    else:
+        if not launch or Path(sys.executable) == native / "python/python.exe":
+            return runtime
+    if (sys.platform != "win32" or sys.implementation.name != "cpython"
+            or struct.calcsize("P") != 8 or sys.version_info < (3, 12)
+            or platform.machine().lower() not in ("amd64", "x86_64")):
+        raise PackageError("systemPython", version=platform.python_version())
+    return None
 
 
 @contextlib.contextmanager
@@ -454,7 +471,13 @@ def startup(root: Path):
         if os.path.lexists(root / TRANSACTION):
             raise PackageError("recoveryRequired")
         app = validate_manifest(read_json(safe_path(root, APP_MANIFEST)), "application")
-        runtime = runtime_for(root, app, launch=True)
+        runtime = installed_runtime(root, app, launch=True)
+        if runtime is None:
+            local = safe_path(root, "packages")
+            if local.is_dir() and str(local) not in sys.path:
+                # Explicit --target installations only. Do not execute .pth files.
+                sys.path.insert(1, str(local))
+            return lease
         native = runtime_home(root, app, launch=True)
         if (sys.platform != "win32" or struct.calcsize("P") != 8
                 or platform.python_version() != runtime["python"]
@@ -617,7 +640,9 @@ def update(root: Path, archive: Path, *, check=False) -> dict:
         old = validate_manifest(read_json(previous_path), "application") if previous_path.exists() else None
         if old and application_layout(old) != application_layout(app):
             raise PackageError("layoutMismatch")
-        runtime = runtime_for(root, app)
+        runtime = installed_runtime(root, app)
+        if old and runtime is None and not old.get("systemPython"):
+            raise PackageError("runtimeMissing")
         if old:
             verify_files(root, old)  # Preserve hand-edited application files by refusing.
         old_files = old["files"] if old else {}
@@ -649,7 +674,8 @@ def update(root: Path, archive: Path, *, check=False) -> dict:
                 before[name] = None
         result = {"ok": True, "checked": bool(check), "version": app["version"],
                   "previousVersion": old["version"] if old else None,
-                  "runtime": {key: runtime[key] for key in ("id", "contentHash")},
+                  "runtime": ({key: runtime[key] for key in ("id", "contentHash")} if runtime else
+                              {"id": "system-python", "python": platform.python_version()}),
                   "written": len(contents),
                   "removed": sorted(set(old_files) - set(contents) - set(aliases.values()))}
         if check:

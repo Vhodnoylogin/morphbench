@@ -125,3 +125,12 @@ The resulting executable reads the HTML template and defaults locally.
 Run `web body.nif --tri body.tri --out viewer.html` or `payload body.nif --tri body.tri --out model.json`.
 Add `--ru` for Russian. The TRI argument is optional. This path currently
 uses unskinned body geometry and TRIP. Test with viewer_parity.py.
+
+### Native PNG
+
+`Morphbench png body.nif --tri body.tri --options view.json --out new.png`
+renders an orthographic, depth-tested solid mesh with Windows Imaging Component.
+The optional JSON file accepts width and height (16?4096), yaw and pitch in degrees,
+and morphs keyed by TRIP name, e.g. `{"morphs":{"ArmsFore":0.5}}`.
+The front view looks toward -Y. This export fits all shapes to the image.
+It does not reproduce WebGL materials, overlays or a game's camera.

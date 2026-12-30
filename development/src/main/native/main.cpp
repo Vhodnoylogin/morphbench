@@ -16,7 +16,7 @@ int usage() {
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
-                 "       Morphbench web|payload model.nif [--tri body.tri] [--ru] --out new-file\n"
+                 "       Morphbench web|payload|png model.nif [--tri body.tri] [--ru] --out new-file\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
     return 2;
@@ -27,20 +27,26 @@ int wmain(int argc, wchar_t** argv) {
     if (argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
-        if (cmd==L"web" || cmd==L"payload") {
+        if (cmd==L"web" || cmd==L"payload" || cmd==L"png") {
             wchar_t path[32768];
             auto len=GetModuleFileNameW(nullptr,path,32768);
             if (!len || len>=32768) throw std::runtime_error("missing application path");
             bool ru=false;
-            std::filesystem::path tri,out;
+            std::filesystem::path tri,out,options;
             for(int i=3;i<argc;++i) {
                 std::wstring_view arg=argv[i];
                 if(arg==L"--tri" && tri.empty() && i+1<argc) tri=argv[++i];
                 else if(arg==L"--out" && out.empty() && i+1<argc) out=argv[++i];
+                else if(arg==L"--options" && cmd==L"png" && options.empty() && i+1<argc) options=argv[++i];
                 else if(arg==L"--ru" && !ru) ru=true;
                 else return usage();
             }
             if(out.empty()) return usage();
+            if(cmd==L"png") {
+                auto cfg=options.empty()?nlohmann::json::object():nlohmann::json::parse(mb::read_input(options).bytes);
+                mb::write_new(out,mb::render_png(argv[2],tri,cfg));
+                return 0;
+            }
             auto assets=std::filesystem::path(path).parent_path()/"viewer"/(ru?"ru.json":"en.json");
             auto data=mb::payload(assets,argv[2],tri);
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());

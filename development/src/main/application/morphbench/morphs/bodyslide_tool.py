@@ -39,7 +39,10 @@ def stage_tool(library, root, *, skeleton=None):
     name = "OutfitStudio.exe" if skeleton else "BodySlide.exe"
     files, binary_hash, data_hash = ((studio.resources, studio.EXECUTABLE, studio.RESOURCES)
                                      if skeleton else (resources, EXECUTABLE, RESOURCES))
-    exe = library.find(name).read_bytes()
+    try:
+        exe = library.find(name).read_bytes()
+    except FileNotFoundError as error:
+        raise FileNotFoundError(t("fields.toolMissing", tool=name, version=VERSION)) from error
     if sha256(exe).hexdigest() != binary_hash:
         raise ValueError(t("fields.toolVersion", version=VERSION, tool=name))
     digest = sha256()

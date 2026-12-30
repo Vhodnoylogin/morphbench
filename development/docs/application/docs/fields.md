@@ -51,6 +51,8 @@ Let `M` be the final mask between 0 and 1 and `D` the effective field at this st
 
 ## Build and verify
 
+[Tool requirements and setup](install-layout.md) depend on the operation. Building edited fields requires both programs.
+
 **Project ZIP** requires the original 64-bit Outfit Studio 6.2.0 and its resources. Include its installation directory in **Source**. MorphBench passes the calculated offsets to Outfit Studio through XML automation, then checks the saved shape links, slider flags and loaded XYZ values. The overlay uses the original mesh and retains the edited float32 values before BodySlide filtering. Give it a unique name and keep the original project installed. UV, Zap and inverted channels stay reserved.
 
 **Build & verify → Build in background** runs the original [BodySlide 6.2.0](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) Windows CLI. Include the folder with `BodySlide.exe` and `res` in the source list. Use trusted local projects. Select the preset under **Source** or leave **Project defaults**. The trial coefficient does not set the build weight. Save the recipe before switching projects. The preset belongs to the build and can be changed without changing the recipe.

@@ -401,6 +401,24 @@ class TestBodySlide(unittest.TestCase):
         # A quantized component below the OSD threshold remains legitimate in TRIP.
         self.assertLess(step, tiny)
 
+    def test_project_tools_are_only_needed_by_the_operations_that_run_them(self):
+        with patch.object(batch.tool, "run_hidden") as launch:
+            p = self.project()
+            stage = self.root / "unchanged"
+            batch._stage_project(p, stage)
+            self.assertTrue((stage / "SliderSets/MorphBench.osp").is_file())
+            with self.assertRaisesRegex(FileNotFoundError, r"BodySlide\.exe.*6\.2\.0"):
+                p.build()
+            p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+            target = self.root / "Edited.zip"
+            with self.assertRaisesRegex(FileNotFoundError, r"OutfitStudio\.exe.*6\.2\.0"):
+                p.export("Edited", target)
+            self.assertFalse(target.exists())
+            with self.assertRaisesRegex(FileNotFoundError, r"OutfitStudio\.exe"):
+                batch._stage_project(p, self.root / "edited")
+            self.assertTrue(p.editor.changed)
+            launch.assert_not_called()
+
     def test_outfit_studio_authoring_requires_a_verified_external_result(self):
         p = self.project()
         p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))

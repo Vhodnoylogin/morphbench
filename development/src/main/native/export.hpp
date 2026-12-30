@@ -1,0 +1,8 @@
+#pragma once
+#include <nlohmann/json.hpp>
+#include <string>
+
+namespace mb {
+std::string fsmp_xml(const nlohmann::json& rows,const nlohmann::json& config);
+nlohmann::json cbpc_files(const nlohmann::json& rows,const nlohmann::json& config);
+}

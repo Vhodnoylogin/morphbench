@@ -261,6 +261,22 @@ class TestBodySlotsFormat(PlacementFixture):
             body_slots.write_new(path, b"changed")
         self.assertEqual(path.read_text(), '{"bad":NaN}')
 
+    def test_conflicting_later_export_cannot_leave_a_partial_project(self):
+        root = Path(self.tmp.name)
+        source = root / "source.json"
+        source.write_text(json.dumps(author_project()))
+        output = root / "first.json"
+        package = root / "occupied.bslots"
+        package.write_bytes(b"preserve")
+        for other in (package, source, package / "nested", output / "nested", output):
+            with self.subTest(other=other), mock.patch.object(mb, "MorphBench", lambda: MorphBench(self.bench.cfg)):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    code = mb.main(["slots", "--project", str(source), "--out", str(output), "--package", str(other)])
+                self.assertEqual(code, 2)
+                self.assertFalse(output.exists())
+                self.assertEqual(package.read_bytes(), b"preserve")
+                self.assertEqual(json.loads(source.read_text()), author_project())
+
     def test_cli_recipe_replays_author_and_effective_actions(self):
         source = Path(self.tmp.name) / "source.json"
         source.write_text(json.dumps(author_project()))

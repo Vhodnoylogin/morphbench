@@ -5,12 +5,10 @@ implementation and never imports it. Parsing and byte layout live here; rigid-tr
 validation and all editable state are reached through the MorphBench facade.
 """
 from __future__ import annotations
-import json
-from pathlib import Path
 import re
 import struct
-from ..common.documents import DuplicateKey, unique_keys
-from ..common.environment import same_file, write_new_file
+from ..common import documents
+from ..common.documents import MAX_BYTES, write_new
 from ..common.i18n import t
 
 RIG = "skyrimvr-humanoid-v1"
@@ -18,7 +16,6 @@ UNITS = "skyrim-engine-unit"
 AXES = "right-handed-z-up"
 HANDS = {"left": 1, "right": 2}
 CONTENTS = {"weapon": 1, "shield": 2, "torch": 4, "potion": 8, "food": 16, "tool": 32, "other": 64}
-MAX_BYTES = 1024 * 1024
 LIMITS = {"count": 256, "coordinate": 1000000, "rotationTolerance": 0.0001}
 
 
@@ -154,24 +151,4 @@ def package(bench):
 
 
 def read_project(path):
-    with open(path, "rb") as stream:
-        data = stream.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        refuse("file size")
-    try:
-        return json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys,
-                          parse_constant=lambda value: refuse(value))
-    except DuplicateKey:
-        refuse("duplicate JSON field")
-    except (UnicodeError, json.JSONDecodeError):
-        refuse("JSON")
-
-
-def write_new(path, data, inputs=()):
-    target = Path(path)
-    if any(same_file(target, item) for item in inputs if item):
-        raise ValueError(t("slots.overwrite", path=target))
-    try:
-        return str(write_new_file(target, data))
-    except FileExistsError:
-        raise ValueError(t("slots.exists", path=target)) from None
+    return documents.read_project(path, error="slots.invalid")

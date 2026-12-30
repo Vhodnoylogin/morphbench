@@ -7,7 +7,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from ..common.documents import DuplicateKey, unique_keys
+from ..common.documents import decode_json
 from ..common.i18n import t
 from .assets import PREFIX
 from .request import Query, RequestError, SERVER_NAME, _message, _status_of
@@ -169,14 +169,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_json(uploads[path](self.rfile.read(length)))
                 return
 
-            def bad_constant(value):
-                raise ValueError(t("workspace.invalid", field=value))
-            try:
-                body = json.loads(self.rfile.read(length).decode("utf-8"), parse_constant=bad_constant,
-                                  object_pairs_hook=unique_keys)
-            except (UnicodeError, json.JSONDecodeError, DuplicateKey):
-                raise ValueError(t("workspace.invalid", field="JSON")) from None
-            result = edits[path](body)
+            result = edits[path](decode_json(self.rfile.read(length)))
             if path == "/api/workspace/skeleton":
                 self._send(result, "application/octet-stream")
             else:

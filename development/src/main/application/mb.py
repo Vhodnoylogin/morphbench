@@ -49,7 +49,9 @@ from morphbench.config import Config       # noqa: E402
 from morphbench.common.i18n import t         # noqa: E402
 from morphbench.common.journal import Journal, StreamSink   # noqa: E402
 from morphbench.physics.havok import ppb  # noqa: E402
-from morphbench.common import text  # noqa: E402
+from morphbench.common import documents as files, text  # noqa: E402
+from morphbench.common.argument import Arg  # noqa: E402
+from morphbench.common.command import Command, MESH_NONE, MESH_OPTIONAL, MESH_REQUIRED  # noqa: E402
 
 # Expected user errors share the HTTP layer's refusal semantics.
 _REFUSALS = (ValueError, PermissionError, FileNotFoundError, FileExistsError, KeyError, RuntimeError)
@@ -222,19 +224,12 @@ def cmd_fields(args) -> int:
     if args.check_build:
         bench.open(args.check_build, skeleton="")
         report["build"] = project.compare_trip(bench, weight)
-    # Preflight both outputs before creating either one. Keep exclusive writes
-    # as well, since a different process can still create a file after this check.
-    outputs = [Path(p) for p in (args.package, args.recipe_out) if p]
-    if len({p.resolve() for p in outputs}) != len(outputs) or any(
-            os.path.lexists(p) or not p.parent.is_dir() for p in outputs):
-        raise ValueError(t("cli.err.fieldsOutputs"))
+    files.preflight((args.package, args.recipe_out), existing_parents=True)
     if args.package:
         report["package"] = str(project.export(args.title, args.package))
     if args.recipe_out:
         editor.check_files()
-        content = _json_document(editor.recipe())
-        with Path(args.recipe_out).open("xb") as stream:
-            stream.write(content)
+        files.write_new(args.recipe_out, _json_document(editor.recipe()))
     return _out(args, report, render=lambda data: json.dumps(data, ensure_ascii=False, indent=2))
 
 
@@ -544,19 +539,27 @@ def cmd_fit(args) -> int:
     return _out(args, "\n".join(lines))
 
 
-def cmd_render(args) -> int:
-    from morphbench.gui.raster import Raster
+def _view_bench(args):
     bench = _bench(args)
     _apply_view(bench, args)
-    path = Raster(bench).save(args.out)
+    return bench
+
+
+def _save_view(args, presenter, message):
+    path = presenter.save(args.out)
+    bench = presenter.bench
     return _out(args, {"saved": str(path), "view": bench.view_state(),
-                       "sliders": bench.sliders()} if args.json else t("cli.msg.frame", path=path))
+                       "sliders": bench.sliders()} if args.json else t(message, path=path))
+
+
+def cmd_render(args) -> int:
+    from morphbench.gui.raster import Raster
+    return _save_view(args, Raster(_view_bench(args)), "cli.msg.frame")
 
 
 def cmd_sheet(args) -> int:
     from morphbench.gui.raster import Raster
-    bench = _bench(args)
-    _apply_view(bench, args)
+    bench = _view_bench(args)
     views = [v.strip() for v in args.views.split(",")] if args.views else None
     saved = Raster(bench).contact_sheet(args.out, views, args.prefix)
     return _out(args, {"saved": [str(p) for p in saved]} if args.json
@@ -572,12 +575,9 @@ def _page_mode(bench, args):
 
 def cmd_web(args) -> int:
     from morphbench.gui.web import WebPage
-    bench = _bench(args)
-    _apply_view(bench, args)
+    bench = _view_bench(args)
     _page_mode(bench, args)
-    path = WebPage(bench).save(args.out)
-    return _out(args, {"saved": str(path), "view": bench.view_state(),
-                       "sliders": bench.sliders()} if args.json else t("cli.msg.page", path=path))
+    return _save_view(args, WebPage(bench), "cli.msg.page")
 
 
 def _json_document(value) -> bytes:
@@ -590,9 +590,6 @@ def cmd_slots(args) -> int:
     if ((args.editor and (args.out or args.package)) or
             (not args.editor and (args.session_out or args.preset_out))):
         raise ValueError(t("slots.outputs"))
-    outputs = [value for value in (args.out, args.package, args.session_out, args.preset_out) if value]
-    if len({os.path.normcase(os.path.abspath(value)) for value in outputs}) != len(outputs):
-        raise ValueError(t("slots.outputs"))
     bench = _bench(args, optional=True)
     bench.slots_mode("slots")
     if args.project:
@@ -603,10 +600,7 @@ def cmd_slots(args) -> int:
     actions = body_slots.read_project(args.recipe) if args.recipe else []
     if type(actions) is not list:
         raise ValueError(t("slots.invalid", field="recipe"))
-    try:
-        actions = actions + [json.loads(value) for value in args.action]
-    except json.JSONDecodeError:
-        raise ValueError(t("slots.invalid", field="action JSON")) from None
+    actions.extend(files.decode_json(value, error="slots.invalid") for value in args.action)
     bench.slots_replay(actions)
     schema = None if args.editor else body_slots.to_schema(bench)
     inputs = (args.project, args.recipe, args.nif, args.tri, args.skeleton, args.hkx)
@@ -624,7 +618,8 @@ def cmd_slots(args) -> int:
             raise ValueError(t("slots.presetSelection"))
         preset = body_slots.placement_preset(bench.slots_variant_preset(name))
         documents.append((args.preset_out, _json_document(preset)))
-    saved = [body_slots.write_new(path, data, inputs) for path, data in documents]
+    files.preflight((path for path, _ in documents), inputs)
+    saved = [files.write_new(path, data) for path, data in documents]
     result = bench.slots_state() if args.editor else {
         "project": schema, "effective": bench.slots_effective(), "preview": bench.slots_preview(), "session": bench.slots_session()}
     result["saved"] = saved
@@ -647,7 +642,6 @@ def cmd_env(args) -> int:
 
 def cmd_workspace(args) -> int:
     """Replay the same bounded document/capsule actions as the workspace UI."""
-    from morphbench.slots import body_slots
     from morphbench.physics.document import parse_document
     if (not args.parity_out and any(value is not None for value in
                                   (args.runtime_evidence, args.runtime_stage, args.runtime_animation))
@@ -669,9 +663,9 @@ def cmd_workspace(args) -> int:
                                   source_name=path.name if kind != "ppb" else None)
         actions.append({"method": method, "args": [document]})
     if args.recipe:
-        recipe = body_slots.read_project(args.recipe)
+        recipe = files.read_project(args.recipe)
         actions += bench.workspace_actions(recipe)
-    actions += [json.loads(value) for value in args.action]
+    actions.extend(map(files.decode_json, args.action))
     if args.mode:
         actions.append({"method": "workspace_mode", "args": [args.mode]})
     if args.respect_file_visibility or args.show_file_hidden:
@@ -707,12 +701,7 @@ def cmd_workspace(args) -> int:
     outputs = [value for value in (args.config_out, args.ppb_out, args.skeleton_out, args.session_out, args.parity_out) if value]
     inputs = [value for value in (args.nif, args.tri, args.skeleton, args.hkx, args.recipe,
                                   args.physics_config, args.ppb_config, args.runtime_evidence) if value]
-    canonical = lambda value: os.path.normcase(os.path.abspath(os.path.normpath(value)))
-    if len({canonical(value) for value in outputs}) != len(outputs):
-        raise ValueError(t("workspace.invalid", field="outputs"))
-    for output in outputs:
-        if Path(output).exists() or any(canonical(output) == canonical(value) for value in inputs):
-            raise ValueError(t("slots.exists", path=output))
+    files.preflight(outputs, inputs)
     if args.parity_out:
         evidence = bench.physics_evidence(runtime_evidence=args.runtime_evidence, runtime_stage=args.runtime_stage,
                                           runtime_animation=args.runtime_animation)
@@ -721,7 +710,7 @@ def cmd_workspace(args) -> int:
     saved = []
     if args.skeleton_out:
         saved.append(bench.collider_save(args.skeleton_out))
-    saved += [body_slots.write_new(path, data, inputs) for path, data in documents]
+    saved.extend(files.write_new(path, data) for path, data in documents)
     result = {"workspace": bench.workspace_state(), "colliders": bench.collider_editor_payload(), "sliders": bench.sliders(),
               "physics": physics, "ppb": bench.ppb_state(), "envelopes": bench.physics_envelopes(), "saved": saved}
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -862,69 +851,9 @@ def _hand_over(bench: MorphBench, link, args) -> int:
                     "serve.handedRoot", root=handed["root"], meshes=handed["meshes"])))
 
 
-#: What a command does about a mesh. `MESH_NONE` is not "optional with no default": those
-#: commands take no mesh path, no `--tri` and no `--skeleton` at all.
-MESH_REQUIRED = "required"
-MESH_OPTIONAL = "optional"      # `--entry`, or a skeleton alone, can stand instead of a path
-MESH_NONE = "none"
-
-
-class Arg:
-    """One argparse declaration. Help lookup is deferred until parser construction."""
-
-    __slots__ = ("flags", "help_key", "options")
-
-    def __init__(self, *flags, help_key: str | None = None, **options):
-        self.flags = flags
-        self.help_key = help_key
-        self.options = options
-
-    def add_to(self, parser) -> None:
-        options = dict(self.options)
-        if self.help_key:
-            options["help"] = t(self.help_key)
-        parser.add_argument(*self.flags, **options)
-
-
 def _options(section, *names):
     """Simple string options whose help key follows the flag, e.g. --session-out."""
     return tuple(Arg("--" + name, help_key=f"cli.opt.{section}.{name.replace('-', '')}") for name in names)
-
-
-class Command:
-    """A named CLI operation with a shared mesh preamble and ordered arguments."""
-
-    __slots__ = ("name", "help_key", "handler", "mesh", "args")
-
-    def __init__(self, name: str, help_key: str, handler, mesh: str = MESH_REQUIRED, args=()):
-        self.name = name
-        self.help_key = help_key
-        self.handler = handler
-        self.mesh = mesh
-        self.args = tuple(args)
-
-    def add_to(self, sub) -> None:
-        parser = sub.add_parser(self.name, help=t(self.help_key))
-        if self.mesh != MESH_NONE:
-            parser.add_argument("nif", nargs=None if self.mesh == MESH_REQUIRED else "?")
-            parser.add_argument("--tri")
-            parser.add_argument("--skeleton", help=t("cli.opt.top.skeleton"))
-            parser.add_argument("--hkx", help=t("cli.opt.top.hkx"))
-            parser.add_argument("--respect-file-visibility", action="store_true", help=t("cli.opt.top.fileVisibility"))
-            parser.add_argument("--show-file-hidden", action="store_true", help=t("cli.opt.top.fileHidden"))
-            self._json(parser)
-        arguments = parser.add_mutually_exclusive_group() if self.name == "addons" else parser
-        for arg in self.args:
-            arg.add_to(arguments)
-        if self.mesh == MESH_NONE:
-            # Keep --json last in help for commands without a mesh preamble.
-            self._json(parser)
-        parser.set_defaults(func=self.handler)
-
-    @staticmethod
-    def _json(parser) -> None:
-        # No default: otherwise --json put BEFORE the name of the command would be wiped.
-        parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
 
 
 #: The view keys, shared by the three commands that produce a picture. `_apply_view` reads

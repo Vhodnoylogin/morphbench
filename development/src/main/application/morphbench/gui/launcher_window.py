@@ -291,16 +291,9 @@ class Win32Window:
     def _complete(self, action, result, error):
         self._busy = False
         if error is not None:
-            if action == "start":
-                text = t("launcher.startFailed", error=error)
-            elif action == "stop":
-                text = t("launcher.stopFailed", error=error)
-            elif action == "open":
-                text = t("launcher.pageFailed", error=error)
-            elif action == "root":
-                text = t("launcher.serverRefused", error=error)
-            else:
-                text = t("launcher.statusNoAnswer", error=error)
+            key = {"start": "launcher.startFailed", "stop": "launcher.stopFailed",
+                   "open": "launcher.pageFailed", "root": "launcher.serverRefused"}
+            text = t(key.get(action, "launcher.statusNoAnswer"), error=error)
             self.api.SetWindowTextW(self.controls["state"], t("launcher.failLabel", message=text))
             self._append(text)
             self._buttons()

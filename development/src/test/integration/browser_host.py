@@ -6,9 +6,10 @@ import subprocess
 import unittest
 
 import common
+from morphbench.gui.assets import MODEL_SOURCES
 
 
-MODEL = ("core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js")
+MODEL = tuple(Path(path).name for path in MODEL_SOURCES)
 WORKSPACE = (*MODEL, *common.PHYSICS_SCRIPTS, "addon_preview_host.js", "addon_exports.js")
 DOCUMENT = "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})};"
 SLOT_DOCUMENT = r"""class Element {

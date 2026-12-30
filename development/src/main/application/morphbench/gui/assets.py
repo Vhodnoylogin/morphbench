@@ -13,13 +13,19 @@ FOLDER = Path(__file__).resolve().parents[2] / "web"
 PREFIX = "/web/"
 
 # Maintain one ordered, finite mapping. HTTP callers never supply a module path.
-SOURCES = {"js/" + Path(path).name: path for path in (
+MODEL_SOURCES = (
     "common/core.js",
     "morphs/shapes.js",
+    "morphs/shape_buffer.js",
+    "morphs/strain.js",
+    "physics/havok/collider_mesh.js",
     "gui/view.js",
     "slots/placements.js",
     "slots/body_slots.js",
     "gui/bench.js",
+)
+SOURCES = {"js/" + Path(path).name: path for path in (
+    *MODEL_SOURCES,
     "physics/common/geometry.js",
     "physics/cbpc/contact.js",
     "physics/fsmp/limits.js",

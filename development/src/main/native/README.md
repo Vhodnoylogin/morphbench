@@ -84,3 +84,18 @@ PPB skeletons before and after a local edit. On the Ranaline skeletons
 0.14 drops the parent edge under an unnamed helper. The test also reads
 the PyNifly block graph there to recover the root for rigid scale selection.
 The uncorrected 0.14 output for those feet differs from the new projection.
+
+## Chain export
+
+Both `export-fsmp chains.json --out system.xml` and
+`export-cbpc chains.json --out files.json` take an object containing
+`config` (the application settings) and `rows` (fitted chain records).
+The CBPC response maps the three engine filenames to text, so the caller
+can review each section before installing. The examples in export_parity.py
+exercise branches, anchors, unweighted tips and escaped names.
+
+`fsmp-frames` also accepts XML in place of the joint array. The Windows
+XmlLite reader accepts explicit generic constraints directly under system,
+with frameInA or frameInB. DTDs are disabled. Each projected envelope uses
+the original NIF pose and Float32 limits. Angular arcs have unit radius
+and 24 segments. These are authored ranges, not simulated contacts.

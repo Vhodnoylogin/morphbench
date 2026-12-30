@@ -8,6 +8,7 @@
 #include <deque>
 
 namespace mb {
+nlohmann::json envelope(const nlohmann::json&,const frame::Matrix&);
 namespace {
 using nlohmann::json;
 using namespace frame;
@@ -79,6 +80,7 @@ json joint(const Frames& frames,const json& req) {
         auto rest=compose(anchor.rest,local);
         auto ra=relative(first.rest,rest),rb=relative(second.rest,rest);
         json result={{"rest",{{"a",ra},{"b",rb}}},{"status","nif_only"}};
+        result["envelope"]=envelope(req,rest);
         if(!first.affected && !second.affected) return result;
         auto setup=compose(anchor.setup,local);
         auto sa=rigid(relative(first.setup,setup)),sb=rigid(relative(second.setup,setup));

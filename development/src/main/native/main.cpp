@@ -1,13 +1,15 @@
 #include "physics_frames.hpp"
 #include "scene.hpp"
+#include "export.hpp"
 #include <iostream>
 
 namespace {
 int usage() {
     std::cerr << "usage: Morphbench scene file.nif [--weights] [--out new.json]\n"
-                 "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json [--out new.json]\n"
+                 "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json|source.xml [--out new.json]\n"
                  "       Morphbench havok skeleton.nif [--hkx skeleton.hkx] [--out new.json]\n"
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
+                 "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
     return 2;
@@ -18,6 +20,15 @@ int wmain(int argc, wchar_t** argv) {
     if (argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
+        if (cmd==L"export-fsmp" || cmd==L"export-cbpc") {
+            if (argc!=5 || std::wstring_view(argv[3])!=L"--out" || !*argv[4]) return usage();
+            auto request=nlohmann::json::parse(mb::read_input(argv[2]).bytes);
+            auto& rows=request.at("rows");
+            auto& config=request.at("config");
+            auto result=cmd==L"export-fsmp"?mb::fsmp_xml(rows,config):mb::cbpc_files(rows,config).dump(2);
+            mb::write_new(argv[4],result);
+            return 0;
+        }
         if (cmd == L"edit-nif" || cmd == L"edit-tri") {
             if (argc!=6 || std::wstring_view(argv[4])!=L"--out" || !*argv[5]) return usage();
             auto request=nlohmann::json::parse(mb::read_input(argv[3]).bytes);
@@ -51,7 +62,12 @@ int wmain(int argc, wchar_t** argv) {
                 if (end!=std::wstring_view(argv[4]).size()) return usage();
                 result=mb::contacts(scene,source,weight);
             } else {
-                result=mb::physics_frames(scene,source,nlohmann::json::parse(mb::read_input(argv[4]).bytes));
+                auto input=mb::read_input(argv[4]);
+                auto joints=_wcsicmp(std::filesystem::path(argv[4]).extension().c_str(),L".xml")==0
+                    ?mb::fsmp_joints(input):nlohmann::json::parse(input.bytes);
+                result=mb::physics_frames(scene,source,joints);
+                result["sourceSha256"]=input.sha256;
+                result["requests"]=std::move(joints);
             }
         } else result=cmd==L"scene" ? mb::inspect_scene(argv[2], weights)
                    : cmd==L"rig" ? mb::inspect_rig(mb::read_input(argv[2]))

@@ -85,3 +85,50 @@ for row in run("cbpc",nif,txt,"33.33")["contacts"]:
         count+=1
 assert count
 print(count,"CBPC world endpoints")
+# Check every joint against an independent XML parser, including empty frameInB.
+from xml.etree import ElementTree as ET
+samples = list((mo/"mo2 se test/mods/CLAW Physics - FSMP Motion").rglob("*.xml"))
+assert len(samples)==2
+for path in samples:
+    records=ET.parse(path).getroot().findall("generic-constraint")
+    observed=run("fsmp-frames",nif,hkx,path)
+    for node,row in zip(records,observed["requests"],strict=True):
+        assert (row["a"],row["b"])==(node.get("bodyA"),node.get("bodyB"))
+        assert node.find(row["source"]) is not None
+        for tag in ("linearLowerLimit","linearUpperLimit","angularLowerLimit","angularUpperLimit"):
+            assert row[tag]==[float(node.find(tag).get(k)) for k in "xyz"]
+    print(path.name,len(records),"joint declarations")
+with tempfile.TemporaryDirectory(dir=exe.parent) as tmp:
+    tmp=Path(tmp)
+    cfg=json.loads((Path(__file__).resolve().parents[2]/"main/application/morphbench.json").read_bytes())
+    rows=[dict(fit=True,chain="NPC Spine",parent="NPC Pelvis [Pelv]",
+               links=[dict(bone="NPC Spine [Spn0]",shapes=["Test & Example"],
+                           capsule=dict(p1=[1,2,3],p2=[4,5,6],radius=2.25))])]
+    job=tmp/"chains.json"
+    job.write_text(json.dumps(dict(rows=rows,config=cfg)))
+    xml=tmp/"joints.xml"
+    files=tmp/"files.json"
+    subprocess.run([exe,"export-fsmp",job,"--out",xml],check=True)
+    value=run("fsmp-frames",nif,hkx,xml)
+    assert len(value["joints"])==1 and value["joints"][0]["status"]=="ready"
+    assert value["requests"][0]["linearLowerLimit"]==cfg["smpLinearLowerLimit"]
+    envelope=value["joints"][0]["envelope"]
+    lines=envelope["lines"]
+    assert sum(l["kind"]=="linear_box" for l in lines)==12
+    assert sum(l["kind"]=="angular_glyph" for l in lines)==72
+    parent=rest["NPC Pelvis [Pelv]"]
+    for i,line in enumerate(lines[:3]):
+        for key,v in (("a","smpLinearLowerLimit"),("b","smpLinearUpperLimit")):
+            point=np.array([0.,0.,0.,1.])
+            point[i]=np.float32(cfg[v][i])
+            np.testing.assert_allclose(line[key],(parent@point)[:3],atol=1e-10,rtol=0)
+    subprocess.run([exe,"export-cbpc",job,"--out",files],check=True)
+    contacts=tmp/"contacts.txt"
+    contacts.write_text(json.loads(files.read_bytes())["CBPCollisionConfig.txt"])
+    sample,=run("cbpc",nif,contacts,"50")["contacts"]
+    assert sample["status"]=="resolved" and sample["local"]==[[1,2,3,2.25],[4,5,6,2.25]]
+    for bad in ("<system>", "<!DOCTYPE system><system/>", "<system><generic-constraint/></system>"):
+        xml.write_text(bad)
+        p=subprocess.run([exe,"fsmp-frames",nif,hkx,xml],capture_output=True)
+        assert p.returncode==1 and not p.stdout
+    print("Saved XML and TXT reloaded and projected")

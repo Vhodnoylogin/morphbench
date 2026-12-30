@@ -19,14 +19,16 @@ def name(value):
     return value
 
 
-def sparse(delta):
+def sparse(delta, indices=None):
     """Canonical order, one finite float32 vector per affected vertex."""
     with np.errstate(over="ignore"):
         data = np.asarray(delta, np.float32)
     if data.ndim != 2 or data.shape[1] != 3 or not np.isfinite(data).all():
         raise ValueError(t("fields.float32"))
-    indices = np.flatnonzero(data.any(axis=1))
-    return indices, data[indices]
+    rows = np.flatnonzero(data.any(axis=1))
+    if indices is None:
+        return rows, data[rows]
+    return (indices, data) if len(rows) == len(data) else (indices[rows], data[rows])
 
 
 def decode(count, indices, deltas):
@@ -41,13 +43,9 @@ def decode(count, indices, deltas):
 
 
 def dense(morph, count):
-    indices = morph.indices
-    if (indices.ndim != 1 or indices.dtype.kind not in "iu" or morph.offsets.shape != (len(indices), 3)
-            or (len(indices) and (indices.min() < 0 or indices.max() >= count))
-            or len(np.unique(indices)) != len(indices) or not np.isfinite(morph.offsets).all()):
-        raise ValueError(t("fields.offsets", shape=morph.shape_name, morph=morph.name))
+    indices, data_rows = morph.checked_rows(count)
     data = np.zeros((count, 3), dtype=float)
-    data[indices] = morph.offsets
+    data[indices] = data_rows
     return data
 
 
@@ -80,13 +78,13 @@ def preview_source(model, morphs):
         if not sh.vertex_count:
             continue
         shapes[s] = {**fingerprint(sh.verts, sh.tris), "block": sh.block}
-        fields[s] = []
-        for key, record in morphs.by_shape.get(s, {}).items():
-            ids = record.indices
-            if (ids.size and (ids.max() >= sh.vertex_count or ids.min() < 0
-                              or len(np.unique(ids)) != len(ids) or not np.isfinite(record.offsets).all())):
-                return None
-            fields[s].append(key)
+        values = morphs.by_shape.get(s, {})
+        try:
+            for record in values.values():
+                record.checked_rows(sh.vertex_count)
+        except ValueError:
+            return None
+        fields[s] = list(values)
     return {"identity": identity("built", source_id(model, morphs), shapes), "fields": fields}
 
 
@@ -133,15 +131,20 @@ class FieldEditor:
             return self._edits[shape, morph]
         return self.base[shape].get(morph)
 
-    def delta(self, shape, morph, *, source=False):
+    def _record(self, shape, morph, source):
         record = self._lookup(name(shape), name(morph), source)
         if record is None:
             raise ValueError(t("fields.field", shape=shape, morph=morph))
-        return dense(record, len(self.meshes[shape].points))
+        return record
+
+    def delta(self, shape, morph, *, source=False):
+        return dense(self._record(shape, morph, source), len(self.meshes[shape].points))
 
     def get(self, shape, morph, *, source=False):
-        indices, xyz = sparse(self.delta(shape, morph, source=source))
+        record = self._record(shape, morph, source)
         meta = self.identity["shapes"][shape]
+        indices, xyz = record.checked_rows(meta["vertices"])
+        indices, xyz = sparse(xyz, indices)
         return {"shape": shape, "morph": morph, "shapeBlock": meta["block"], "vertexCount": meta["vertices"],
                 "basis": self.identity["basis"], "space": "shape", "precision": "float32",
                 "topology": meta["topology"], "indices": indices.tolist(), "deltas": xyz.ravel().tolist()}
@@ -201,11 +204,11 @@ class FieldEditor:
     def _step(self, op):
         changes = self._plan(op)
         shape = op["shape"]
-        present = {n.casefold() for n in self.names(shape)}
+        create = op["op"] == "split" or "target" in op or op.get("create")
+        present = {n.casefold() for n in self.names(shape)} if create else ()
         for target, delta in changes.items():
-            if op["op"] == "split" or "target" in op or op.get("create"):
-                if target.casefold() in present:
-                    raise ValueError(t("fields.exists", target=target, shape=shape))
+            if target.casefold() in present:
+                raise ValueError(t("fields.exists", target=target, shape=shape))
             indices, values = sparse(delta)
             self._edits[shape, target] = Morph(target, shape, indices, values)
 
@@ -227,21 +230,19 @@ class FieldEditor:
         self._redo.clear()
         return self
 
-    def undo(self):
-        if not self._history:
+    def _restore(self, source, destination):
+        if not source:
             return False
-        prior, batch = self._history.pop()
-        self._redo.append((self._edits, batch))
-        self._edits = prior
+        state, batch = source.pop()
+        destination.append((self._edits, batch))
+        self._edits = state
         return True
 
+    def undo(self):
+        return self._restore(self._history, self._redo)
+
     def redo(self):
-        if not self._redo:
-            return False
-        following, batch = self._redo.pop()
-        self._history.append((self._edits, batch))
-        self._edits = following
-        return True
+        return self._restore(self._redo, self._history)
 
     def recipe(self):
         return copy.deepcopy({**self.identity, "operations": [op for _, batch in self._history for op in batch]})

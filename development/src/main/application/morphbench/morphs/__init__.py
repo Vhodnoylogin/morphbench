@@ -1,23 +1,7 @@
-"""Named morphs: vertex offsets kept under the name of a slider.
+"""Load named displacements from TRIP XYZ or FRTRI face files.
 
-TRIP stores body offsets as signed integers and a float multiplier. Decode its
-XYZ block here to retain even the smallest authored displacements. PyNifly
-reads the absolute face coordinates of FRTRI.
-
-Which of the two a file holds is decided by its first bytes, not by its name: both arrive
-as `.tri`, and a file that is neither is refused by its header instead of being mis-read.
-
-The two formats do not store the same thing, and that difference is levelled out here.
-TRIP already holds offsets - a vertex number and the shift applied to it. FRTRI holds whole
-vertex clouds, one per morph, and keeps the unmoved one under the name `Basis`; the offset
-is the difference against that cloud, and a shift shorter than `frtriEpsilon` is the file's
-own rounding rather than a movement, or every vertex of the mesh would count as moved.
-
-Two things here look like mistakes and are not. A morph that moves no vertex at all is kept
-rather than dropped: it is in the file, it takes a value and it reads back, so only a tool
-that shows it can tell its owner that the slider does nothing. And a vertex number past the
-end of the shape is clipped rather than raised on: it means the morph file was built against
-a different mesh, and falling over in the middle of a report is worse than a short answer.
+The file header determines the format. Empty sliders remain addressable.
+Reports clip larger meshes while editors require complete, unique rows.
 """
 from __future__ import annotations
 
@@ -29,57 +13,12 @@ from struct import error as StructError, unpack
 
 import numpy as np
 
-from ..common.mesh import triangle_key as _triangle_key, vector_lengths, vertex_rows
+from ..common.mesh import triangle_key as _triangle_key
+from .morph import Morph, _offset_rows
+from .slider_state import SliderState, select_preset_state
 from ..config import Config
 from ..common.environment import file_exists
 from ..common.i18n import t
-
-
-def select_preset_state(nif, tri, valid, prior, candidate):
-    """Publish the candidate only when every gate passes, else roll back to prior."""
-    return candidate if nif == tri == valid == 1 else prior
-
-
-class SliderState:
-    """Detached staging of the complete coefficient vector."""
-
-    @staticmethod
-    def stage(session, values, replace):
-        staged = {} if replace else session.sliders()
-        if not values:
-            return staged
-        session._require_morphs()
-        names = _unordered_names(session.morph_set, values)
-        for name, value in values.items():
-            if name not in names:
-                raise KeyError(t("core.noSlider", name=name))
-            try:
-                amount = float(value)
-            except (TypeError, ValueError, OverflowError):
-                raise ValueError(t("core.invalidSliderValue", name=name)) from None
-            if not math.isfinite(amount):
-                raise ValueError(t("core.invalidSliderValue", name=name))
-            with np.errstate(over="ignore"):
-                if not np.isfinite(np.float32(amount)):
-                    raise ValueError(t("core.sliderFloat", name=name))
-            if amount == 0:
-                staged.pop(name, None)
-            else:
-                staged[name] = amount
-        if staged and list(staged.items()) != list(session._sliders.items()):
-            try:
-                with np.errstate(over="raise", invalid="raise"):
-                    if any(not np.isfinite(session._deformed(shape, staged)).all()
-                           for shape in session.model.shape_names()):
-                        raise ValueError(t("core.sliderGeometry"))
-            except FloatingPointError:
-                raise ValueError(t("core.sliderGeometry")) from None
-        return staged
-
-    @staticmethod
-    def restore(session, values, nif, tri):
-        candidate = SliderState.stage(session, values, True)
-        return select_preset_state(nif, tri, 1, session._sliders, candidate)
 
 
 def _module(name: str, path: Path):
@@ -137,81 +76,6 @@ def _face_shape_name(stem, model, vertex_count, faces):
     if stem in matches:
         return stem
     return matches[0] if len(matches) == 1 else None
-
-
-def _offset_rows(indices: np.ndarray, count: int) -> slice | np.ndarray:
-    """Select matching index and offset rows. The usual full slice needs no copies."""
-    return indices < count if indices.size and indices.max() >= count else slice(None)
-
-
-class Morph:
-    """One slider on one shape of the mesh: which vertices it moves, and by how much."""
-
-    __slots__ = ("name", "shape_name", "indices", "offsets")
-
-    def __init__(self, name: str, shape_name: str,
-                 indices: np.ndarray, offsets: np.ndarray):
-        self.name = name
-        self.shape_name = shape_name
-        self.indices = indices
-        self.offsets = offsets
-
-    @property
-    def vertex_count(self) -> int:
-        return int(self.indices.shape[0])
-
-    @property
-    def is_empty(self) -> bool:
-        """An empty morph is a quiet breakage: it is in the file, it takes a value and
-        reads back by the same number - and yet it moves not a single vertex."""
-        return self.vertex_count == 0
-
-    def lengths(self, *, mask: np.ndarray | None = None) -> np.ndarray:
-        """Return Float64 lengths of all offsets or only those selected by a mask."""
-        if self.is_empty:
-            return np.zeros(0, dtype=np.float64)
-        offsets = self.offsets if mask is None else self.offsets[mask]
-        # Square in Float64 to preserve both ends of the Float32 input range.
-        return vector_lengths(offsets.astype(np.float64, copy=False))
-
-    @property
-    def max_shift(self) -> float:
-        lens = self.lengths()
-        return float(lens.max()) if lens.size else 0.0
-
-    @property
-    def mean_shift(self) -> float:
-        lens = self.lengths()
-        return float(lens.mean()) if lens.size else 0.0
-
-    def apply(self, verts: np.ndarray, amount: float = 1.0) -> np.ndarray:
-        """A new cloud of vertices; the one passed in is left alone."""
-        if self.is_empty or amount == 0.0:
-            return verts
-        out = verts.copy()
-        self.accumulate(out, amount)
-        return out
-
-    def accumulate(self, out: np.ndarray, amount: float) -> None:
-        """Add offsets to a caller-owned buffer, clipping larger source meshes."""
-        if self.is_empty or amount == 0.0:
-            return
-        rows = _offset_rows(self.indices, len(out))
-        indices = self.indices[rows]
-        # Gather before writing so a repeated index still uses the last offset.
-        moved = vertex_rows(out, indices)
-        moved += self.offsets[rows] * np.float32(amount)
-        out[indices] = moved
-
-    def region(self, shape) -> tuple[np.ndarray, np.ndarray] | None:
-        """Whereabouts on the body the vertices this morph moves lie."""
-        if self.is_empty:
-            return None
-        return shape.bounds(self.indices)
-
-    def __repr__(self) -> str:
-        return "Morph(%r/%r, vertices=%d, max=%.2f)" % (
-            self.shape_name, self.name, self.vertex_count, self.max_shift)
 
 
 def _trip_xyz(file, path):

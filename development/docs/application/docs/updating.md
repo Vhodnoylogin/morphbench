@@ -2,11 +2,9 @@
 
 Русская версия — [updating.ru.md](updating.ru.md).
 
-A first installation needs **Application** and **Morphbench Launcher v3**.
-Their versions are independent. Application accepts Runtime API 1 / CPython 3.12 Windows
-x64 compatibility and verifies each Runtime inventory separately. Launcher v3 needs the
-host-protocol-1 adapter introduced in Application 0.8.7. Its minimal EXE starts bundled
-Python; Application owns the window and server. No separate Python or Blender is needed.
+Install **Application** and **Launcher v4** for a new setup. This includes Python 3.15
+for Windows x64, NumPy, Pillow and PyNifly. If you have Launcher v3, the Application
+also runs on its bundled Python 3.12. You do not need a separate Python or Blender installation.
 
 The separate Application ZIP lets you update the tool without downloading the Runtime again.
 
@@ -16,8 +14,8 @@ For a new installation, extract the Windows x64 `.7z` from the [latest release](
 Copy `Morphbench` from `root` to a writable directory. Start
 `Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
 executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-With Launcher v3 already installed, download just the Application ZIP.
+[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
+With Launcher v3 or v4 installed, you can update just the Application.
 
 ### Separate ZIPs
 
@@ -50,16 +48,13 @@ Manual installations work without Root Builder. Keep the program outside `Data`.
 See [install-layout.md](install-layout.md) for layout details and automatic App discovery
 when Launcher is in a physical mod source and App/plugins are deployed in the game root.
 
-## Upgrade an existing Launcher to v3
+## Updating Launcher to v4
 
-**Update Application before installing Launcher v3**, which requires Application 0.8.7 or newer. Application 0.8.6 lacks
-its host adapter. Stop the server/window, update App using the installed v1/v2 Python,
-then replace only the `launcher` folder with a clean v3 folder, retaining
-`morphbench.launcher.json`. Keep `app/morphbench.json` and the entire `plugins` directory.
-Do not merge obsolete native files into the new Launcher. Application 0.8.7 retains
-v1/v2 adapters, so upgrading App first is supported. From App 0.8.5 use the newly
-extracted updater; see [exact transition steps](install-layout.md). Root Builder users
-update persistent mod sources and preserve state before rebuilding deployment.
+**Update Application to 0.14.0 first.** Use the new Application ZIP's `app/update.py`
+with the installed Launcher's Python. Keep a rollback copy. Then replace the entire
+`launcher` folder and restore only the old `morphbench.launcher.json`, if present.
+Keep `app/morphbench.json` and the complete `plugins` directory. Root Builder users
+should update the persistent mod sources. For early releases, see [migration](install-layout.md).
 
 ## Update Application
 

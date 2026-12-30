@@ -4,12 +4,12 @@ For a new installation, extract the Windows x64 `.7z` from the [latest release](
 Copy `Morphbench` from `root` to a writable directory. Start
 `Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
 executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-With Launcher v3 already installed, download just the Application ZIP.
+[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
+With Launcher v3 or v4 installed, you can update just the Application.
 
 ## Installing separate components
 
-Application uses a structured layout with Morphbench Launcher v3.
+Application uses a structured layout with Morphbench Launcher v4.
 The versions are independent, and Application retains the released v1/v2 adapters.
 To move an existing flat 0.8.0 installation to the structured layout, use a fresh folder.
 
@@ -47,7 +47,7 @@ does not deploy root files. Manual/external installations need no Root Builder.
 Both packages include the same small Python entry shim and launcher translations. This
 deliberate overlap also lets the Launcher run from its physical MO2 mod directory while
 Application is deployed elsewhere. These files are App-owned. Each published Runtime
-inventory is immutable. Launcher v3 has its own native identity; antivirus or moderator
+inventory is immutable. Launcher v4 has its own native identity; antivirus or moderator
 approval is not implied.
 
 The shim honors an explicit absolute `MORPHBENCH_APP`, then looks for sibling `../app`.
@@ -64,7 +64,7 @@ not reliably forward those arguments. A source EXE can still open the normal lau
 
 The EXE retains the existing user flags: `--start` and `--root` retain their meaning.
 `MORPHBENCH_APP` is a process environment override for ambiguous installations.
-Application owns the window, options, discovery and server. The native v3 host only
+Application owns the window, options, discovery and server. The native v4 host only
 starts its bundled Python/shim, waits and returns the exit code. Startup checks the
 Runtime API/ABI, requested host protocol, every Runtime hash and the bundled interpreter.
 Compatible Runtime versions do not require an Application rebuild.
@@ -97,17 +97,13 @@ default or deliberately retain a custom path. As before, a relative custom path 
 to the process working directory (normally `launcher` when started by the EXE); use an absolute
 path to keep an external registry unambiguous. No installation is automatically moved or reset.
 
-## Upgrade from Application 0.8.6 / Launcher v2 to v3
+## Moving to Launcher v4
 
-Application 0.8.6 cannot drive the minimal v3 host. Stop the server and close Launcher.
-**Update Application first** using the check/update commands above with the installed v2 Python.
-Launcher v3 requires Application 0.8.7 or newer, and Application 0.12.0 also works with v2.
-Keep a rollback copy, replace the old `launcher` folder with the clean v3 folder,
-and copy back only
-`morphbench.launcher.json` if present. Leave `app/morphbench.json` and `plugins` intact;
-do not merge old native or developer files into v3. Then launch and verify your state.
-With Root Builder, preserve state and update persistent mod sources before rebuilding.
-A fresh folder containing both packages and copied user state is also supported.
+Follow the [Application update](updating.md) first. Launcher v4 requires Application 0.14.0.
+Close the server and launcher. Keep a rollback copy. Replace the entire `launcher` directory
+and restore only `morphbench.launcher.json` from the old one, if present. Retain `app/morphbench.json`
+and the entire `plugins` directory. With Root Builder, update the persistent mod sources
+before deploying. You can also keep Launcher v3.
 
 ## First upgrade from Application 0.8.5 / Launcher v1
 
@@ -121,10 +117,10 @@ ZIP into a temporary folder. Use its **new** updater with the old bundled Python
 
 The old 0.8.5 updater cannot read schema 2. The new updater can read the old installation
 and removes obsolete inventoried App files transactionally while preserving settings/plugins.
-Update Application first. Application 0.12.0 retains the v1 adapter. Then replace the `launcher` folder
-with clean v3 as described above, retaining only your launcher state
+Update Application first. Application 0.14.0 retains the v1 adapter. Then replace the `launcher` folder
+with clean v4 as described above, retaining only your launcher state
 (`morphbench.launcher.json`) if present. Keep any older custom state filename in the
-rollback copy until verified. Do not merge old native/developer files into v3.
+rollback copy until verified. Do not merge old native/developer files into v4.
 Historically, Application 0.8.6 introduced the schema-2/v2 transition; no intermediate
 0.8.6/v2 installation is required for this upgrade.
 

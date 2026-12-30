@@ -19,7 +19,7 @@ with their own previews.
 
 Run source examples from `development/src/main/application/`. In a structured installation,
 run them from `Morphbench`, replacing `python mb.py` with
-`.\launcher\python\python.exe .\launcher\mb.py`.
+`python app/mb.py` (or `.\launcher\python\python.exe .\launcher\mb.py` with Launcher v3).
 
 ```text
 python mb.py serve --no-browser --root <mesh-folder>

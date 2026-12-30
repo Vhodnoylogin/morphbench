@@ -1,8 +1,7 @@
 # morphbench
 
-Release packages use **Morphbench/launcher**, **Morphbench/app** and
-**Morphbench/plugins**, with a `root/` archive envelope for optional MO2 Root Builder.
-Existing flat installations remain supported. See [installation and migration](docs/install-layout.md).
+Run `python app/mb.py` from the extracted `Morphbench` directory.
+[Install or migrate](docs/install-layout.md) · [Update](docs/updating.md)
 
 A workbench for meshes and named morphs of Skyrim, outside the game. It opens a `.nif`, reads the
 sliders from the `.tri` beside it, applies any set of values, and answers in numbers: what this
@@ -50,73 +49,27 @@ and offsets after Zap. Runtime culling and collisions still require in-game obse
 
 ## What it needs
 
-For a new installation, extract the Windows x64 `.7z` from the [latest release](https://github.com/Vhodnoylogin/morphbench/releases/latest).
-Copy `Morphbench` from `root` to a writable directory. Start
-`Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
-executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
-With Launcher v3 or v4 installed, you can update just the Application.
-Application contains the workbench's Python, browser assets, translations and documentation;
-Launcher contains the separately versioned native Runtime (`runtime-4-win64`). Their versions are independent.
-Launcher v4 only starts bundled Python; the window, options, discovery and server lifecycle
-are updateable Application code. This keeps ordinary fixes out of the native package.
+For a first installation, use the [Windows x64 archive](https://github.com/Vhodnoylogin/morphbench/releases/latest)
+with installed CPython 3.12–3.15 x64. The [quick start](docs/quickstart.md)
+covers private packages, MO2, and the optional Launcher v3 for previous installations.
 
-Both individual ZIPs start at `root/Morphbench/`. Copy their `Morphbench` folders into one
-writable tools folder or the game root and merge them.
-Run `Morphbench/launcher/morphbench.exe`.
-The result has `launcher/`, `app/` and `plugins/` under one `Morphbench` directory.
-Do not copy the literal `root` folder into the game or place its contents in `Data`.
+| Component | Used for |
+|---|---|
+| NumPy | Mesh and morph computations |
+| Pillow | PNG rendering and image sheets |
+| PyNifly and NiflyDLL | NIF, face TRI and HKX support. Included in the Windows 7z |
+| Web browser | Interactive viewer on localhost |
 
-For installation through MO2, optionally use
-[Kezyma's Root Builder](https://www.nexusmods.com/skyrimspecialedition/mods/31720).
-Install both ZIPs as separate enabled mods, keeping `root/Morphbench` and giving
-Application higher priority than Launcher.
-Build the root deployment. Register the deployed
-`Morphbench/launcher/morphbench.exe` in MO2. A manual external installation also works
-through MO2 and does not require Root Builder.
-
-To upgrade, use the **new**
-[updater from the Application ZIP](docs/updating.md). Older path checks reject
-the new subdirectories. Close the server and launcher before updating.
-
-The updater preserves native Runtime, settings and plugins. With Root Builder, sync state
-back to persistent mod sources before clearing deployment and update those sources,
-then rebuild. See [installation, updates and recovery](docs/updating.md) for exact steps.
-Existing flat installations remain supported; cross-layout in-place updates are refused.
-Migrate into a new folder and copy your settings/plugins as described there.
-
-The split avoids reuploading unchanged native binaries and repeating their quarantine review
-for each Application update. The new archive envelope changes its ZIP hash. Each upload
-remains subject to Nexus security checks; the split does not guarantee antivirus approval
-or a review exemption.
-
-Blender is not bundled or needed: morphbench never touches `bpy`; it uses PyNifly's folder,
-which normally happens to live among Blender's add-ons. The legacy full archive remains a
-supported build format.
-
-**From the sources**, in a working copy, you supply those yourself:
-
-| What | Why | Without it |
-|---|---|---|
-| Python 3.12 / 3.15 | the workbench is written in it | nothing runs |
-| `numpy` | all the arithmetic over vertices | nothing runs |
-| `pillow` | writing frames to PNG | `render` and `sheet` stop; the browser page still works |
-| **PyNifly** add-on folder | NIF, face TRI and HKX containers | no file can be opened |
-| .NET Framework 4 (`csc.exe`, stock on Windows) | building `morphbench.exe` | the command line still works; MO2 has no entry point |
-
-For source runs, point `pynifly` in `morphbench.json` at the folder containing PyNifly
-and its matching NiflyDLL. Discovery in the Blender add-on directory is also supported.
-Morphbench reads BodySlide TRIP directly to retain nonzero offsets below 0.0001 units.
-
-Launcher v3 and v4 use host protocol 1. The v1 and v2 adapters remain available.
-Before moving to v4, update the Application using the updater from its new ZIP.
-See [installation and migration](docs/install-layout.md).
+The Application ZIP is an update. It reuses the NIF reader in your installation.
+For a source checkout set `pynifly` in `morphbench.json` to the PyNifly directory
+with its matching DLL, or use the add-on discovered in Blender's add-ons folder.
+The TRIP reader in MorphBench retains all nonzero offsets, including those below 0.0001 units.
 
 ## Starting it
 
-Run `python mb.py ...` from `development/src/main/application/`. In a structured release,
-run `.\launcher\python\python.exe .\launcher\mb.py ...` from `Morphbench` instead.
-A first look at a mesh from sources:
+Run the examples in `Morphbench/app` or `development/src/main/application/`.
+In a Launcher v3 installation you can also run `.\launcher\python\python.exe .\launcher\mb.py`
+from `Morphbench`. To inspect a mesh, run
 
 ```
 python mb.py summary body.nif
@@ -150,31 +103,11 @@ build in one tree — and that merged view exists **only inside processes MO2 st
 (usvfs, its virtual file system). A program started any other way sees the bare `Data` on disk,
 where the meshes of the build simply are not.
 
-So to look at the build's meshes, morphbench has to be launched **by** MO2. That is what
-`morphbench.exe` is for: it starts bundled Python with MO2 filesystem access. Application
-shows the window with server state, browse root and Start/Stop/Open buttons, and owns the
-server in that same Python process. The window and HTTP clients use the same workbench.
-The native EXE only forwards arguments, waits and returns the exit code.
-
-1. A release already includes the window. From sources, build it once with
-   `development\tools\release-build\build.cmd` from the checkout root. Output is
-   `target/launcher/morphbench.exe`.
-2. In MO2, add an executable: use the release's `Morphbench/launcher/morphbench.exe`;
-   `--start` raises the server and opens the page. "Start in" is not needed for a release.
-   For a source build, stage the pinned Runtime's `python/` and `vendor/` plus the
-   Application-owned `development/src/main/launcher/mb.py` beside `target/launcher/morphbench.exe`.
-   Set `MORPHBENCH_APP` to absolute `<checkout>/development/src/main/application`; a bare v4 EXE does not
-   discover system Python. See [building](docs/building.md).
-3. Run that entry from MO2. The window reports whether it is under MO2, and the page will not step
-   outside `Data`.
-
-**The window is a convenience, not a condition.** MO2 launches executables rather than scripts,
-which is the only reason it exists - but `python.exe` is an executable too. An entry whose
-**Binary** is `<path to Morphbench>\launcher\python\python.exe` and whose **Arguments** are
-`mb.py serve` does the same job: MO2 injects usvfs into it exactly the same way, and the server
-sees the same merged `Data`. Set **Start in** to `Morphbench/launcher` for that variant. Anyone
-who would rather not run an unsigned binary downloaded from the internet can work this way and
-lose nothing but the buttons.
+Register your installed `python.exe` as an MO2 executable. Use the full quoted path to
+`app\mb.py` followed by `serve` as arguments. Launching this entry through MO2
+provides the virtual filesystem. The [installation guide](docs/install-layout.md)
+includes a way to check what the process sees. The optional Launcher v3 also
+provides a separate window with Start, Stop and Open controls.
 
 Outside MO2 there is no default browse root and you name the folder yourself — on the page, with
 `--root`, or in `catalogRoot`. That is deliberate: a guessed root is how you end up browsing the
@@ -234,12 +167,11 @@ The module, browser, launcher and test directories each carry a short README
 in both languages explaining their layer boundary. Generated output is not committed;
 authoritative binary source resources require their origin, licence and role.
 
-An installed structured release retains Runtime and the entry shim in `Morphbench/launcher`,
-the workbench and this guide in `Morphbench/app`, and installed plugins in `Morphbench/plugins`.
-Its documents remain under `app/docs/`, and browser asset routes remain `/web/*`.
-`launcher/runtime-manifest.json` identifies Runtime files; `application-manifest.json`
-identifies App ownership and its required Runtime. Application updates preserve settings,
-launcher state, plugins and unknown user files. Old flat installations remain supported.
+The application and its guides live in `app`, browser plugins in `plugins`.
+The Windows distribution also supplies `vendor/io_scene_nifly` and `requirements.txt`.
+`application-manifest.json` tracks owned files, including the shim for older installations.
+A separately installed Launcher v3 retains its own `launcher/runtime-manifest.json`.
+Updates preserve settings, plugins and other user files.
 Source checkouts use the source layout above without requiring release manifests.
 
 The line between the core and the presenters is hard, and there is a way to check it: if an action
@@ -250,18 +182,10 @@ be driven without a window can be driven by a script, with no person and no scre
 
 ## Licence
 
-morphbench is under the **GNU GPL version 3**. The full `LICENSE` file is included at the
-application root and in the [source repository](https://github.com/Vhodnoylogin/morphbench/blob/main/LICENSE). The choice
-was not free: morphs are read and written by PyNifly's modules, which carry a GPL-3 block, and a
-program that includes them is bound by the same licence when it is handed on.
-
-For anyone who wants to use it, the terms are the friendly ones. Use it for anything, including
-your own mods. Change it, for yourself or for everyone. Hand it on — with the source, under the
-same licence, with the copyright notices kept. What goes inside the release archive is decided by
-licence and not by convenience: PyNifly is GPL-3 like us, `numpy` is BSD-3, `pillow` is MIT-CMU,
-Python is PSF. Full archives generate `THIRD-PARTY.md` from `dependencies.json`.
-The split Runtime carries these notices as `RUNTIME-THIRD-PARTY.md`, alongside the
-dependency statement `runtime-dependencies.json` and the bundled licence files.
+See [GNU GPL version 3](https://github.com/Vhodnoylogin/morphbench/blob/main/LICENSE)
+and the copy in `app/LICENSE`. The packaged `app/dependencies.json` records third-party
+origins. The Windows archive includes `vendor/io_scene_nifly/NATIVE-LICENSES.txt`.
+The [build guide](docs/building.md) identifies the corresponding source archives.
 
 ## Documents
 

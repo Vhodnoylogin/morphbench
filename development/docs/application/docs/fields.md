@@ -87,6 +87,8 @@ python mb.py fields "D:\Example\meshes\body_1.nif" --tri "D:\Example\meshes\body
 
 The Python example saves the elbow recipe. Adjust its axis to your model.
 
+For a script outside MorphBench, [set the Python import paths](install-layout.md#python-api).
+
 ```python
 import json
 from morphbench import MorphBench

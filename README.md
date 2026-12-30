@@ -8,14 +8,17 @@ compare a joint with its animation reference pose.
 
 ## Install or update
 
-**First installation.** Download the Windows x64 `.7z` from the latest release.
-Extract `root/Morphbench` to a writable location outside `Data`. The archive
-includes the launcher, Python and the required libraries. Start `Morphbench/launcher/morphbench.exe`.
-To see the files supplied by your mod list, [run it through MO2](development/docs/application/docs/install-layout.md).
+**First installation.** Extract `root/Morphbench` from the Windows x64 `.7z` to a
+writable folder outside `Data`. In `Morphbench`, use your installed 64-bit CPython
+(3.12–3.15). Run `python app/mb.py` to open the viewer. If your Python needs
+NumPy or Pillow, install them locally with
+`python -m pip install --target packages -r requirements.txt` and try again.
+[Running through MO2](development/docs/application/docs/install-layout.md) lets the
+viewer see the files supplied by your mods.
 
-**Update.** If you have a compatible launcher, download the Application ZIP.
-Close the launcher and server, then run `app/update.py` from the newly extracted ZIP
-against your installation. [See how to keep your settings and plugins](development/docs/application/docs/updating.md).
+**Update.** Use the Application ZIP and its updater to keep settings and plugins.
+[Existing installations with Launcher v3](development/docs/application/docs/updating.md)
+can keep using their launcher.
 
 ## Working with models
 
@@ -46,7 +49,7 @@ the models, measurements and limits of each comparison.
 |---|---|
 | [development/src/main/application/](development/src/main/application/) | Python, web interface, translations and resources |
 | [MorphBench modules](development/src/main/application/morphbench/README.md) | Shared tools, morphs, Havok, CBPC, FSMP, plugins and GUI |
-| [development/src/main/launcher/](development/src/main/launcher/) | native host and Python bootstrap |
+| [development/src/main/launcher/](development/src/main/launcher/) | optional Launcher v3 host and compatibility shim |
 | [development/src/test/](development/src/test/README.md) | automated checks, reusable fixtures and game-test instructions |
 | `target/` | ignored build trees, generated icons, packages and reports |
 | `development/tools/release-build/` | build and packaging scripts |

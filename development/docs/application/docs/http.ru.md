@@ -19,7 +19,7 @@ English: [http.md](http.md).
 
 В исходниках запускайте примеры из `development/src/main/application/`. В установленном
 комплекте работайте из папки `Morphbench` и заменяйте `python mb.py` на
-`.\launcher\python\python.exe .\launcher\mb.py`.
+`python app/mb.py` (Launcher v3 — `.\launcher\python\python.exe .\launcher\mb.py`).
 
 ```text
 python mb.py serve --no-browser --root <папка-мешей>

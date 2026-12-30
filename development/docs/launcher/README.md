@@ -1,11 +1,11 @@
-# `launcher/` — stable entry point for Mod Organizer 2
+# Optional Launcher v3 compatibility
 
 Русская версия — [README.ru.md](README.ru.md).
 
-MO2 injects its filesystem into executables and their children. Launcher
-v4 only starts bundled Python, waits and returns its exit code: one class, two methods.
-The window, translations, options, settings, discovery, diagnostics, HTTP and server
-ownership are updateable Application code.
+Start the application directly with `python app/mb.py` using the installed interpreter.
+Register that interpreter in MO2 to use its virtual filesystem. Launcher v3 provides
+an alternate entry point with its own fixed Python. Application code owns the
+window, options, discovery, diagnostics, HTTP and server lifetime.
 
 | File | Responsibility |
 |---|---|
@@ -30,8 +30,8 @@ WebServer/ServerLink. `morphbench/gui/launcher_window.py` owns stdlib Win32 cont
 a serialized worker/parent watch. Closing stops only the session's in-process server.
 See [protocol and migration](../application/docs/launcher-protocol.md).
 
-Keep published v1–v3 runtimes unchanged. Install Application 0.14.0 before switching
-to Launcher v4. Application updates can change window behavior and launch policy.
+Keep the v1–v3 releases intact. The release builder checks the original v3 archive
+against `runtime-lock.json` before including it as a separate download.
 
 ## Build and source development
 
@@ -42,6 +42,4 @@ development/src/main/launcher/mb.py beside it, and set MORPHBENCH_APP to absolut
 A bare EXE without its bundled interpreter is deliberately not runnable. Never modify
 an installed/published Runtime for source development.
 
-The source CLI still runs directly with system Python. An MO2 entry using bundled
-python/python.exe with `mb.py serve` also remains supported: the EXE adds convenience,
-not exclusive tool capabilities. See [building](../application/docs/building.md).
+See the [build guide](../application/docs/building.md).

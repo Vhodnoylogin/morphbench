@@ -22,6 +22,8 @@ No source NIF, flags or installed assets are changed by either inspection policy
 For source use, put `development/src/main/application/` on Python's module search path or run Python from that
 directory. The installed package remains `app/morphbench/`; the facade import is unchanged.
 
+For a script outside MorphBench, [set the Python import paths](install-layout.md#python-api).
+
 ```python
 from morphbench import MorphBench
 

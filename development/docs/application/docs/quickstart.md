@@ -13,61 +13,29 @@ mean physically is in [physics.md](physics.md); the whole tool at a glance is in
 
 ## What you need
 
-For a new installation, extract the Windows x64 `.7z` from the [latest release](https://github.com/Vhodnoylogin/morphbench/releases/latest).
-Copy `Morphbench` from `root` to a writable directory. Start
-`Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
-executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
-With Launcher v3 or v4 installed, you can update just the Application.
+Download the Windows x64 `.7z` from [Releases](https://github.com/Vhodnoylogin/morphbench/releases/latest).
+Copy `Morphbench` from inside `root` to a writable folder outside the game's `Data`.
+The archive includes the NIF library. Use a 64-bit installation of CPython 3.12–3.15 on Windows.
+In the extracted `Morphbench` directory, run
 
-### Split installation
+```powershell
+python app/mb.py
+```
 
-Launcher provides the pinned Runtime (`runtime-4-win64`), including Python 3.15, NumPy,
-Pillow and PyNifly; no separate Python or Blender is needed. Application provides the
-workbench, browser, documentation and updater. Launcher and Application versions are independent.
+The browser opens at a local address. Keep the terminal running. Use Ctrl+C in that
+terminal or `python app/mb.py serve --stop` from a second terminal to stop the server.
 
-Both ZIPs start at `root/Morphbench/`. For manual installation, merge their `Morphbench`
-folders into one writable tools directory or the game root, then run
-`Morphbench/launcher/morphbench.exe`. Do not put the literal `root` folder in the game or
-place these files under Data. The installation contains `launcher/`, `app/` and `plugins/`.
+If NumPy or Pillow is missing, install the pinned wheels into a private directory with the same Python.
 
-For MO2 installation, use optional [Kezyma's Root Builder](https://www.nexusmods.com/skyrimspecialedition/mods/31720).
-Install both ZIPs as separate enabled mods with their `root/Morphbench` tree intact.
-Give Application higher priority than Launcher, build the root deployment, and register
-`Morphbench/launcher/morphbench.exe` from the deployed game root as an MO2 executable.
-A manual/external installation can also run through MO2 without Root Builder. Ordinary
-Data VFS alone does not deploy root files.
+```powershell
+python -m pip install --target packages -r requirements.txt
+python app/mb.py
+```
 
-For upgrades from 0.9.x, 0.10.0, RC1 or RC2 use the **new**
-[updater from the Application ZIP](updating.md). Older path checks reject
-the new subdirectories. Close the server and launcher before updating.
-
-With Root Builder, sync settings/plugins back to persistent mod sources before clearing
-deployment and update those sources before rebuilding. The updater preserves settings/plugins
-and native Runtime. Existing flat installations remain supported but cannot accept a structured
-update in place. See [installation, migration and recovery](updating.md).
-
-For a source checkout, install Python 3.12 or 3.15, NumPy and PyNifly yourself; pillow is needed for
-PNG output (`render`, `sheet`). Production source is in `development/src/main/application/`. From the checkout
-root, build the optional launcher with `development/tools/release-build/build.cmd`; output is
-`target/launcher/morphbench.exe`.
-
-**PyNifly is not optional, and it is not ours.** It is the only reader of NIF and TRI here; the
-workbench has no parsers of its own for these formats and must not grow any, because a second
-reading of a format is one that can quietly drift away from the first. From a source checkout it is
-looked for at `%APPDATA%\Blender Foundation\Blender\<version>\scripts\addons\io_scene_nifly`; if it
-lives somewhere else, name the folder with the `pynifly` key in `morphbench.json`. When it is not
-found at all, the answer is plain: *PyNifly add-on not found; name its folder with the pynifly key*.
-**Blender itself is not needed** — `bpy` is never imported, only the add-on folder is read; that
-folder simply tends to live among Blender's add-ons.
-
-In a manifested split installation, `morphbench.exe` validates and uses the bundled
-`launcher\python\python.exe`. An environment or settings override must resolve to that exact bundled
-path; another interpreter is refused. Nothing needs to be set for a normal release installation.
-
-For a source checkout, the launcher looks for Python in this order: `MORPHBENCH_PYTHON`, the
-`python` key in `morphbench.json`, a local `python\` folder, `PATH`, the registry and `py.exe`.
-Interpreter overrides are for source checkouts; a split release keeps its pinned Runtime.
+This command leaves other Python projects alone. Use a fresh `packages` folder when
+switching Python minor versions. MorphBench performs no automatic downloads.
+The [installation guide](install-layout.md) covers MO2 and the optional Launcher v3.
+For application-only updates, use the [update guide](updating.md).
 
 ## Opening a mesh
 
@@ -77,8 +45,8 @@ Run commands that use `mb.py` from `development/src/main/application/`.
 python mb.py summary "meshes\actors\character\character assets\femalebody_1.nif"
 ```
 
-From a structured release's `Morphbench` directory, replace `python mb.py` with
-`.\launcher\python\python.exe .\launcher\mb.py`; the rest of each command is unchanged.
+From `Morphbench` replace `python mb.py` with `python app/mb.py`.
+On Launcher v3, the alternate command is `.\launcher\python\python.exe .\launcher\mb.py`.
 
 Four lines come back, and they are worth reading slowly the first time:
 
@@ -144,82 +112,20 @@ See the [page guide](page.md).
 
 ## Running it from Mod Organizer 2
 
-Under MO2 the mods are merged into one game `Data` by usvfs, and **only a process MO2 started
-itself sees that merged Data**. The meshes of the build are there and nowhere else, so the tool has
-to be launched from MO2 — and MO2 launches executables, not scripts. That is the whole reason
-`morphbench.exe` exists: started from MO2 it brings up `python mb.py serve` as its own child, and
-that child sees Data with every mod in it.
+Add a [Python entry in MO2](install-layout.md#mod-organizer-2) to see the merged `Data`.
+Stop an earlier session started outside MO2 before using this entry. Choose the
+intended profile, run the entry, then check for a mesh unique to that profile.
+You can use the `env` command with the same executable to inspect the detected environment.
 
-1. From a source checkout, build the window once. Nothing to install: `csc.exe` of .NET Framework 4
-   ships with Windows, and output is `target/launcher/morphbench.exe`. In a release archive it is already
-   there — skip this step. Details and the icon: [building.md](building.md).
+The examples below use the extracted `Morphbench` directory.
 
-```
-development\tools\release-build\build.cmd
-```
-
-2. In MO2 open the executables list (the gears button), add an entry, and set **Binary** to
-   `<path to Morphbench>\launcher\morphbench.exe` from a release. Put `--start` in
-   **Arguments** to start and open the server; "Start in" can stay empty for a release.
-   For the source-built `target/launcher/morphbench.exe`, pass the absolute
-   `<checkout>/development/src/main/application` folder before `--start`, or set `MORPHBENCH_HOME` to that folder.
-
-3. Run that entry from MO2. The window's status line should say it is under MO2 and show the
-   game's `Data` as the browse root. A server brought up from there sees the meshes of every mod,
-   and the page will not let you step outside `Data`. A server that was brought up *outside* MO2 is
-   recognised and the window offers to stop it — it cannot see the build's meshes, and silently
-   using it would be the worst of the possible outcomes.
-
-**The window is a convenience, not a condition.** MO2 launches executables rather than scripts,
-which is the only reason it exists - but `python.exe` is an executable too. An entry whose
-**Binary** is `<path to Morphbench>\launcher\python\python.exe` and whose **Arguments** are
-`mb.py serve` does the same job: MO2 injects usvfs into it exactly the same way, and the server
-sees the same merged `Data`. Set **Start in** to `Morphbench/launcher` for that variant. Anyone
-who would rather not run an unsigned binary downloaded from the internet can work this way and
-lose nothing but the buttons.
-
-Without MO2 you can check the same thing from the command line, which answers `under MO2: no` and
-lists the games it found in the registry:
-
-```
-python mb.py env
+```powershell
+python app/mb.py env
+python app/mb.py serve --status
+python app/mb.py serve --stop
 ```
 
-**Bringing the server up is idempotent, on purpose.** The command `serve`, the window's *bring up*
-button and `morphbench.exe --start` all do the same thing however many times they are repeated: no
-server at this address — start one; one already there — hand it the browse root and open the page.
-A port held by some other program is refused in words, not by crashing. Nobody, human or program,
-has to remember whether a server is already running.
-
-```
-python mb.py serve
-```
-
-```
-python mb.py serve --status
-```
-
-```
-python mb.py serve --stop
-```
-
-The window computes nothing of its own: every button is one of those same calls. Its status line
-says whether a server is up and who owns it, whether the window and the server are under MO2, what
-the browse root is and how many meshes lie under it. The **browse root** field with its `…` and
-*Apply* changes the folder of a running server at once and is remembered in
-`morphbench.launcher.json` beside the exe — under MO2 the root is always the game's `Data` and is
-not asked about. A server the window started stops with the window; somebody else's is left alone.
-
-Use `--root <folder>` to choose the browse root for one run. With a separate launcher,
-pass the path to the `app` directory as an argument or set `MORPHBENCH_HOME` to that path.
-The standard installation finds `app` next to `launcher` automatically.
-
-With Launcher v4, `.\launcher\morphbench.exe --diag` writes protocol versions, environment
-and server status to `launcher/morphbench.diag.json` without opening a window.
-For a PNG, choose the mesh explicitly with [render](cli.md).
-
-The v4 window watches the native host process. Closing the window stops a server
-it started. A separately started server stays running.
+With Launcher v3, `.\launcher\morphbench.exe --diag` also runs launch diagnostics.
 
 ## Outside MO2: name the browse root yourself
 
@@ -244,7 +150,6 @@ always be seen.
 |---|---|---|
 | `language` | `auto` for the machine's language, or a folder of `locale\` | `auto` |
 | `pynifly` | the PyNifly add-on folder, when it is not where it usually is | empty |
-| `python` | path to `python.exe` for `morphbench.exe` when it cannot find one | not written |
 | `catalogRoot`, `catalogSubdirs` | the browse root outside MO2, and which subfolders to search | empty, `["meshes"]` |
 | `serveHost`, `servePort` | where the page is served | `127.0.0.1`, `8767` |
 | `baseShape` | the name of the skin — the shape other layers are expected to follow | `body` |

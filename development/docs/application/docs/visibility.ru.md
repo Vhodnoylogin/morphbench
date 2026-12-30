@@ -22,6 +22,8 @@ Morphbench хранит локальный флаг `NiAVHidden` выбранн�
 Для исходников добавьте `development/src/main/application/` в путь поиска модулей Python либо запускайте Python
 из этой папки. Установленный пакет остаётся в `app/morphbench/`; импорт фасада не меняется.
 
+Для внешнего скрипта [задайте пути импорта Python](install-layout.ru.md#python-api).
+
 ```python
 from morphbench import MorphBench
 

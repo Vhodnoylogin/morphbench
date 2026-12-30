@@ -87,6 +87,8 @@ python mb.py fields "D:\Example\meshes\body_1.nif" --tri "D:\Example\meshes\body
 
 Пример на Python сохраняет рецепт для локтя. Выберите координаты оси на своей модели.
 
+Для внешнего скрипта [задайте пути импорта Python](install-layout.ru.md#python-api).
+
 ```python
 import json
 from morphbench import MorphBench

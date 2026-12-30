@@ -20,7 +20,7 @@ from .capsule_index import CapsuleIndexError, check_index
 from ...config import Config
 from ...common.environment import file_sha256, same_file
 from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
-from ...common.nif_source import NifSource, load_nifly, open_nif
+from ...common.nif_source import NifSource
 from ...common.i18n import t
 from ...common.nifpatch import NifPatch
 from .ragdoll import RagdollMap
@@ -736,8 +736,7 @@ class ColliderSet:
         if same_file(path, self.path):
             raise ValueError(t("colliders.noOverwriteSkeleton"))
         import os
-        import tempfile
-        from ...common.environment import file_exists, write_new_file
+        from ...common.environment import file_exists
         if file_exists(path) or os.path.lexists(path):
             raise FileExistsError(t("model.outputExists", path=path))
         changed = self.changed_bodies()
@@ -749,8 +748,12 @@ class ColliderSet:
             raise ValueError(t("workspace.stale"))
         if source_layout is None:
             raise ValueError(t("colliderEditor.unsupported", bone=changed[0], kind=self.bodies[changed[0]].shape_kind))
-        pynifly = load_nifly(cfg or Config())
-        nif = open_nif(pynifly, self.path)
+        with NifSource(self.path) as src:
+            return self._write_edits(src.open(cfg or Config()), changed, source_layout, path)
+
+    def _write_edits(self, nif, changed, source_layout: NifPatch, path: Path) -> Path:
+        import tempfile
+        from ...common.environment import write_new_file
         targets = []
         for bone in changed:
             body = self.bodies[bone]

@@ -81,6 +81,29 @@ class TestFromNif(unittest.TestCase):
         left, right = order.index("NPC L Hand [LHnd]"), order.index("NPC R Hand [RHnd]")
         self.assertEqual(body.dominant_bone().tolist(), [left, min(left, right), right, right])
 
+    def test_native_scope_owns_one_handle_across_readers(self):
+        from morphbench.common import nif_source as module
+        from morphbench.common.model import read_body_tri_bindings
+        closed = []
+        stub = SimpleNamespace(shapes=[], close=lambda: closed.append(1))
+        with patch.object(module, "open_nif", return_value=stub) as loader:
+            with module.NifSource(self.path) as src:
+                for _ in range(2):
+                    with module.NifSource.read(src, self.cfg) as view:
+                        self.assertIs(view.nif, stub)
+                self.assertEqual((loader.call_count, closed), (1, []))
+            self.assertEqual(len(closed), 1)
+            read_body_tri_bindings(self.path, self.cfg)
+            self.assertEqual(len(closed), 2)
+            with self.assertRaisesRegex(ValueError, "interrupted"):
+                with module.NifSource.read(self.path, self.cfg):
+                    raise ValueError("interrupted")
+            self.assertEqual(len(closed), 3)
+            with patch.object(module, "read_nif_scene_graph", side_effect=RuntimeError("graph error")):
+                with self.assertRaisesRegex(ValueError, "graph error"):
+                    BodyModel.from_nif(self.path, self.cfg)
+            self.assertEqual(len(closed), 4)
+
     def test_mesh_changed_during_native_read(self):
         from morphbench.common import nif_source as module
         native = module.open_nif(self.pynifly, self.path)

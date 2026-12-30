@@ -126,22 +126,22 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
         """
         # Read everything before publishing any of it. A malformed TRI or an unreadable
         # skeleton must leave the previous model, edits, sliders and view usable.
-        source = NifSource(nif)
-        model = BodyModel.from_nif(source, self.cfg)
-        path = source.path
-        standalone = not model.vertex_count
-        morph_source = "explicit" if tri else "none"
-        if tri is None and not standalone:
-            tri, morph_source = resolve_morph_source(path, model.body_tri_bindings, self.env.allows)
-        morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
-        explicit_skeleton = bool(skeleton)
-        if skeleton is None:
-            # A node/collision-only NIF is itself the selected skeleton. Guessing its
-            # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
-            skeleton = path if standalone else sibling(path, str(self.cfg["skeletonFile"] or ""))
-        rig = None
-        if skeleton:
-            rig = ColliderSet.from_nif(source if Path(skeleton) == path else skeleton, self.cfg)
+        with NifSource(nif) as source:
+            model = BodyModel.from_nif(source, self.cfg)
+            path = source.path
+            standalone = not model.vertex_count
+            morph_source = "explicit" if tri else "none"
+            if tri is None and not standalone:
+                tri, morph_source = resolve_morph_source(path, model.body_tri_bindings, self.env.allows)
+            morph_set = MorphSet.from_file(tri, self.cfg, model=model) if tri else None
+            explicit_skeleton = bool(skeleton)
+            if skeleton is None:
+                # A node/collision-only NIF is itself the selected skeleton. Guessing its
+                # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
+                skeleton = path if standalone else sibling(path, str(self.cfg["skeletonFile"] or ""))
+            rig = None
+            if skeleton:
+                rig = ColliderSet.from_nif(source if Path(skeleton) == path else skeleton, self.cfg)
         if (standalone and rig is not None and skeleton == path
                 and not (rig.bodies or rig.bumper or rig.unsupported or len(rig.matrices) > 1)):
             rig = None                       # a valid root-only NIF, without a skeleton

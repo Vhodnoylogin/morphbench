@@ -13,8 +13,7 @@ from .rest_node import MeshRestNode, _mesh_rest_nodes
 from .shape import Shape
 from ..config import Config
 from .nif_source import NifSource, header_line, load_nifly, open_nif, reading_nif
-from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
-                              unknown_visibility)
+from .file_visibility import NifSceneGraph, read_file_visibility, unknown_visibility
 from .frames import nif_matrix
 from .i18n import t
 
@@ -83,12 +82,8 @@ def _read_fsmp_bindings(nif, pynifly, graph: NifSceneGraph,
 def read_body_tri_bindings(path: Path, cfg: Config) -> tuple[str, ...] | None:
     """Read only the scene graph and its BODYTRI declarations for a catalogue entry."""
     try:
-        pynifly = load_nifly(cfg)
-        nif = open_nif(pynifly, path)
-        with reading_nif(path):
-            limit = cfg["visibilityGraphLimit"]
-            graph = read_nif_scene_graph(nif, pynifly, nif.shapes, limit)
-            return _read_string_bindings(nif, pynifly, graph, limit, BODY_TRI_KEY)
+        with NifSource.read(path, cfg, fingerprint=False) as src:
+            return _read_string_bindings(src.nif, src.library, src.graph, cfg["visibilityGraphLimit"], BODY_TRI_KEY)
     except (ImportError, OSError, ValueError, KeyError):
         return None
 

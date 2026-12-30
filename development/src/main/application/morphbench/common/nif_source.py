@@ -1,7 +1,7 @@
 """Read a native NIF and its block graph once per requested input."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import sys
 
@@ -17,7 +17,7 @@ def load_nifly(cfg: Config):
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from pyn import pynifly
-    if getattr(pynifly.NifFile, "nifly", None) is None:
+    if not hasattr(pynifly, "nifly") and getattr(pynifly.NifFile, "nifly", None) is None:
         pynifly.NifFile.Load(str(root / "NiflyDLL.dll"))
     return pynifly
 
@@ -66,20 +66,37 @@ class NifSource:
         self.path = Path(path)
         self.nif = None
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        # PyNifly 30.4 frees both the native handle and the cyclic node/shape
+        # caches. Earlier wrappers (Launcher v3) only provide a destructor.
+        close = getattr(self.nif, "close", None)
+        self.nif = None
+        if close is not None:
+            close()
+
+    def open(self, cfg):
+        if self.nif is None:
+            self.library = load_nifly(cfg)
+            self.nif = open_nif(self.library, self.path)
+        return self.nif
+
     @classmethod
     @contextmanager
-    def read(cls, path, cfg, missing="model.noMeshFile"):
-        src = path if isinstance(path, cls) else cls(path)
-        if src.nif is None:
-            src.library = load_nifly(cfg)
-            if not file_exists(src.path):
-                raise FileNotFoundError(t(missing, path=src.path))
-            src.digest = file_sha256(src.path)
-            native = open_nif(src.library, src.path)
+    def read(cls, path, cfg, missing="model.noMeshFile", *, fingerprint=True):
+        """Borrow an outer source, or own the handle for this one read."""
+        with (nullcontext(path) if isinstance(path, cls) else cls(path)) as src:
+            if src.nif is None:
+                if not file_exists(src.path):
+                    raise FileNotFoundError(t(missing, path=src.path))
+                src.digest = file_sha256(src.path) if fingerprint else None
+                src.open(cfg)
+                with reading_nif(src.path):
+                    src.graph = read_nif_scene_graph(src.nif, src.library, getattr(src.nif, "shapes", ()) or (),
+                                                     cfg["visibilityGraphLimit"])
             with reading_nif(src.path):
-                src.graph = read_nif_scene_graph(native, src.library, getattr(native, "shapes", ()) or (),
-                                                 cfg["visibilityGraphLimit"])
-            src.nif = native
-        with reading_nif(src.path):
-            yield src
-            verify_source(src.path, src.digest)
+                yield src
+                if src.digest is not None:
+                    verify_source(src.path, src.digest)

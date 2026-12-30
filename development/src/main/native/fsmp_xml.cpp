@@ -56,7 +56,8 @@ void basis(IXmlReader* r,frame::Matrix& m) {
     m[2]={2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y),m[2][3]};
 }
 }
-json fsmp_joints(const Input& xml) {
+namespace {
+json parse_system(const Input& xml,bool validateOnly) {
     if(xml.bytes.size()>UINT_MAX) throw std::length_error("large XML");
     ComPtr<IStream> stream;
     stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(xml.bytes.data()),static_cast<UINT>(xml.bytes.size())));
@@ -71,6 +72,18 @@ json fsmp_joints(const Input& xml) {
     HRESULT hr;
     bool system=false, inFrame=false, hasBasis=false, hasOrigin=false;
     while((hr=reader->Read(&type))==S_OK) {
+        if(validateOnly) {
+            if(type==XmlNodeType_Element) {
+                UINT level;
+                checked(reader->GetDepth(&level));
+                if(level==0) {
+                    const wchar_t* root;
+                    checked(reader->GetQualifiedName(&root,nullptr));
+                    system=std::wstring_view(root)==L"system";
+                }
+            }
+            continue;
+        }
         if(type!=XmlNodeType_Element && type!=XmlNodeType_EndElement) continue;
         const wchar_t* tag;
         UINT depth;
@@ -119,4 +132,7 @@ json fsmp_joints(const Input& xml) {
     if(hr!=S_FALSE || !system) throw std::invalid_argument("invalid FSMP system");
     return rows;
 }
+}
+json fsmp_joints(const Input& xml) { return parse_system(xml,false); }
+void validate_xml(const Input& xml) { parse_system(xml,true); }
 }

@@ -1,6 +1,7 @@
 #include "physics_frames.hpp"
 #include "scene.hpp"
 #include "export.hpp"
+#include "config_fields.hpp"
 #include <iostream>
 
 namespace {
@@ -10,6 +11,8 @@ int usage() {
                  "       Morphbench havok skeleton.nif [--hkx skeleton.hkx] [--out new.json]\n"
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
+                 "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
+                 "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
     return 2;
@@ -29,16 +32,24 @@ int wmain(int argc, wchar_t** argv) {
             mb::write_new(argv[4],result);
             return 0;
         }
-        if (cmd == L"edit-nif" || cmd == L"edit-tri") {
+        bool xml=false;
+        if(cmd==L"edit-config" || cmd==L"config-fields") {
+            auto ext=std::filesystem::path(argv[2]).extension();
+            xml=_wcsicmp(ext.c_str(),L".xml")==0;
+            if(!xml && _wcsicmp(ext.c_str(),L".txt")!=0) return usage();
+        }
+        if (cmd == L"edit-nif" || cmd == L"edit-tri" || cmd==L"edit-config") {
             if (argc!=6 || std::wstring_view(argv[4])!=L"--out" || !*argv[5]) return usage();
             auto request=nlohmann::json::parse(mb::read_input(argv[3]).bytes);
-            auto result=mb::apply_edits(mb::read_input(argv[2]),request,cmd==L"edit-nif");
+            auto input=mb::read_input(argv[2]);
+            auto result=cmd==L"edit-config"?mb::edit_config(input,xml,request):
+                mb::apply_edits(std::move(input),request,cmd==L"edit-nif");
             mb::write_new(argv[5],result);
             return 0;
         }
         const bool physics=cmd==L"fsmp-frames" || cmd==L"cbpc";
         if (physics && argc<5) return usage();
-        if (!physics && cmd!=L"havok" && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
+        if (!physics && cmd!=L"config-fields" && cmd!=L"havok" && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
         bool weights = false;
         std::filesystem::path out,hkx;
         for (int i = physics?5:3; i < argc; ++i) {
@@ -49,7 +60,8 @@ int wmain(int argc, wchar_t** argv) {
             else return usage();
         }
         nlohmann::json result;
-        if (cmd==L"havok") {
+        if(cmd==L"config-fields") result=mb::config_fields(mb::read_input(argv[2]),xml);
+        else if (cmd==L"havok") {
             mb::Input source;
             if (!hkx.empty()) source=mb::read_input(hkx);
             result=mb::havok(mb::inspect_scene(argv[2],false,true),hkx.empty()?nullptr:&source);

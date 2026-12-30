@@ -99,3 +99,13 @@ XmlLite reader accepts explicit generic constraints directly under system,
 with frameInA or frameInB. DTDs are disabled. Each projected envelope uses
 the original NIF pose and Float32 limits. Angular arcs have unit radius
 and 24 segments. These are authored ranges, not simulated contacts.
+
+## Source-preserving config edits
+
+`config-fields source.xml|source.txt` lists editable numeric tokens in source
+order. The offset is a byte position. Use the array index as field in
+`edit-config source.xml|source.txt changes.json --out new-file`. An example
+is `{"sourceSha256":"<digest>","changes":[{"field":0,"value":1.25}]}`.
+The input digest and all changes are checked before writing. The XML
+source must be a UTF-8 FSMP system. Numeric weapon triangle records in
+CBPC text can be edited without treating them as contact capsules.

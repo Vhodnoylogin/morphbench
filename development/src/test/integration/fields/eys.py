@@ -81,21 +81,20 @@ def verify(proj, family, dest, builds, bench):
         report = proj.compare_trip(bench, weight)
         tri_hash = bench.morph_set.source_sha256
         final = bench.model.shape(shape)
-        # The ten real EYS fields are present after the edit, including links on clothing.
+        # The rebuilt body must expose the entire input set, not just the edited controls.
+        expected_keys = {key for key in editor.base[shape] if key.startswith("EYS_")}
+        assert {key for key in bench.morph_set.by_shape[shape] if key.startswith("EYS_")} == expected_keys
         n = final.vertex_count
-        count = 0
         for part in editor.meshes:
             keep = proj.visible_rows(part, weight)
             for key in editor.names(part):
                 if not key.startswith("EYS_"):
                     continue
-                count += int(part == shape)
                 field = bench.morph_set.get(part, key)
                 delta = editor.delta(part, key)[keep]
                 if np.any(delta):
                     assert field is not None
                     np.testing.assert_allclose(dense(field, len(keep)), delta, atol=.0002, rtol=0)
-        assert count == 10
         offsets = dense(bench.morph_set.get(shape, "MB_Taper"), n)
         assert np.any(offsets)
         bench.open(built("probe"))
@@ -104,7 +103,7 @@ def verify(proj, family, dest, builds, bench):
         expected = offsets * (.45 if weight == 0 else 1)
         assert np.any(actual)
         np.testing.assert_allclose(actual, expected, atol=.0002, rtol=0)
-        print(family, weight, "vertices", report[shape]["source"], n,
+        print(family, weight, "EYS channels", len(expected_keys), "vertices", report[shape]["source"], n,
               "max delta", max(err for record in report.values() for err in record.get("fields", {}).values()),
               "max probe", float(np.abs(actual - expected).max()))
         rows.append(tri_hash)
@@ -146,6 +145,8 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--app", type=Path, default=HERE.parents[2] / "main/application")
     parser.add_argument("--pynifly", type=Path)
+    parser.add_argument("--eys-channels", type=int, choices=(10, 22), default=10,
+                        help="Expected EYS slider count on each input body")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", type=Path)
     mode.add_argument("--build", action="store_true", help="Also rebuild with private BodySlide 6.2.0")
@@ -169,6 +170,8 @@ def main():
         for family in BODIES:
             [entry] = [p for p in sets if p["osp"].lower() == f"eys-{family}.osp"]
             proj = library.open(**entry, cfg=bench.cfg)
+            actual = sum(name.startswith("EYS_") for name in proj.editor.base[BODIES[family]])
+            assert actual == args.eys_channels, (family, actual, args.eys_channels)
             if args.check:
                 verify(proj, family, dest, args.check, bench)
             else:

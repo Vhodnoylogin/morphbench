@@ -1,8 +1,8 @@
 """Build the pinned native dependency; generated sources, binaries and logs stay in --out.
 
-The source archive is a separate developer asset, never nested in Runtime. It contains
+The source archive is a separate developer asset, separate from the user application. It contains
 both complete native source inputs, licences, this recipe and its dependency metadata.
-The output identity is recorded separately and checked again by the Launcher builder.
+The output identity is recorded separately and checked again by the Windows archive builder.
 """
 from __future__ import annotations
 

@@ -170,11 +170,11 @@ if(view.records.length!==input.records.length)throw Error("lost projection");
         self.assertFalse(any(name.startswith(("src/", "tests/", "fixtures/", "examples/"))
                              for name in selected))
 
-    def test_generated_launcher_inputs_are_taken_from_ignored_target(self):
-        self.assertEqual(release.input_path(common.ROOT, "morphbench.exe"),
-                         common.REPOSITORY / "target/launcher/morphbench.exe")
-        self.assertEqual(release.input_path(common.ROOT, "launcher/morphbench.ico"),
-                         common.REPOSITORY / "target/launcher/morphbench.ico")
+    def test_app_build_inputs_do_not_include_native_launchers(self):
+        self.assertFalse({"morphbench.exe", "launcher/morphbench.ico"} & release.SOURCE_PATHS.keys())
+        self.assertEqual(release.input_path(common.ROOT, "launcher/mb.py"), common.SHIM)
+        self.assertFalse(any(path.suffix.lower() in distribution.NATIVE_SUFFIXES
+                             for path in release.own_files(common.ROOT)))
         self.assertEqual(release.default_output(common.ROOT), common.REPOSITORY / "target/packages")
 
     def test_runtime_pin_refuses_a_different_dependency_before_staging(self):

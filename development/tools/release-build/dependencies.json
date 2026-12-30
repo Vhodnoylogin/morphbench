@@ -1,26 +1,19 @@
 {
   "note": [
-    "This catalog pins every downloaded input in the Windows x64 launcher. The separate runtime-lock.json pins the complete launcher and corresponding source ZIP.",
-    "The build uses the artifact filename, HTTPS URL and SHA-256 for each binary input. Native source commits and compiler settings identify the DLL build. Keep lists select only the runtime files.",
-    "Optional external tools, including BodySlide and Skyrim Autotest, are installed separately. See development/docs/application/docs/building.md."
+    "For installed Python on Windows x64. NumPy and Pillow wheel hashes for pip are in development/tools/release-build/requirements.txt.",
+    "The separate, unchanged legacy Launcher v3 and its source are pinned by runtime-lock.json.",
+    "BodySlide and Outfit Studio 6.2.0 are optional external tools. The operations and installation steps are described in docs/install-layout.md."
   ],
   "dependencies": [
     {
       "name": "Python",
       "kind": "runtime",
-      "why": "CPython runs the desktop application, local web server, plugin broker and CLI.",
+      "why": "Installed CPython x64 runs the CLI, web app and add-on host. It is never included in the Application or Windows archive.",
       "required": true,
       "minimum": "3.12",
-      "bundle": true,
-      "into": "python",
-      "source": "https://github.com/python/cpython/tree/v3.15.3",
-      "license": "PSF-2.0",
-      "version": "3.15.3",
-      "artifact": {
-        "filename": "python-3.15.3-embed-amd64.zip",
-        "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip",
-        "sha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50"
-      }
+      "bundle": false,
+      "source": "https://www.python.org/downloads/windows/",
+      "license": "PSF-2.0"
     },
     {
       "name": "numpy",
@@ -28,16 +21,10 @@
       "import": "numpy",
       "why": "Array operations for morphs, mesh analysis, collider fitting and rendering.",
       "required": true,
-      "bundle": true,
-      "into": "vendor",
+      "bundle": false,
       "source": "https://github.com/numpy/numpy/tree/v2.6.0",
       "license": "BSD-3-Clause",
-      "version": "2.6.0",
-      "artifact": {
-        "filename": "numpy-2.6.0-cp315-cp315-win_amd64.whl",
-        "url": "https://files.pythonhosted.org/packages/5d/0f/5648117945a8b89ded72d2abf3a11e7911854659246d932996c332f8b4a1/numpy-2.6.0-cp315-cp315-win_amd64.whl",
-        "sha256": "002ad0765dbfce4f8e3320583656825fd1c20e436d4988ee4d23a9cdf6d61a7f"
-      }
+      "version": "2.6.0"
     },
     {
       "name": "pillow",
@@ -45,16 +32,10 @@
       "import": "PIL",
       "why": "Image import, PNG rendering, sheets and encoded texture previews.",
       "required": false,
-      "bundle": true,
-      "into": "vendor",
+      "bundle": false,
       "source": "https://github.com/python-pillow/Pillow/tree/13.0.0",
       "license": "MIT-CMU",
-      "version": "13.0.0",
-      "artifact": {
-        "filename": "pillow-13.0.0-cp315-cp315-win_amd64.whl",
-        "url": "https://files.pythonhosted.org/packages/44/05/fdb6a79aee10861165526b41b7b440e36ee1ff58613b2fbefe3acbf06d4f/pillow-13.0.0-cp315-cp315-win_amd64.whl",
-        "sha256": "d4737f50d23ddd11d6685faacbb9252887dde0bc7997127757247983d74399d6"
-      }
+      "version": "13.0.0"
     },
     {
       "name": "PyNifly",
@@ -67,14 +48,7 @@
       "proof": [
         "pyn/pynifly.py",
         "NiflyDLL.dll",
-        "tri/trifile.py",
-        "tri/tripfile.py"
-      ],
-      "search": [
-        "%APPDATA%/Blender Foundation/Blender/*/scripts/addons/io_scene_nifly",
-        "%APPDATA%/Blender Foundation/Blender/*/extensions/*/io_scene_nifly",
-        "%LOCALAPPDATA%/Blender Foundation/Blender/*/scripts/addons/io_scene_nifly",
-        "./vendor/io_scene_nifly"
+        "tri/trifile.py"
       ],
       "source": "https://github.com/BadDogSkyrim/PyNifly",
       "license": "GPL-3.0",
@@ -92,31 +66,18 @@
         "runtimeLibrary": "MultiThreaded",
         "dllSha256": "4f9093ac5385ecb1a68afe234fcd53e7cd30b79f0c9540b1560dd18fdb66763b",
         "note": "Release x64, static CRT, no MFC, debug files or upstream post-build events. The source recipe includes the matching Python wrapper and both native source trees.",
-        "notices": "half - IEEE 754-based half-precision floating-point library\nhalf - IEEE 754-based half-precision floating-point library.\n\nCopyright (c) 2012-2025 Christian Rau <rauy@users.sourceforge.net>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation \nfiles (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, \nmodify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \nSoftware is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \nWARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \nCOPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, \nARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nMiniball: Copright (C) 1999-2021, Bernd Gaertner. GNU GPL v3 or later; see RUNTIME-LICENSE.\nNifly and PyNifly: GNU GPL v3; see RUNTIME-LICENSE and corresponding pinned source/build references.\n",
+        "notices": "half - IEEE 754-based half-precision floating-point library\nhalf - IEEE 754-based half-precision floating-point library.\n\nCopyright (c) 2012-2025 Christian Rau <rauy@users.sourceforge.net>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation \nfiles (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, \nmodify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \nSoftware is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \nWARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \nCOPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, \nARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nMiniball: Copright (C) 1999-2021, Bernd Gaertner. GNU GPL v3 or later; see app/LICENSE.\nNifly and PyNifly: GNU GPL v3; see app/LICENSE and corresponding pinned source/build references.\n",
         "windowsTargetPlatformVersion": "10.0.26100.0"
       },
       "remark": [
-        "MorphBench uses the standalone loader. Blender, its operators, hkxcmd and sample assets are excluded."
+        "The Windows archive includes only the pinned Python modules, native library and notices. The portable Application update leaves them in place."
       ],
       "keep": [
         "pyn",
         "tri/trifile.py",
-        "tri/tripfile.py",
         "NiflyDLL.dll"
       ],
       "version": "V30.4.0"
     }
-  ],
-  "launcherHost": {
-    "version": 4,
-    "source": "development/src/main/launcher/morphbench.cs",
-    "recipe": "development/tools/release-build/build.cmd",
-    "compiler": "Microsoft Visual Studio 2026 / MSBuild Roslyn csc 5.9.0-1.26357.3",
-    "compilerSha256": "3aafb7b9c54fa31a7092af35148971ee616965e7f9a0b80fb7fdc4bdd1d1a555",
-    "sha256": "3a7105768c4c4909fae2da62c84a6381912546ccc774d4760d8001b2fa5c6c9d"
-  },
-  "payloadSha256": {
-    "python": "b82b231c0dcb16d8b2662ec6abf99fc44c71f3183a54d82e2cbe1458f0fe1e81",
-    "vendor": "661808060c9a5ea62cd49af197455e51d6325537bf14ab7e9fae844cf3e17d28"
-  }
+  ]
 }

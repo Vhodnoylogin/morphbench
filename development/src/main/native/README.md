@@ -115,3 +115,13 @@ For a mesh with an explicit HDT XML binding, add `--mesh body.nif` to
 the selected file. A direct mesh root to shared parent to additional node
 can yield a conditional attachment_setup. This prediction is isolated from
 the base skeleton and does not observe a live attachment.
+
+## Standalone viewer
+
+Prepare the static language bundles beside the executable once at build time
+with `python -B development/src/main/native/viewer_assets.py target/native-build/Release/viewer`.
+This step currently reuses the Python defaults and ordered web assets.
+The resulting executable reads the HTML template and defaults locally.
+Run `web body.nif --tri body.tri --out viewer.html` or `payload body.nif --tri body.tri --out model.json`.
+Add `--ru` for Russian. The TRI argument is optional. This path currently
+uses unskinned body geometry and TRIP. Test with viewer_parity.py.

@@ -1,5 +1,8 @@
 #include "physics_frames.hpp"
 #include "scene.hpp"
+#include "viewer.hpp"
+#define NOMINMAX
+#include <windows.h>
 #include "export.hpp"
 #include "config_fields.hpp"
 #include <iostream>
@@ -13,6 +16,7 @@ int usage() {
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
+                 "       Morphbench web|payload model.nif [--tri body.tri] [--ru] --out new-file\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
     return 2;
@@ -23,6 +27,25 @@ int wmain(int argc, wchar_t** argv) {
     if (argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
+        if (cmd==L"web" || cmd==L"payload") {
+            wchar_t path[32768];
+            auto len=GetModuleFileNameW(nullptr,path,32768);
+            if (!len || len>=32768) throw std::runtime_error("missing application path");
+            bool ru=false;
+            std::filesystem::path tri,out;
+            for(int i=3;i<argc;++i) {
+                std::wstring_view arg=argv[i];
+                if(arg==L"--tri" && tri.empty() && i+1<argc) tri=argv[++i];
+                else if(arg==L"--out" && out.empty() && i+1<argc) out=argv[++i];
+                else if(arg==L"--ru" && !ru) ru=true;
+                else return usage();
+            }
+            if(out.empty()) return usage();
+            auto assets=std::filesystem::path(path).parent_path()/"viewer"/(ru?"ru.json":"en.json");
+            auto data=mb::payload(assets,argv[2],tri);
+            mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
+            return 0;
+        }
         if (cmd==L"export-fsmp" || cmd==L"export-cbpc") {
             if (argc!=5 || std::wstring_view(argv[3])!=L"--out" || !*argv[4]) return usage();
             auto request=nlohmann::json::parse(mb::read_input(argv[2]).bytes);

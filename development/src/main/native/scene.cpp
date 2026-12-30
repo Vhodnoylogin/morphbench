@@ -46,8 +46,11 @@ public:
                     {"local", matrix(object->GetTransformToParent())},
                     {"flags", object->flags}, {"effectiveHidden", nullptr}};
         std::unordered_set<NiAVObject*> visited;
+        result["ancestors"]=json::array();
         bool hidden = false;
         for (auto* current = object; current && visited.insert(current).second;) {
+            if(current!=object) result["ancestors"].push_back({{"block",file.GetBlockID(current)},
+                {"name",current->name.get()},{"flags",current->flags},{"hidden",bool(current->flags&1u)}});
             hidden |= (current->flags & 1u) != 0;
             auto above = parents.find(current);
             if (above == parents.end()) {
@@ -91,6 +94,32 @@ json palette(NifFile& file, NiShape* shape, bool weights) {
 }
 }
 
+json file_visibility(NifFile& file) {
+    Graph graph(file);
+    json rows=json::array();
+    size_t visible=0,hidden=0,unknown=0;
+    for(auto* shape:file.GetShapes()) {
+        auto node=graph.describe(shape);
+        auto effective=node.at("effectiveHidden");
+        bool complete=!effective.is_null();
+        bool inherited=false;
+        for(auto& ancestor:node.at("ancestors")) inherited|=ancestor.at("hidden").get<bool>();
+        const char* state=complete?(effective.get<bool>()?"hidden":"visible"):"unknown";
+        if(!complete) ++unknown;
+        else if(effective.get<bool>()) ++hidden;
+        else ++visible;
+        rows.push_back({{"name",node.at("name")},{"block",node.at("block")},{"localFlags",node.at("flags")},
+                        {"localHidden",bool(shape->flags&1u)},{"ancestors",node.at("ancestors")},
+                        {"ancestryComplete",complete},{"complete",complete},{"inheritedHidden",inherited},
+                        {"effectiveHidden",effective},{"state",state},{"issues",json::array()},
+                        {"viewerVisible",true},{"inspectionVisible",true},{"exclusion",nullptr}});
+    }
+    std::sort(rows.begin(),rows.end(),[](const json& a,const json& b){return a.at("name")<b.at("name");});
+    json counts={{"visible",visible},{"hidden",hidden},{"unknown",unknown},{"viewerVisible",rows.size()},
+                 {"inspectionVisible",rows.size()}};
+    return {{"scope","nif-file"},{"runtimeEvaluated",false},{"respectFileVisibility",false},
+            {"showFileHidden",false},{"complete",!unknown},{"counts",counts},{"shapes",std::move(rows)}};
+}
 json read_bodies(NifFile&);
 json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies) {
     NifFile file;

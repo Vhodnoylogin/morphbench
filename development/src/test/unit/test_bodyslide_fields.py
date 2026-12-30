@@ -183,7 +183,8 @@ class TestBodySlide(unittest.TestCase):
             p.preview("Body", "Width", weight=50)
 
     def test_xml_and_unsafe_paths(self):
-        for text in ["../escape", "Body/../foo", "Data/", "NUL.nif", r"D:\target", "/root", r"\\share\foo"]:
+        for text in ["../escape", "Body/../foo", "Data/", "NUL.nif", "AUX .nif", "CONIN$", "LPT².osp",
+                     "C\nB.osp", "x/COM1.txt", r"D:\target", "/root", r"\\share\foo"]:
             with self.subTest(path=text), self.assertRaises(ValueError):
                 bs.relative(text)
         for modified in ['<!DOCTYPE root>' + SOURCE, SOURCE.replace("Body</DataFolder>", "../Body</DataFolder>"),

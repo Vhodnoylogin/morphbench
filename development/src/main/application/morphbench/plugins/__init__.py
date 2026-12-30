@@ -37,6 +37,7 @@ import uuid
 import zipfile
 import zlib
 
+from ..common.environment import valid_component
 from ..common.i18n import t
 
 
@@ -62,9 +63,6 @@ _MIME = {
 }
 _ID = re.compile(r"[a-z][a-z0-9-]{0,63}\Z", re.ASCII)
 _GENERATION = re.compile(r"[0-9a-f]{32}\Z", re.ASCII)
-_RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
-_RESERVED |= {prefix + number for prefix in ("COM", "LPT")
-              for number in "123456789¹²³"}
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -161,15 +159,8 @@ def decode_state(data: str, *, max_bytes: int, max_depth: int):
 
 def _path(value: str) -> str:
     """Accept a canonical relative POSIX path with unambiguous Windows semantics."""
-    if (not isinstance(value, str) or not value or "\\" in value or ":" in value
-            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+    if not isinstance(value, str) or not all(valid_component(part) for part in value.split("/")):
         raise AddonError("unsafePath", t("err.addonPath", path=value))
-    parts = value.split("/")
-    for part in parts:
-        if (not part or part in (".", "..") or part[-1:] in (".", " ")
-                or any(char in '<>"|?*' for char in part)
-                or part.split(".", 1)[0].rstrip(" .").upper() in _RESERVED):
-            raise AddonError("unsafePath", t("err.addonPath", path=value))
     return value
 
 

@@ -9,13 +9,14 @@ import copy
 import os
 from hashlib import sha256
 from io import BytesIO
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import numpy as np
 
+from ..common.environment import valid_component
 from ..common.i18n import t
 from ..common.model import BodyModel
 from . import osd, _triangle_key
@@ -27,7 +28,7 @@ def relative(text):
             or any(c in text for c in ':*?"<>|\0')):
         raise ValueError(t("fields.relative"))
     parts = text.replace("\\", "/").split("/")
-    if any(s in ("", ".", "..") or s.endswith((" ", ".")) or PureWindowsPath(s).is_reserved() for s in parts):
+    if not all(valid_component(s) for s in parts):
         raise ValueError(t("fields.component"))
     return Path(*parts)
 

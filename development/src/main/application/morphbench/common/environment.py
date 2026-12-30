@@ -24,6 +24,17 @@ else:
     from ... import mb_paths
 
 file_exists = mb_paths.readable_file
+_RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
+_RESERVED |= {prefix + number for prefix in ("COM", "LPT")
+              for number in "123456789¹²³"}
+
+
+def valid_component(part: str) -> bool:
+    """One portable Windows filename for plugin and BodySlide archives, including device aliases."""
+    return (bool(part) and part[-1] not in ". "
+            and part.split(".", 1)[0].rstrip(" ").upper() not in _RESERVED
+            and not any(ord(c) < 32 or ord(c) == 127 or c in '<>:"/\\|?*' for c in part))
+
 
 # The games of the one engine family nifly reads; the order is the preference when a root
 # has to be picked.

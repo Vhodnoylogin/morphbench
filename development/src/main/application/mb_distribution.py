@@ -44,7 +44,7 @@ APP_ROOT_FILES = frozenset(("mb.py", "mb_distribution.py", "update.py", "LICENSE
 NATIVE_SUFFIXES = frozenset((".exe", ".dll", ".pyd", ".so", ".dylib", ".lib", ".a",
                              ".o", ".obj", ".pdb", ".pyc", ".pyi", ".zip", ".7z"))
 APPLICATION_API = 1
-PYTHON_ABI = "cp312-win_amd64"  # Also understood by updaters shipped before Launcher v4.
+PYTHON_ABI = "cp312-win_amd64"  # ABI of the optional Launcher v3.
 PYTHON_ABIS = {"3.12": PYTHON_ABI, "3.15": "cp315-win_amd64"}
 LAUNCHER_HOST_PROTOCOL = 1
 # Only this frozen pre-contract release has an implicit compatibility contract.
@@ -274,6 +274,10 @@ def validate_manifest(value: dict, kind: str) -> dict:
     layout = application_layout(value) if kind == "application" else None
     if kind == "application" and layout not in ("flat-v1", STRUCTURED):
         raise PackageError("manifest")
+    # Only new structured applications support direct use of an installed interpreter.
+    # Older and flat packages keep the exact runtime checks they were issued with.
+    if "systemPython" in value and (layout != STRUCTURED or schema != 2 or value["systemPython"] is not True):
+        raise PackageError("manifest")
     _inventory(value.get("files"), kind, layout)
     if kind == "runtime":
         if ("launcherHostProtocol" in value and
@@ -387,6 +391,29 @@ def runtime_for(root: Path, app: dict, *, verify=True, launch=False) -> dict:
     return runtime
 
 
+def installed_runtime(root: Path, app: dict, *, launch=False) -> dict | None:
+    """Return the verified legacy installation or None for a system-Python installation."""
+    if not app.get("systemPython") or (launch and os.environ.get("MORPHBENCH_RUNTIME_HOME")):
+        return runtime_for(root, app, launch=launch)
+    # The optional shim always sets the runtime hint. A direct app/mb.py call can
+    # use installed Python next to a valid v3, but never mask a damaged installation.
+    native = runtime_home(root, app)
+    try:
+        runtime = runtime_for(root, app)
+    except PackageError as exc:
+        if exc.code != "runtimeMissing" or any(os.path.lexists(native / name)
+                for name in ("morphbench.exe", "python", "vendor")):
+            raise
+    else:
+        if not launch or Path(sys.executable) == native / "python/python.exe":
+            return runtime
+    if (sys.platform != "win32" or sys.implementation.name != "cpython"
+            or struct.calcsize("P") != 8 or sys.version_info < (3, 12)
+            or platform.machine().lower() not in ("amd64", "x86_64")):
+        raise PackageError("systemPython", version=platform.python_version())
+    return None
+
+
 @contextlib.contextmanager
 def installation_lock(root: Path, *, exclusive: bool):
     """Fail fast. Windows LockFileEx supports concurrent CLI/server shared readers."""
@@ -454,7 +481,13 @@ def startup(root: Path):
         if os.path.lexists(root / TRANSACTION):
             raise PackageError("recoveryRequired")
         app = validate_manifest(read_json(safe_path(root, APP_MANIFEST)), "application")
-        runtime = runtime_for(root, app, launch=True)
+        runtime = installed_runtime(root, app, launch=True)
+        if runtime is None:
+            local = safe_path(root, "packages")
+            if local.is_dir() and str(local) not in sys.path:
+                # Explicit --target installations only. Do not execute .pth files.
+                sys.path.insert(1, str(local))
+            return lease
         native = runtime_home(root, app, launch=True)
         if (sys.platform != "win32" or struct.calcsize("P") != 8
                 or platform.python_version() != runtime["python"]
@@ -617,7 +650,9 @@ def update(root: Path, archive: Path, *, check=False) -> dict:
         old = validate_manifest(read_json(previous_path), "application") if previous_path.exists() else None
         if old and application_layout(old) != application_layout(app):
             raise PackageError("layoutMismatch")
-        runtime = runtime_for(root, app)
+        runtime = installed_runtime(root, app)
+        if old and runtime is None and not old.get("systemPython"):
+            raise PackageError("runtimeMissing")
         if old:
             verify_files(root, old)  # Preserve hand-edited application files by refusing.
         old_files = old["files"] if old else {}
@@ -649,7 +684,8 @@ def update(root: Path, archive: Path, *, check=False) -> dict:
                 before[name] = None
         result = {"ok": True, "checked": bool(check), "version": app["version"],
                   "previousVersion": old["version"] if old else None,
-                  "runtime": {key: runtime[key] for key in ("id", "contentHash")},
+                  "runtime": ({key: runtime[key] for key in ("id", "contentHash")} if runtime else
+                              {"id": "system-python", "python": platform.python_version()}),
                   "written": len(contents),
                   "removed": sorted(set(old_files) - set(contents) - set(aliases.values()))}
         if check:

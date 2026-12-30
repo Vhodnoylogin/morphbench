@@ -360,7 +360,8 @@ class Config:
         # Blender add-ons.
         candidates = [runtime_root(_ROOT)]
         if structured_app(_ROOT):
-            candidates.append(installation_root(_ROOT) / "launcher")
+            base = installation_root(_ROOT)
+            candidates.extend((base / "launcher", base))
         candidates.append(_ROOT)
         for base in dict.fromkeys(candidates):
             inside = base / "vendor" / "io_scene_nifly"

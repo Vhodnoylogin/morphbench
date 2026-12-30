@@ -50,6 +50,7 @@ MorphBench показывает геометрию и ограничения и�
 
 | Путь | Назначение |
 |---|---|
+| [Цели](goals.md) · [План переноса на C++](development/docs/native-application.ru.md) | `targetVersion` — версия MorphBench, `targetGameVersions` — версии Skyrim. Даты постановки (`createdOn`) и завершения (`completedOn`) записываются в формате ГГГГ-ММ-ДД. У открытых целей `completedOn` пустое. |
 | [development/src/main/application/](development/src/main/application/) | Python, браузерный интерфейс, переводы и ресурсы |
 | [Модули MorphBench](development/src/main/application/morphbench/README.ru.md) | Общие функции, морфы, Havok, CBPC, FSMP, плагины и интерфейс |
 | [development/src/main/launcher/](development/src/main/launcher/) | необязательный Launcher v3 и код совместимости |

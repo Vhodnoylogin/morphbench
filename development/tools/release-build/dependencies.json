@@ -1,66 +1,65 @@
 {
   "note": [
-    "Third-party work the workbench cannot run without. This file is edited by a person: it is",
-    "a STATEMENT about dependencies, not a copy of them. release.py builds the release by it, and",
-    "writes THIRD-PARTY.md by it as well - the list of third-party work inside the package with",
-    "its licences, which the GPL-3 obliges us to show.",
-    "",
-    "The release is self-contained: everything that can go inside is inside. There is",
-    "nothing for the user to download separately. A dependency that cannot go inside is",
-    "marked bundle: false, and then its entry has to say where to get it.",
-    "",
-    "Fields of an entry:",
-    "  name      what it is called, for a person",
-    "  kind      runtime | python-package | folder - what the thing is",
-    "  why       what the workbench needs it for; an entry without this field must not be added",
-    "  required  false - everything works without it except what why names",
-    "  bundle    whether it goes inside the release; the LICENCE decides that, not convenience",
-    "  into      where inside the package it goes",
-    "  setting   the morphbench.json key that sets the path by hand when something is off",
-    "  proof     files inside the folder it is identified by - so someone else's is not taken",
-    "  search    where to look for it on the builder's machine; * as in file names, %VARIABLE% from the environment",
-    "  source    where it was taken from and where its sources lie - the GPL asks for this when a binary is handed out",
-    "  license   what it is distributed under"
+    "This catalog pins every downloaded input in the Windows x64 launcher. The separate runtime-lock.json pins the complete launcher and corresponding source ZIP.",
+    "The build uses the artifact filename, HTTPS URL and SHA-256 for each binary input. Native source commits and compiler settings identify the DLL build. Keep lists select only the runtime files.",
+    "Optional external tools, including BodySlide and Skyrim Autotest, are installed separately. See development/docs/application/docs/building.md."
   ],
   "dependencies": [
     {
       "name": "Python",
       "kind": "runtime",
-      "why": "the whole workbench is written in it",
+      "why": "CPython runs the desktop application, local web server, plugin broker and CLI.",
       "required": true,
       "minimum": "3.12",
       "bundle": true,
       "into": "python",
-      "embeddable": "https://www.python.org/ftp/python/%(version)s/python-%(version)s-embed-amd64.zip",
-      "source": "https://www.python.org/downloads/source/",
-      "license": "PSF-2.0"
+      "source": "https://github.com/python/cpython/tree/v3.15.3",
+      "license": "PSF-2.0",
+      "version": "3.15.3",
+      "artifact": {
+        "filename": "python-3.15.3-embed-amd64.zip",
+        "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip",
+        "sha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50"
+      }
     },
     {
       "name": "numpy",
       "kind": "python-package",
       "import": "numpy",
-      "why": "all the arithmetic over vertices: morphs, strain, bounds, capsules",
+      "why": "Array operations for morphs, mesh analysis, collider fitting and rendering.",
       "required": true,
       "bundle": true,
       "into": "vendor",
-      "source": "https://github.com/numpy/numpy",
-      "license": "BSD-3-Clause"
+      "source": "https://github.com/numpy/numpy/tree/v2.6.0",
+      "license": "BSD-3-Clause",
+      "version": "2.6.0",
+      "artifact": {
+        "filename": "numpy-2.6.0-cp315-cp315-win_amd64.whl",
+        "url": "https://files.pythonhosted.org/packages/5d/0f/5648117945a8b89ded72d2abf3a11e7911854659246d932996c332f8b4a1/numpy-2.6.0-cp315-cp315-win_amd64.whl",
+        "sha256": "002ad0765dbfce4f8e3320583656825fd1c20e436d4988ee4d23a9cdf6d61a7f"
+      }
     },
     {
       "name": "pillow",
       "kind": "python-package",
       "import": "PIL",
-      "why": "writing frames to PNG (render, sheet); everything else works without it, the page included",
+      "why": "Image import, PNG rendering, sheets and encoded texture previews.",
       "required": false,
       "bundle": true,
       "into": "vendor",
-      "source": "https://github.com/python-pillow/Pillow",
-      "license": "MIT-CMU"
+      "source": "https://github.com/python-pillow/Pillow/tree/13.0.0",
+      "license": "MIT-CMU",
+      "version": "13.0.0",
+      "artifact": {
+        "filename": "pillow-13.0.0-cp315-cp315-win_amd64.whl",
+        "url": "https://files.pythonhosted.org/packages/44/05/fdb6a79aee10861165526b41b7b440e36ee1ff58613b2fbefe3acbf06d4f/pillow-13.0.0-cp315-cp315-win_amd64.whl",
+        "sha256": "d4737f50d23ddd11d6685faacbb9252887dde0bc7997127757247983d74399d6"
+      }
     },
     {
       "name": "PyNifly",
       "kind": "folder",
-      "why": "reading and writing NIF and the TRI/TRIP morph files, and reading the Havok packfile container skeleton.hkx is kept in; the workbench has no parsers of its own for these formats and must not have any - a second reading of a format is one that can drift away from the first. Of skeleton.hkx it decodes on top only the three classes PyNifly does not: the skeleton, the mapper and the ragdoll instance",
+      "why": "The pyn modules and NiflyDLL read and write NIF, expose scene nodes, skin weights and collision shapes, and read Havok packfiles. The tri module reads face morphs. MorphBench decodes sparse BodySlide TRIP separately to preserve small nonzero components.",
       "required": true,
       "bundle": true,
       "into": "vendor/io_scene_nifly",
@@ -81,40 +80,43 @@
       "license": "GPL-3.0",
       "nativeBuild": {
         "wrapperRepository": "https://github.com/BadDogSkyrim/PyNifly",
-        "wrapperCommit": "934fbbfbb41b63ed636d44afa957ec98d7fb0803",
+        "wrapperCommit": "17b9b88ae788944b032c497a8113b7666865f79f",
         "libraryRepository": "https://github.com/BadDogSkyrim/nifly",
-        "libraryCommit": "8a57cdef83aa97a976b4e317aa5cc2a1fa7fd88d",
+        "libraryCommit": "8b43aaa022c4dec8edd0985630cb101ea9785d92",
         "recipe": "development/tools/release-build/build-nifly.py",
-        "compilerToolsVersion": "14.44.35207",
-        "compilerVersion": "19.44.35228",
+        "compilerToolsVersion": "14.51.36231",
+        "compilerVersion": "19.51.36256",
         "msbuildPlatformAdapter": "v145",
         "configuration": "Release",
         "platform": "x64",
         "runtimeLibrary": "MultiThreaded",
-        "dllSha256": "549da452038cfe301f05bce4d08d5f25e31a17558cea83d448e901c6b595db9e",
-        "note": "A new source-accounted build, not a reproduction of the historical V28.1.0 DLL. The VS2022 compiler 14.44 is selected through installed VS2026 MSBuild; unused MFC and upstream packaging events are disabled.",
-        "notices": "half - IEEE 754-based half-precision floating-point library\nhalf - IEEE 754-based half-precision floating-point library.\n\nCopyright (c) 2012-2025 Christian Rau <rauy@users.sourceforge.net>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation \nfiles (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, \nmodify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \nSoftware is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \nWARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \nCOPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, \nARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nMiniball: Copright (C) 1999-2021, Bernd Gaertner. GNU GPL v3 or later; see RUNTIME-LICENSE.\nNifly and PyNifly: GNU GPL v3; see RUNTIME-LICENSE and corresponding pinned source/build references.\n"
+        "dllSha256": "4f9093ac5385ecb1a68afe234fcd53e7cd30b79f0c9540b1560dd18fdb66763b",
+        "note": "Release x64, static CRT, no MFC, debug files or upstream post-build events. The source recipe includes the matching Python wrapper and both native source trees.",
+        "notices": "half - IEEE 754-based half-precision floating-point library\nhalf - IEEE 754-based half-precision floating-point library.\n\nCopyright (c) 2012-2025 Christian Rau <rauy@users.sourceforge.net>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation \nfiles (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, \nmodify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \nSoftware is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \nWARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \nCOPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, \nARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nMiniball: Copright (C) 1999-2021, Bernd Gaertner. GNU GPL v3 or later; see RUNTIME-LICENSE.\nNifly and PyNifly: GNU GPL v3; see RUNTIME-LICENSE and corresponding pinned source/build references.\n",
+        "windowsTargetPlatformVersion": "10.0.26100.0"
       },
       "remark": [
-        "Blender itself is NOT needed: the workbench never touches bpy, only the add-on folder.",
-        "Only the parts named in keep travel: the workbench imports `pyn`",
-        "(with NiflyDLL.dll beside it) and loads only",
-        "tri/trifile.py and tri/tripfile.py directly. The Blender nif/ and tri UI modules,",
-        "assets, hkxcmd.exe and the material list are never used and do not ship.",
-        "keep is an allow-list on purpose: a future release of the add-on can add another",
-        "folder, and a deny-list would let it in without anyone noticing.",
-        "That folder usually sits among the Blender add-ons - which is where the build looks.",
-        "Putting it inside the package is lawful: the licences match. NiflyDLL.dll is a binary, so",
-        "the GPL requires naming where its sources came from - see source and THIRD-PARTY.md.",
-        "The add-on has no Nexus page for Skyrim; its home is GitHub, and there is one more page",
-        "in the Fallout 4 section: https://www.nexusmods.com/fallout4/mods/52319"
+        "MorphBench uses the standalone loader. Blender, its operators, hkxcmd and sample assets are excluded."
       ],
       "keep": [
         "pyn",
         "tri/trifile.py",
         "tri/tripfile.py",
         "NiflyDLL.dll"
-      ]
+      ],
+      "version": "V30.4.0"
     }
-  ]
+  ],
+  "launcherHost": {
+    "version": 4,
+    "source": "development/src/main/launcher/morphbench.cs",
+    "recipe": "development/tools/release-build/build.cmd",
+    "compiler": "Microsoft Visual Studio 2026 / MSBuild Roslyn csc 5.9.0-1.26357.3",
+    "compilerSha256": "3aafb7b9c54fa31a7092af35148971ee616965e7f9a0b80fb7fdc4bdd1d1a555",
+    "sha256": "3a7105768c4c4909fae2da62c84a6381912546ccc774d4760d8001b2fa5c6c9d"
+  },
+  "payloadSha256": {
+    "python": "b82b231c0dcb16d8b2662ec6abf99fc44c71f3183a54d82e2cbe1458f0fe1e81",
+    "vendor": "661808060c9a5ea62cd49af197455e51d6325537bf14ab7e9fae844cf3e17d28"
+  }
 }

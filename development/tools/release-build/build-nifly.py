@@ -2,18 +2,16 @@
 
 The source archive is a separate developer asset, never nested in Runtime. It contains
 both complete native source inputs, licences, this recipe and its dependency metadata.
-The recipe records actual output identity; bit-identical compilation is not asserted.
+The output identity is recorded separately and checked again by the Launcher builder.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -48,43 +46,70 @@ def static_project(root):
     ns = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
     ET.register_namespace("", ns["m"])
     tree = ET.parse(project)
-    for group in tree.getroot().findall("m:ItemDefinitionGroup", ns):
-        if group.get("Condition") == "'$(Configuration)|$(Platform)'=='Release|x64'":
-            compile = group.find("m:ClCompile", ns)
-            ET.SubElement(compile, "{" + ns["m"] + "}RuntimeLibrary").text = "MultiThreaded"
+    group, = (item for item in tree.findall("m:ItemDefinitionGroup", ns)
+              if item.get("Condition") == "'$(Configuration)|$(Platform)'=='Release|x64'")
+    prefix = "{" + ns["m"] + "}"
+    compile = group.find("m:ClCompile", ns)
+    ET.SubElement(compile, prefix + "RuntimeLibrary").text = "MultiThreaded"
+    ET.SubElement(compile, prefix + "DebugInformationFormat").text = "None"
+    compile.find("m:AdditionalOptions", ns).text = (
+        f'/bigobj /Brepro /experimental:deterministic /MP4 "/pathmap:{root}=Nifly" %(AdditionalOptions)')
+    link = group.find("m:Link", ns)
+    link.find("m:GenerateDebugInformation", ns).text = "false"
+    ET.SubElement(link, prefix + "AdditionalOptions").text = "/Brepro %(AdditionalOptions)"
     generated = project.with_name("NiflyDLL.static.vcxproj")
     tree.write(generated, encoding="utf-8", xml_declaration=True)
     return generated
 
 
+WRAPPER = ("NiflyDLL", "LICENSE", "io_scene_nifly/pyn", "io_scene_nifly/tri")
+LIBRARY = ("src", "include", "external", "LICENSE", "CMakeLists.txt", "cmake")
+
+
+def tracked_sources(folder, commit, paths):
+    # git archive can fetch every omitted binary of a partial clone. Request only
+    # the pinned blobs we actually ship, independent of local line-ending filters.
+    git = ["git", "-C", str(folder)]
+    entries = subprocess.check_output([*git, "ls-tree", "-r", commit, "--", *paths], text=True)
+    blobs = {}
+    for line in entries.splitlines():
+        spec, name = line.split("\t", 1)
+        if name.startswith("NiflyDLL/out/"):
+            continue
+        mode, kind, sha = spec.split()
+        if mode not in ("100644", "100755") or kind != "blob" or Path(name).suffix.lower() in (
+                ".exe", ".dll", ".obj", ".lib", ".pdb", ".nif"):
+            raise ValueError("Unexpected source archive input: " + name)
+        blobs[name] = sha
+    data = subprocess.check_output([*git, "cat-file", "--batch"],
+                                   input="".join(sha + "\n" for sha in blobs.values()).encode())
+    offset = 0
+    for name, sha in blobs.items():
+        start = data.index(b"\n", offset) + 1
+        actual, kind, size = data[offset:start].decode().split()
+        end = start + int(size)
+        if actual != sha or kind != "blob" or data[end:end+1] != b"\n":
+            raise ValueError("Invalid git blob: " + name)
+        yield folder.name + "/" + name, data[start:end]
+        offset = end + 1
+
+
 def source_archive(root, pin, metadata):
-    files = {}
-    for name, commit, paths in (("PyNifly", pin["wrapperCommit"], ("NiflyDLL", "LICENSE")),
-                                ("Nifly", pin["libraryCommit"], ())):
-        selected = subprocess.check_output(["git", "-C", str(root / name), "ls-tree", "-r", "--name-only",
-                                           commit, "--", *paths], text=True).splitlines()
-        selected = [path for path in selected if not path.startswith("NiflyDLL/out/")
-                    and Path(path).suffix.lower() not in
-                    (".dll", ".exe", ".obj", ".pdb", ".ilk", ".iobj", ".ipdb", ".lib", ".exp")]
-        raw = subprocess.check_output(["git", "-C", str(root / name), "archive", "--format=zip", commit, *selected])
-        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            for entry in archive.infolist():
-                if (not entry.is_dir() and not entry.filename.startswith("NiflyDLL/out/")
-                        and Path(entry.filename).suffix.lower() not in
-                        (".dll", ".exe", ".obj", ".pdb", ".ilk", ".iobj", ".ipdb", ".lib", ".exp")):
-                    files[name + "/" + entry.filename] = archive.read(entry)
-    files["build-nifly.py"] = Path(__file__).read_bytes()
-    files["dependencies.json"] = metadata.read_bytes()
+    files = dict(tracked_sources(root / "PyNifly", pin["wrapperCommit"], WRAPPER))
+    files.update(tracked_sources(root / "Nifly", pin["libraryCommit"], LIBRARY))
+    files["build-nifly.py"] = Path(__file__).read_text(encoding="utf-8").encode()
+    files["dependencies.json"] = metadata.read_text(encoding="utf-8-sig").encode()
     pins = {"wrapperCommit": pin["wrapperCommit"], "libraryCommit": pin["libraryCommit"],
             "files": {name: digest(data) for name, data in files.items()}}
     files["SOURCE-PINS.json"] = json.dumps(pins, indent=2).encode()
     files["README.txt"] = ("Run: python build-nifly.py --out .\n"
-        "Requires Windows, Visual Studio C++ compiler 14.44.35207 and Windows SDK.\n"
+        f"Requires Windows, Visual Studio C++ tools {pin['compilerToolsVersion']} "
+        f"and Windows SDK {pin['windowsTargetPlatformVersion']}.\n"
         "Both pinned source trees and their licences are included. Output DLL, objects and logs remain here.\n").encode()
     path = root / "morphbench-nifly-corresponding-source.zip"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in sorted(files.items()):
-            archive.writestr(name, data)
+            archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
     return path
 
 
@@ -109,8 +134,9 @@ def main():
                 raise ValueError("Changed source archive input: " + name)
     else:
         checkout(root / "PyNifly", pin["wrapperRepository"], pin["wrapperCommit"],
-                 ("/NiflyDLL/", "!/NiflyDLL/out/", "/LICENSE"))
-        checkout(root / "Nifly", pin["libraryRepository"], pin["libraryCommit"])
+                 ["/" + path for path in WRAPPER] + ["!/NiflyDLL/out/"])
+        checkout(root / "Nifly", pin["libraryRepository"], pin["libraryCommit"],
+                 ["/" + path for path in LIBRARY])
         archive = source_archive(root, pin, args.metadata)
         print("Corresponding source:", archive, digest(archive.read_bytes()))
     if args.sources_only:
@@ -122,7 +148,8 @@ def main():
         installation = subprocess.check_output([str(vswhere), "-latest", "-products", "*",
             "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"], text=True).strip()
         msbuild = Path(installation) / "MSBuild/Current/Bin/MSBuild.exe"
-    run(str(msbuild), str(project), "/m:4", "/t:Build", "/p:Configuration=Release", "/p:Platform=x64",
+    run(str(msbuild), str(project), "/p:WindowsTargetPlatformVersion=" + pin["windowsTargetPlatformVersion"], "/m:4", "/t:Rebuild", "/p:Configuration=Release", "/p:Platform=x64",
+        "/p:PreferredToolArchitecture=x64", "/p:WholeProgramOptimization=true",
         "/p:PlatformToolset=" + pin["msbuildPlatformAdapter"], "/p:VCToolsVersion=" + pin["compilerToolsVersion"],
         "/p:UseOfMfc=false", "/p:PostBuildEventUseInBuild=false", "/p:OutDir=" + str(root / "output-static") + "/",
         "/p:IntDir=" + str(root / "obj-static") + "/", "/v:minimal",
@@ -131,7 +158,7 @@ def main():
     shutil.copyfile(candidate, root / "NiflyDLL.dll")
     result = dict(pin, actualDllSha256=digest(candidate.read_bytes()), dll=str(root / "NiflyDLL.dll"))
     (root / "build-result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(json.dumps(result, indent=2))
+    print("DLL:", candidate, result["actualDllSha256"])
 
 
 if __name__ == "__main__":

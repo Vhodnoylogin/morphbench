@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common
 import mb_distribution as dist
 import release
+import runtime_archives
 
 
 def snapshot(root):
@@ -587,7 +588,23 @@ class TestSplitRelease(unittest.TestCase):
         dll = self.runtime["files"]["vendor/io_scene_nifly/NiflyDLL.dll"]
         deps = json.loads((release.HERE / "dependencies.json").read_text())
         next(dep["nativeBuild"] for dep in deps["dependencies"] if dep["name"] == "PyNifly")["dllSha256"] = dll
+        next(dep for dep in deps["dependencies"] if dep["name"] == "Python")["version"] = "3.12.8"
+        deps["launcherHost"].update(version=2, sha256=self.runtime["files"]["morphbench.exe"])
+        deps["payloadSha256"] = runtime_archives.payload_hashes({
+            **{name: (self.root / name).read_bytes() for name in self.runtime["files"]}, **retained})
         (release.HERE / "dependencies.json").write_text(json.dumps(deps))
+        # Keep the same manifest and labels. Neither replacing a module nor adding one is allowed.
+        for path in ("vendor/numpy/__init__.py", "python/extra.py", "morphbench.exe"):
+            target = self.root / path
+            before = target.read_bytes() if target.exists() else None
+            target.write_bytes(b"foreign file")
+            with self.subTest(path=path), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                release.main([*args, "--runtime-version", "2"])
+            self.assertFalse(output.exists())
+            if before is None:
+                target.unlink()
+            else:
+                target.write_bytes(before)
         with contextlib.redirect_stdout(Output()):
             self.assertEqual(release.main([*args, "--runtime-version", "2"]), 0)
         with zipfile.ZipFile(output / "morphbench-runtime-2-win64.zip") as package:

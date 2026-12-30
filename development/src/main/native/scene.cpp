@@ -91,7 +91,8 @@ json palette(NifFile& file, NiShape* shape, bool weights) {
 }
 }
 
-json inspect_scene(const std::filesystem::path& path, bool weights) {
+json read_bodies(NifFile&);
+json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies) {
     NifFile file;
     auto input = read_input(path);
     std::istringstream stream(std::move(input.bytes), std::ios::binary);
@@ -119,6 +120,7 @@ json inspect_scene(const std::filesystem::path& path, bool weights) {
         shapes.push_back(std::move(info));
     }
     json result{{"insideMo2", inside_mo2()}, {"nifSha256", input.sha256}};
+    if (bodies) result["bodies"]=read_bodies(file);
     result["nodes"] = std::move(nodes);
     result["shapes"] = std::move(shapes);
     return result;

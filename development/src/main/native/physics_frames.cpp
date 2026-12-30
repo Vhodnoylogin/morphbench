@@ -5,6 +5,7 @@
 #include <map>
 #include <numbers>
 #include <queue>
+#include <deque>
 
 namespace mb {
 namespace {
@@ -35,16 +36,18 @@ Frames resolve(const json& scene,const std::vector<hkx::Bone>& animation) {
         else children[row.at("parent").get<unsigned>()].push_back(&row);
     }
     Frames frames;
+    std::deque<State> helpers;
     while (!queue.empty()) {
         auto [row,parent]=queue.front();
         queue.pop();
         auto name=row->at("name").get<std::string>();
         auto key=fold(name);
-        if(name.empty() || counts.at(key)!=1) continue;
-        bool mapped=pose.contains(key);
+        // Anonymous or duplicate helpers still contribute their transform to descendants.
+        bool unique=!name.empty() && counts.at(key)==1;
+        bool mapped=unique && pose.contains(key);
         auto local=row->at("local").get<Matrix>();
         auto reference=mapped?pose.at(key):local;
-        auto& state=frames[name];
+        auto& state=unique?frames[name]:helpers.emplace_back();
         state={parent?compose(parent->rest,local):local,parent?compose(parent->setup,reference):reference,
                parent?parent->root:name,mapped,mapped || (parent && parent->affected)};
         for (auto* child:children[row->at("block").get<unsigned>()]) queue.emplace(child,&state);
@@ -140,5 +143,42 @@ json contacts(const json& scene,const Input& txt,double weight) {
         out["contacts"].push_back(std::move(r));
     }
     return out;
+}
+
+json havok(json scene,const Input* mapping) {
+    auto frames=resolve(scene,{});
+    std::map<std::string,Matrix> offsets;
+    if (mapping) {
+        auto rig=hkx::read(mapping->bytes);
+        for (auto& entry:rig.mappings) offsets[rig.animation[entry.animation].name]=entry.offset;
+        scene["hkxSha256"]=mapping->sha256;
+    }
+    for (auto& row:scene.at("bodies")) {
+        auto name=row.at("node").get<std::string>();
+        if (!frames.contains(name) || !frames.contains(frames.at(name).root)) {
+            row["status"]="missing_frame";
+            continue;
+        }
+        const auto& state=frames.at(name);
+        try {
+            auto m=state.rest;
+            double ratio=scale(frames.at(state.root).rest)/scale(m);
+            if (std::abs(ratio-1)>=1e-6)
+                for(int i=0;i<3;++i) for(int j=0;j<3;++j) m[i][j]*=ratio;
+            if (offsets.contains(name)) m=compose(m,offsets.at(name));
+            auto factor=scale(m,2e-6);
+            row["status"]=offsets.contains(name)?"hkx":"node";
+            row["matrix"]=m;
+            for (auto& cap:row.at("shapes")) {
+                if (cap.at("kind")=="unsupported") continue;
+                cap["world"]={{"a",transform(m,cap.at("a").get<Vec>())},
+                              {"b",transform(m,cap.at("b").get<Vec>())},
+                              {"radius",factor*cap.at("radius").get<double>()}};
+            }
+        } catch(const std::invalid_argument&) {row["status"]="unsupported_frame";}
+    }
+    scene.erase("nodes");
+    scene.erase("shapes");
+    return scene;
 }
 }

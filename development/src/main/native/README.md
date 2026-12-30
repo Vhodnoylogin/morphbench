@@ -69,3 +69,18 @@ Use `cbpc skeleton.nif CBPCollisionConfig.txt 33.33` to obtain nominal
 endpoints for an actor weight in [0,100]. Check status before using world
 coordinates. Both commands accept `--out new.json`. For differential checks
 run frame_parity.py with the executable and MO2 parent directory.
+
+## Havok
+
+`havok skeleton.nif [--hkx skeleton.hkx]` reports direct and flat list
+capsules, sphere geometry, original block IDs, all three capsule radii and
+projected endpoints. Rigid frames retain root scale even under unnamed
+helpers. Check the status of every body and the kind of every child.
+The reported geometry is an offline NIF/HKX prediction. PPB may substitute
+another rig or drive children separately at runtime.
+
+havok_parity.py checks two XP32 skeletons with and without HKX and fourteen
+PPB skeletons before and after a local edit. On the Ranaline skeletons
+0.14 drops the parent edge under an unnamed helper. The test also reads
+the PyNifly block graph there to recover the root for rigid scale selection.
+The uncorrected 0.14 output for those feet differs from the new projection.

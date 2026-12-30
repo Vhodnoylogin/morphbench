@@ -12,6 +12,7 @@ from ..common.catalog import resolve_morph_source
 from ..common.i18n import t
 from ..common.model import BodyModel
 from . import MorphSet, bodyslide_tool as tool
+from . import outfit_resources
 from .bodyslide_library import relative, xml, zip_files, export_zip
 from .bodyslide_values import flag
 
@@ -40,32 +41,12 @@ def _outputs(project):
 
 
 def _stage_project(project, folder):
-    # The staged file contains just one project, with a fixed CLI name. Do not
-    # forward unrelated sets, add-on files, user build records or user options.
-    for rel, (path, digest) in project.inputs.items():
-        if rel.parts[0] != "ShapeData":
-            continue
-        data = path.read_bytes()
-        if sha256(data).hexdigest() != digest:
-            raise ValueError(t("fields.changed", file=path.name))
-        tool.stage_file(folder / rel, data)
-    item, changes = project._edited("MorphBench", "MorphBench")
-    if changes is not None:
+    item = project.project
+    if project.editor.changed:
+        from .outfit_project import author
+        item, changes = author(project, "MorphBench", "MorphBench")
         tool.stage_file(folder / "ShapeData" / project.folder / "MorphBench.osd", changes)
-    root = ET.Element("SliderSetInfo", version="1")
-    description = ET.SubElement(root, "SliderSet", name="MorphBench")
-    for tag in ("DataFolder", "SourceFile", "OutputPath", "OutputFile"):
-        ET.SubElement(description, tag).text = item.findtext(tag)
-    for shape in item.findall("Shape"):
-        for path in shape.get("DataFolder", "").split(";"):
-            if path:
-                relative(path)
-        description.append(shape)
-    for slider in item.findall("Slider"):
-        for link in slider.findall("Data"):
-            relative(link.text)
-        description.append(slider)
-    tool.stage_file(folder / "SliderSets/MorphBench.osp", xml(root))
+    tool.stage_inputs(project, folder, item)
     if project.preset:
         preset = ET.Element("SliderPresets")
         selected = ET.SubElement(preset, "Preset", name="MorphBench", set="MorphBench")
@@ -101,6 +82,8 @@ def _readback(project, root, expected):
     report = {"version": tool.VERSION, "exeSha256": tool.EXECUTABLE,
               "project": project.project.get("name"), "preset": project.preset,
               "sources": project.files, "files": hashes, "weights": weights, "fields": fields}
+    if project.editor.changed:
+        report["outfitStudioSha256"] = outfit_resources.EXECUTABLE
     return BodySlideBuild(report, zip_files(files), project.roots)
 
 

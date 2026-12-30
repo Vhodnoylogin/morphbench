@@ -16,7 +16,7 @@ import numpy as np
 
 import common
 from morphbench.morphs import bodyslide as bs, osd
-from morphbench.morphs import bodyslide_build as batch
+from morphbench.morphs import bodyslide_build as batch, outfit_project as studio
 
 SOURCE = r"""<SliderSetInfo version="1">
 <SliderSet name="NeverNude">
@@ -30,10 +30,31 @@ SOURCE = r"""<SliderSetInfo version="1">
  </Slider>
  <Slider name="UV" uv="true"><Data name="UV" target="Skin">Base.osd\UV</Data></Slider>
  <Slider name="Crop" zap="true" hidden="true" small="100" big="100">
-  <Data name="Zap" target="Skin" local="true">Original.osd\Zap</Data>
+  <Data name="Zap" target="Skin">Base.osd\Zap</Data>
  </Slider>
 </SliderSet>
 </SliderSetInfo>"""
+
+
+def studio_result(project, stem, data):
+    """Saved fixture for Width on two targets or a Near/Far clothing split."""
+    rows = osd.records(data)
+    output = ET.fromstring(SOURCE)
+    item = output.find("SliderSet")
+    item.find("DataFolder").text = stem
+    item.find("Shape[@target='Bra']").set("DataFolder", "Body")
+    for link in item.findall("Slider/Data[@local='true']"):
+        link.attrib.pop("local")
+    for key in ("SkinWidth", "BraWidth"):
+        if key.encode() in rows:
+            link = item.find(f"Slider/Data[@name='{key}']")
+            link.text = f"{stem}.osd\\{key}"
+            link.set("local", "true")
+    if b"BraNear" in rows:
+        for key in ("Near", "Far"):
+            slider = ET.SubElement(item, "Slider", name=key, invert="false", small="0", big="0")
+            ET.SubElement(slider, "Data", target="Bra", name="Bra" + key, local="true").text = f"{stem}.osd\\Bra{key}"
+    return output, rows
 
 
 class TestBodySlide(unittest.TestCase):
@@ -58,9 +79,9 @@ class TestBodySlide(unittest.TestCase):
         mock.start()
         field = np.zeros((9, 3))
         field[4, 1] = 2
-        self.osd.write_bytes(osd.encode(dict(SkinWidth=field, UV=field)))
+        self.osd.write_bytes(osd.encode(dict(SkinWidth=field, UV=field, Zap=field)))
         field[4, 1] = 1
-        self.nif.with_name("Original.osd").write_bytes(osd.encode(dict(BraWidth=field, Zap=field)))
+        self.nif.with_name("Original.osd").write_bytes(osd.encode(dict(BraWidth=field)))
 
     def project(self):
         return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
@@ -128,6 +149,7 @@ class TestBodySlide(unittest.TestCase):
             with self.assertRaises(ValueError):
                 project.with_preset(file, title)
 
+    @patch.object(studio, "_run", studio_result)
     def test_cli_replay_split_and_output_preflight(self):
         import mb
         cfg = common.config(self.root)
@@ -235,6 +257,7 @@ class TestBodySlide(unittest.TestCase):
             self.assertEqual(result.result()["zip"], "emlw")
         service.close()
 
+    @patch.object(studio, "_run", studio_result)
     def test_field_workspace_zip_and_preview_keep_original_indices(self):
         from base64 import b64decode
         from morphbench.gui.field_service import FieldService
@@ -259,6 +282,7 @@ class TestBodySlide(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Source changed"):
             service.request(output)
 
+    @patch.object(studio, "_run", studio_result)
     def test_layers_and_written_overlay(self):
         p = self.project()
         self.assertEqual(p.editor.names("Body"), ["Width"])
@@ -376,6 +400,50 @@ class TestBodySlide(unittest.TestCase):
         # A quantized component below the OSD threshold remains legitimate in TRIP.
         self.assertLess(step, tiny)
 
+    def test_outfit_studio_authoring_requires_a_verified_external_result(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        (self.lib / "OutfitStudio.exe").write_bytes(b"unrecognized binary")
+        with patch.object(studio.tool, "run_hidden") as run:
+            with self.assertRaisesRegex(ValueError, "OutfitStudio.exe"):
+                p.archive("Study")
+            run.assert_not_called()
+        folder = self.root / "fake"
+        with patch.object(studio.tool, "stage_tool", return_value=(folder, None)), \
+                patch.object(studio.tool, "run_hidden") as run:
+            with self.assertRaisesRegex(ValueError, "Outfit Studio"):
+                p.archive("Study")
+            self.assertEqual(run.call_args.args[0][1:], ["--automation", "Transfer"])
+            program = ET.parse(folder / "Automations/Transfer.xml")
+            self.assertEqual([step.get("type") for step in program.findall("Step")],
+                             ["AddProject", "ImportSliderData", "SaveProject"])
+            self.assertNotIn("Study", ET.tostring(program.getroot(), encoding="unicode"))
+
+    def test_studio_silent_skip_bad_link_and_unrequested_change_block_export(self):
+        p = self.project()
+        p.editor.apply(dict(op="gain", shape="Body", morph="Width", amount=.25))
+        for fault in ("skip", "data", "settings", "path", "target", "missing"):
+            with self.subTest(fault=fault):
+                def damaged(project, stem, data):
+                    tree, fields = studio_result(project, stem, data)
+                    if fault == "skip":
+                        return ET.fromstring(SOURCE), fields
+                    if fault == "data":
+                        return tree, osd.records(self.osd.read_bytes())
+                    if fault == "settings":
+                        tree.find(".//Slider[@name='Crop']").set("small", "0")
+                    if fault == "path":
+                        tree.find(".//Data[@name='SkinWidth']").set("local", "false")
+                    if fault == "target":
+                        tree.find(".//Shape").set("target", "Other")
+                    if fault == "missing":
+                        fields.clear()
+                    return tree, fields
+                target = self.root / "broken.zip"
+                with patch.object(studio, "_run", damaged), self.assertRaisesRegex(ValueError, "Outfit Studio"):
+                    p.export("Study", target)
+                self.assertFalse(target.exists())
+
     def test_body_slide_does_not_run_an_unrecognized_binary_or_trust_exit_zero(self):
         p = self.project()
         (self.lib / "BodySlide.exe").write_bytes(b"unrecognized binary")
@@ -395,6 +463,7 @@ class TestBodySlide(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "17"):
                 batch.tool.run(folder, folder, None)
 
+    @patch.object(studio, "_run", studio_result)
     def test_staging_limits_scope_to_selected_inputs_and_edited_fields(self):
         self.preset('<SetSlider name="Width" size="both" value="25"/>')
         extra = self.lib / "ShapeData" / "Ignored.osd"

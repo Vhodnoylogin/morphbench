@@ -129,6 +129,8 @@ def rebuild(proj, family, dest, bench, builder):
     # exact name must give identical assets, including BODYTRI and the UV block.
     preset_file = "HIMBO.xml" if family == "himbo" else "CBBE.xml"
     result = proj.with_preset(preset_file, builder.zero(family)).build()
+    from morphbench.morphs import outfit_resources
+    assert result.report["outfitStudioSha256"] == outfit_resources.EXECUTABLE
     output = builder.work / ("mb-" + family)
     assert result.report["files"] == {p.relative_to(output).as_posix(): sha256(p.read_bytes()).hexdigest()
                                       for p in output.rglob("*") if p.is_file()}

@@ -15,7 +15,7 @@ import numpy as np
 from ..common.i18n import t
 from ..common.model import BodyModel
 from . import osd, _triangle_key
-from .bodyslide_library import Library, relative, xml, zip_files, export_zip
+from .bodyslide_library import Library, relative, xml, zip_files, export_zip, zip_target
 from .bodyslide_values import flag, slider_values
 from .fields import FieldEditor, dense, name, number
 
@@ -221,32 +221,6 @@ class BodySlideProject:
         if any(self._library.find(rel) != path for rel, (path, _) in self.inputs.items()):
             raise ValueError(t("fields.priority"))
 
-    def _edited(self, title, stem):
-        project = copy.deepcopy(self.project)
-        project.set("name", title)
-        sliders = {s.get("name"): s for s in project.findall("Slider")}
-        canonical = {s.casefold(): s for s in sliders}
-        changes = {}
-        for shape, key in self.editor.changed:
-            if (shape not in self.targets or key in self.reserved or canonical.get(key.casefold(), key) != key
-                    or key.startswith("#") or any(c in key for c in "\\/:*?\"<>|")):
-                raise ValueError(t("fields.cannotExport", shape=shape, item=key))
-            target = self.targets[shape]
-            if key not in sliders:
-                sliders[key] = ET.SubElement(project, "Slider", name=key, invert="false", small="0", big="0")
-                canonical[key.casefold()] = key
-            slider = sliders[key]
-            link = next((d for d in slider.findall("Data") if d.get("target") == target), None)
-            if link is None:
-                link = ET.SubElement(slider, "Data", name=target + key, target=target)
-            field = link.get("name")
-            if field in changes:
-                raise ValueError(t("fields.osdKey"))
-            changes[field] = self.editor.delta(shape, key)
-            link.set("local", "true")
-            link.text = stem + ".osd\\" + field
-        return project, osd.encode(changes) if changes else None
-
     def files_for(self, title):
         """Build a source overlay. Never include the original NIF, OSD or an installed path."""
         if not self.editor.changed:
@@ -257,7 +231,8 @@ class BodySlideProject:
         if any(row["project"].casefold() == title.casefold() for row in self._library.catalog()):
             raise FileExistsError(t("fields.titleTaken"))
         stem = "MB-" + sha256(title.encode()).hexdigest()[:12]
-        project, data = self._edited(title, stem)
+        from .outfit_project import author
+        project, data = author(self, title, stem)
         sets = ET.Element("SliderSetInfo", version="1")
         sets.append(project)
         groups = ET.Element("SliderGroups")
@@ -273,7 +248,10 @@ class BodySlideProject:
         return zip_files(self.files_for(title), "CalienteTools/BodySlide/")
 
     def export(self, title, path):
-        return export_zip(self.roots, path, self.archive(title))
+        target = zip_target(self.roots, path)
+        if target.exists():
+            raise FileExistsError(target)
+        return export_zip(self.roots, target, self.archive(title))
 
     def build(self):
         """Build privately and verify both weight endpoints and the shared XYZ fields."""

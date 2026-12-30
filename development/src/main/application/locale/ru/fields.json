@@ -97,13 +97,14 @@
   "fields.onePreset": "Выберите один пресет с уникальным именем из этого файла",
   "fields.presetValue": "Пропущено, неверно задано или повторяется значение пресета для %(item)s",
   "fields.zapTarget": "Неизвестный связанный ползунок zap %(item)s",
-  "fields.toolVersion": "Нужен оригинальный исполняемый файл BodySlide %(version)s",
-  "fields.toolResources": "Ресурсы BodySlide отличаются от версии %(version)s",
-  "fields.buildTimeout": "Истекло время ожидания BodySlide. Файлы не экспортированы.",
-  "fields.buildExit": "BodySlide завершился с кодом %(code)s",
+  "fields.toolVersion": "Нужен оригинальный исполняемый файл %(tool)s %(version)s",
+  "fields.toolResources": "Ресурсы %(tool)s отличаются от версии %(version)s",
+  "fields.buildTimeout": "Истекло время ожидания %(tool)s. Файлы не экспортированы.",
+  "fields.buildExit": "%(tool)s завершился с кодом %(code)s",
   "fields.unexpectedFields": "В собранном TRI обнаружены непредусмотренные поля XYZ",
   "fields.buildType": "Выберите парный проект Skyrim с поддержкой Build Morphs без ограничителей, дополнений и унаследованных ползунков",
   "fields.buildOutputs": "В папке вывода проекта должны быть ровно два NIF для весов 0 и 100 и общий TRI",
   "fields.buildBusy": "Сборка BodySlide уже выполняется",
-  "fields.precision": "Выберите точность source, bodyslide или trip в проекте BodySlide"
+  "fields.precision": "Выберите точность source, bodyslide или trip в проекте BodySlide",
+  "fields.studioOutput": "Outfit Studio не сохранила ожидаемые поля, связи с исходниками или настройки ползунков. Выгрузка отменена."
 }

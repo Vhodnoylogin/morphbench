@@ -136,10 +136,7 @@ class FieldWorkspace:
                 sample.open(path, skeleton="")
                 return {"shapes": project.compare_trip(sample, body["weight"]), "source": sample.morph_source()}
             keys(body, (*common, "title"))
-            try:
-                return {"zip": b64encode(project.archive(body["title"])).decode("ascii")}
-            except FileExistsError as exc:
-                raise ValueError(str(exc)) from exc
+            return project
         if body["op"] != "preview":
             raise ValueError(t("fields.request"))
         keys(body, (*common, "shape", "morph", "weight", "amount", "mask"),
@@ -184,13 +181,18 @@ class FieldService:
             if self._closed:
                 raise ValueError(t("fields.expired"))
             result = self._request(body)
-            if body["op"] != "build":
+            if body["op"] not in ("build", "package"):
                 return result
             if not self._building.acquire(blocking=False):
                 raise ValueError(t("fields.buildBusy"))
         # The request owns an immutable editor fork. Reacquire the viewer lock
         # only for native readback. Other tabs can work during the external build.
         try:
+            if body["op"] == "package":
+                try:
+                    return {"zip": b64encode(result.archive(body["title"])).decode("ascii")}
+                except FileExistsError as exc:
+                    raise ValueError(str(exc)) from exc
             job = build_project(result, read_guard=self.lock)
             return {"report": job.report, "zip": b64encode(job.archive).decode("ascii")}
         finally:

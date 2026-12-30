@@ -64,6 +64,12 @@ format is structured. Do not perform in-place cross-layout updates.
 
 ## GitHub packages
 
+The compiler embeds the Windows manifest byte for byte. The build stages this XML
+with LF line endings. The packager uses LF for application text and retains CRLF
+for the license and shared launcher files to match the pinned launcher ZIP.
+The source checks still compare checkout files with the named Git commit before
+packaging. Vendor files, executables and existing archives keep their original bytes.
+
 The release tag identifies the verified application source. In the file names
 below, use the version from the application manifest. Use
 `morphbench-<version>-win64.7z` for a fresh install or

@@ -327,6 +327,15 @@ def application_files(home: Path) -> list[Path]:
             if (name := payload_path(path, home)) != "launcher/mb.py" and distribution.flat_app_path(name)]
 
 
+def source_bytes(path: Path, *, launcher=False) -> bytes:
+    """Package checkout text consistently, retaining the pinned launcher and license bytes."""
+    data = path.read_bytes()
+    if path.name != "LICENSE" and path.suffix not in (".py", ".json", ".md", ".css", ".html", ".js"):
+        return data
+    lines = data.replace(b"\r\n", b"\n")
+    return lines.replace(b"\n", b"\r\n") if launcher or path.name == "LICENSE" else lines
+
+
 def launcher_overlay() -> dict[str, Path]:
     """Both structured archives ship the same Application-owned host files."""
     return {"mb.py": input_path(HERE, "launcher/mb.py"),
@@ -360,7 +369,7 @@ def _publish_split(stage: Path, out: Path, name: str, manifest: dict, stage_only
         # The unchanged EXE requires mb.py beside itself BEFORE Python can locate
         # App elsewhere. This explicit App-owned overlay is repeated in both ZIPs
         # byte-for-byte; it is not part of the immutable native Runtime inventory.
-        overlay = {path: source.read_bytes() for path, source in launcher_overlay().items()}
+        overlay = {path: source_bytes(source, launcher=True) for path, source in launcher_overlay().items()}
         for path, data in overlay.items():
             destination = distribution.safe_path(target, path)
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -428,12 +437,12 @@ def split_release(args, parser) -> int:
         metadata = [input_path(HERE, name) for name in ("release.py", "runtime_archives.py", "runtime-lock.json")]
         metadata.extend(CATALOGUE_HOME / "locale" / lang / "release.json" for lang in ("en", "ru"))
         verify_application_source(HERE, commit, [*files, *overlay.values(), *metadata])
-        contents = {payload_path(path, HERE): path.read_bytes() for path in files}
+        contents = {payload_path(path, HERE): source_bytes(path) for path in files}
         contents.update(user_documents(args.version, commit, layout))
         contents = user_document_links(contents, commit)
         if layout == "structured":
             contents = {"app/" + name: data for name, data in contents.items()}
-        contents.update({name: path.read_bytes() for name, path in overlay.items()})
+        contents.update({name: source_bytes(path, launcher=True) for name, path in overlay.items()})
         for name, data in contents.items():
             distribution.check_application_file(name, data)
         if len(contents) > distribution.MAX_FILES or sum(map(len, contents.values())) > distribution.MAX_TOTAL:
@@ -800,7 +809,7 @@ def main(argv=None) -> int:
     for f in files:
         target = stage / payload_path(f, home)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, target)
+        target.write_bytes(source_bytes(f, launcher=target.parent.name == "launcher"))
     for name, data in user_documents(args.version, commit, "flat").items():
         (stage / name).write_bytes(data)
     for path in stage.rglob("*.md"):

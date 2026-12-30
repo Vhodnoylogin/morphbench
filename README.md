@@ -47,6 +47,7 @@ the models, measurements and limits of each comparison.
 
 | Path | Purpose |
 |---|---|
+| [Goals](goals.md) · [C++ migration plan](development/docs/native-application.ru.md) | `targetVersion` identifies the MorphBench milestone. `targetGameVersions` lists intended Skyrim builds. Record `createdOn` and `completedOn` as YYYY-MM-DD. Leave `completedOn` empty while open. |
 | [development/src/main/application/](development/src/main/application/) | Python, web interface, translations and resources |
 | [MorphBench modules](development/src/main/application/morphbench/README.md) | Shared tools, morphs, Havok, CBPC, FSMP, plugins and GUI |
 | [development/src/main/launcher/](development/src/main/launcher/) | optional Launcher v3 host and compatibility shim |

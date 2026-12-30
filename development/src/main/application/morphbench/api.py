@@ -17,6 +17,7 @@ from .common.catalog import Catalog, resolve_morph_source
 from .common.environment import Environment, file_exists
 from .common.i18n import t
 from .common.model import BodyModel, vertex_normals
+from .common.nif_source import NifSource
 from .config import Config
 from .gui.session import ViewSession
 from .gui.view import ViewState
@@ -125,8 +126,9 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
         """
         # Read everything before publishing any of it. A malformed TRI or an unreadable
         # skeleton must leave the previous model, edits, sliders and view usable.
-        model = BodyModel.from_nif(nif, self.cfg)
-        path = Path(nif)
+        source = NifSource(nif)
+        model = BodyModel.from_nif(source, self.cfg)
+        path = source.path
         standalone = not model.vertex_count
         morph_source = "explicit" if tri else "none"
         if tri is None and not standalone:
@@ -137,7 +139,9 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
             # A node/collision-only NIF is itself the selected skeleton. Guessing its
             # sibling skeleton.nif opens the wrong variant (or no rig for female rigs).
             skeleton = path if standalone else self._skeleton_beside(path)
-        rig = ColliderSet.from_nif(skeleton, self.cfg) if skeleton else None
+        rig = None
+        if skeleton:
+            rig = ColliderSet.from_nif(source if Path(skeleton) == path else skeleton, self.cfg)
         if (standalone and rig is not None and skeleton == path
                 and not (rig.bodies or rig.bumper or rig.unsupported or len(rig.matrices) > 1)):
             rig = None                       # a valid root-only NIF, without a skeleton

@@ -264,8 +264,8 @@ class TestFileVisibility(unittest.TestCase):
             cfg = common.config(directory)
             path = Path(directory) / "geometry.nif"
             path.touch()
-            with patch("morphbench.model.load_nifly", return_value=object()), \
-                    patch("morphbench.model.open_nif", return_value=graph):
+            with patch("morphbench.common.nif_source.load_nifly", return_value=object()), \
+                    patch("morphbench.common.nif_source.open_nif", return_value=graph):
                 model = BodyModel.from_nif(path, cfg)
         self.assertEqual(model.vertex_count, 3)
         result = model.shape("triangle").file_visibility

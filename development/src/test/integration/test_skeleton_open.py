@@ -133,6 +133,18 @@ class TestNativeSkeletonOpen(unittest.TestCase):
     def setUp(self):
         self.bench = MorphBench(self.cfg)
 
+    def test_native_reads_are_shared_only_within_one_open_of_the_same_file(self):
+        from morphbench.common import nif_source
+        with mock.patch.object(nif_source, "open_nif", wraps=nif_source.open_nif) as native, \
+                mock.patch.object(nif_source, "read_nif_scene_graph", wraps=nif_source.read_nif_scene_graph) as graph:
+            for count in (1, 2):
+                self.bench.open(self.variant)
+                self.assertEqual((native.call_count, graph.call_count), (count, count))
+                self.assertEqual(self.bench.model.source_sha256, self.bench.rig.source_sha256)
+            self.bench.open(self.variant, skeleton=self.default)
+            self.assertEqual((native.call_count, graph.call_count), (4, 4))
+            self.assertNotEqual(self.bench.model.source_sha256, self.bench.rig.source_sha256)
+
     def test_normal_catalog_open_uses_exact_selected_variant(self):
         summary = self.bench.open_entry("actors/alternate_rig.nif", Path(self.tmp.name) / "meshes", False)
         self.assertEqual(summary["shapes"], 0)

@@ -82,7 +82,7 @@ class TestFromNif(unittest.TestCase):
         self.assertEqual(body.dominant_bone().tolist(), [left, min(left, right), right, right])
 
     def test_mesh_changed_during_native_read(self):
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
         native = module.open_nif(self.pynifly, self.path)
         original = self.path.read_bytes()
 
@@ -218,7 +218,7 @@ class TestReadingSurvivesTheLibrary(unittest.TestCase):
         self.cfg = common.config(self.tmp.name)
 
     def test_a_failure_after_the_file_is_open_becomes_one_line(self):
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
         native = Exception("Error calling nifly getUVs: exception: access violation "
                            "reading 0x0000000000000000")
 
@@ -247,7 +247,7 @@ class TestReadingSurvivesTheLibrary(unittest.TestCase):
         triangles and nothing else - and nifly hands back a null pointer for the array that is
         not there. Asking for what a sound file never had must not cost the file its answer:
         the workbench keeps the coordinates and looks at nothing else in them."""
-        from morphbench import model as module
+        from morphbench.common import nif_source as module
 
         class Shape:
             name, id, properties = "testmitGeo:0", 4, None

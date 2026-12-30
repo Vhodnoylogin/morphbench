@@ -17,10 +17,9 @@ from ...common.mesh import xyz_rows
 from .capsule import Capsule, SPLIT_METHODS, _capsule_frame, principal_axis, project_capsules, split_points
 from .collision_body import CollisionBody
 from ...config import Config
-from ...common.environment import file_exists, file_sha256, same_file
-from ...common.file_visibility import read_nif_scene_graph
+from ...common.environment import file_sha256, same_file
 from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
-from ...common.model import load_nifly, open_nif, reading_nif
+from ...common.nif_source import NifSource, load_nifly, open_nif
 from ...common.i18n import t
 from ...common.nifpatch import NifPatch
 from .ragdoll import RagdollMap
@@ -57,10 +56,10 @@ class ColliderSet:
     def __init__(self, path, bodies: dict[str, CollisionBody],
                  matrices: dict[str, np.ndarray],
                  bumper: CollisionBody | None = None,
-                 parents: dict[str, str] | None = None):
+                 parents: dict[str, str] | None = None, *, _digest=None):
         self.path = Path(path)
         try:
-            self.source_sha256 = file_sha256(self.path)
+            self.source_sha256 = _digest or file_sha256(self.path)
         except OSError:
             self.source_sha256 = None
         self.bodies = bodies
@@ -90,12 +89,6 @@ class ColliderSet:
         skeleton.hkx to take the ragdoll from - None looks beside the .nif, "" does not look
         (see `read_ragdoll`)."""
         cfg = cfg or Config()
-        pynifly = load_nifly(cfg)
-        path = Path(path)
-        if not file_exists(path):
-            raise FileNotFoundError(t("colliders.noSkeletonFile", path=path))
-        loaded_digest = file_sha256(path)
-        nif = open_nif(pynifly, path)
         names = cls._enum_names()
         bodies: dict[str, CollisionBody] = {}
         matrices: dict[str, np.ndarray] = {}
@@ -104,7 +97,8 @@ class ColliderSet:
         parents: dict[str, str] = {}
         unsupported = []
         block_sizes = None
-        with reading_nif(path):
+        with NifSource.read(path, cfg, "colliders.noSkeletonFile") as src:
+            nif, path = src.nif, src.path
             for name, node in nif.nodes.items():
                 up = getattr(node, "parent", None)
                 if up is not None and getattr(up, "name", None):
@@ -139,14 +133,9 @@ class ColliderSet:
                     bumper = entry
                 else:
                     bodies[name] = entry
-            # Name dictionaries collapse duplicates. Keep the original block identities
-            # for read-only attachment queries, never infer the skeleton from the bodies.
-            graph = read_nif_scene_graph(nif, pynifly, getattr(nif, "shapes", ()) or (), cfg["visibilityGraphLimit"])
-        rig = cls(path, bodies, matrices, bumper, parents)
-        rig.node_graph = graph
+        rig = cls(path, bodies, matrices, bumper, parents, _digest=src.digest)
+        rig.node_graph = src.graph
         rig.node_locals = locals_by_name
-        if rig.source_sha256 != loaded_digest:
-            raise ValueError(t("workspace.stale"))
         rig.unsupported = unsupported
         rig.read_ragdoll(hkx, cfg)
         return rig

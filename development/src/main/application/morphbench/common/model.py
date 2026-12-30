@@ -1,9 +1,7 @@
 """Read NIF models, indexed shapes, skin palettes and file bindings through PyNifly."""
 from __future__ import annotations
 
-import sys
 from copy import deepcopy
-from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +12,7 @@ from .mesh import sphere_of, vertex_normals, xyz_rows
 from .rest_node import MeshRestNode, _mesh_rest_nodes
 from .shape import Shape
 from ..config import Config
-from .environment import file_exists, file_sha256, verify_source
+from .nif_source import NifSource, header_line, load_nifly, open_nif, reading_nif
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
                               unknown_visibility)
 from .frames import nif_matrix
@@ -22,85 +20,6 @@ from .i18n import t
 
 
 BODY_TRI_KEY = b"BODYTRI"
-
-
-def load_nifly(cfg: Config):
-    """The PyNifly wrapper is loaded once in the life of the process: it drags NiflyDLL in
-    behind it."""
-    root = cfg.pynifly_root()
-    if str(root) not in sys.path:
-        sys.path.insert(0, str(root))
-    from pyn import pynifly  # noqa: WPS433 - imported here on purpose, the library is external
-    if getattr(pynifly.NifFile, "nifly", None) is None:
-        pynifly.NifFile.Load(str(root / "NiflyDLL.dll"))
-    return pynifly
-
-
-def open_nif(pynifly, path):
-    """PyNifly's own refusal, turned into one of ours.
-
-    A file that is not a mesh - truncated, renamed by hand, still downloading, or simply a
-    text file someone called `.nif` - makes PyNifly raise the bare `Exception` class. Nobody
-    can catch that by type without catching everything, so it travelled all the way up and
-    reached the user as a traceback. Every entry point answers a refusal with one line and
-    code 2, and "this file is not a mesh" is a refusal like any other: the only thing wrong
-    is the file the user named.
-    """
-    try:
-        return pynifly.NifFile(str(path))
-    except Exception as e:                  # noqa: BLE001 - PyNifly raises the base class
-        # The library's own words first, and the header line beside them: nifly refuses a
-        # file of the wrong generation with an empty message, and empty brackets help nobody.
-        # PyNifly's refusal of a foreign generation is the two characters `''` - a quoted
-        # empty string, not an empty one - so the quotes come off before it is judged empty.
-        said = [part for part in (str(e).strip().strip("'\"").strip(), header_line(path))
-                if part]
-        raise ValueError(t("model.notAMesh", path=path,
-                           error="; ".join(said) or type(e).__name__)) from e
-
-
-@contextmanager
-def reading_nif(path):
-    """The same refusal, for the part of the reading that happens after the file is open.
-
-    Opening is not the only place the library can give up. One mesh of the build opens, lists
-    its shapes, and then fails inside the native reader on the texture coordinates of one of
-    them - and the file itself is sound: its block table adds up to the byte. Why that file
-    and not its neighbours is not known and does not have to be: 120 meshes of the same older
-    generation read cleanly, and so did 150 carrying the same kind of particle system, so
-    neither explains it. The guard is built not to need the explanation - whatever the
-    library stumbles on, the user named a file and the file cannot be read: one line, code 2,
-    with the library's own words kept in brackets.
-
-    What this cannot do is save a hard fault: if the native library ever walks off its memory
-    instead of returning an error, the process dies and no handler in Python sees it. Here it
-    returns an error, and that is why the guard works.
-    """
-    try:
-        yield
-    except (ValueError, KeyError, FileNotFoundError):
-        raise                               # already one of ours, already a line
-    except Exception as e:                  # noqa: BLE001 - PyNifly raises the base class
-        raise ValueError(t("model.unreadable", path=path, error=e)) from e
-
-
-def header_line(path) -> str:
-    """The first line of a NIF: plain text naming the format and its version.
-
-    It is there to be read without a library - that is what it is for - and it says what no
-    refusal from nifly says. A skeleton of BodySlide's own resources is refused with an empty
-    message, and the empty brackets tell the user nothing; the line says
-    `Gamebryo File Format, Version 20.0.0.5` - an Oblivion-era file, four years older than
-    anything nifly reads. An empty answer here means the file does not begin like a NIF at
-    all, which is an answer as well.
-    """
-    try:
-        with open(path, "rb") as fh:
-            head = fh.readline(120)
-    except OSError:
-        return ""
-    text = head.decode("ascii", "replace").strip()
-    return text if text.startswith(("Gamebryo", "NetImmerse")) else ""
 
 
 def texture_coordinates(shape):
@@ -262,17 +181,11 @@ class BodyModel:
     @classmethod
     def from_nif(cls, path, cfg: Config | None = None) -> "BodyModel":
         cfg = cfg or Config()
-        pynifly = load_nifly(cfg)
-        path = Path(path)
-        if not file_exists(path):
-            raise FileNotFoundError(t("model.noMeshFile", path=path))
-        loaded_digest = file_sha256(path)
-        nif = open_nif(pynifly, path)
         shapes: dict[str, Shape] = {}
         duplicate_shape_names: set[str] = set()
-        with reading_nif(path):
+        with NifSource.read(path, cfg) as src:
+            nif, pynifly, graph = src.nif, src.library, src.graph
             graph_limit = cfg["visibilityGraphLimit"]
-            graph = read_nif_scene_graph(nif, pynifly, nif.shapes, graph_limit)
             visibility = read_file_visibility(nif, pynifly, graph_limit, graph=graph)
             fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
             body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, BODY_TRI_KEY)
@@ -305,9 +218,8 @@ class BodyModel:
                     duplicate_shape_names.add(s.name)
                 shapes[s.name] = shape
             rest_nodes = _mesh_rest_nodes(nif, pynifly, graph)
-            verify_source(path, loaded_digest)
-        model = cls(path, shapes)
-        model.source_sha256 = loaded_digest
+        model = cls(src.path, shapes)
+        model.source_sha256 = src.digest
         model.duplicate_shape_names = duplicate_shape_names
         model.fsmp_bindings = fsmp_bindings
         model.body_tri_bindings = body_tri_bindings

@@ -24,3 +24,34 @@ HIMBO, CBBE, 3BA and XP32 files directly. It does not establish MO2 virtual
 file selection. Matrices are row-major with translation in column four,
 applied to column vectors. Sparse weights are ordered by vertex index.
 The hidden flag describes the file hierarchy. Unknown ancestry returns null.
+
+## Native file commands
+
+Run `rig skeleton.hkx` for reference matrices, parent names and ragdoll
+mappings. Run `tri body.tri` for decoded XYZ rows [index, x, y, z] per
+shape and morph. Both accept `--out new.json`.
+
+Use `edit-nif source.nif request.json --out copy.nif` or
+`edit-tri source.tri request.json --out copy.tri`. The destination must
+be new. Supply the exact lowercase digest from scene.nifSha256 or tri.sha256
+in sourceSha256. Example request bodies follow.
+
+```json
+{"sourceSha256":"<digest>","nodes":[{"block":0,"name":"skeleton.nif","translation":[3.5,null,null],"turnDegrees":[0,0,90]}]}
+```
+
+For capsules include unitsPerHavok and a capsules array. Each entry contains
+body and leaf block IDs, the exact ordered children for list shapes, and any
+edits to radius, material, a or b. Coordinates and radii use game units.
+Null axis components retain the original bytes. A radius change sets all
+three radii. Node turns postmultiply the local rotation by Rz Ry Rx.
+
+```json
+{"sourceSha256":"<digest>","edits":[{"shape":"CBBE","morph":"ForearmSize","vertices":12345,"changes":[[2759,0,0,0]]}]}
+```
+
+Replace the example vertices value with the actual vertex count from the
+matching mesh. TRIP itself cannot establish this count. Changes use XYZ
+displacements at weight +1. The original quantization scale is retained.
+Run rig_parity.py and file_commands.py with the same two arguments as
+scene_parity.py. They use the application executable directly.

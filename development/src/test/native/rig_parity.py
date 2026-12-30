@@ -13,7 +13,7 @@ from morphbench.physics.havok.ragdoll import RagdollMap
 
 def compare(reader, path):
     ref = RagdollMap.from_hkx(path)
-    native = json.loads(subprocess.check_output([reader, path], timeout=10))
+    native = json.loads(subprocess.check_output([reader, "rig", path], timeout=10))
     for key in ("animation_parents", "ragdoll_bones"):
         if native[key] != getattr(ref, key):
             raise AssertionError((path, key))
@@ -44,7 +44,7 @@ def run(reader, mo2):
             cases.append(data[:offset] + b"\xff" + data[offset+1:])
         for i, case in enumerate(cases):
             path.write_bytes(case)
-            result = subprocess.run([reader, path], capture_output=True, timeout=5)
+            result = subprocess.run([reader, "rig", path], capture_output=True, timeout=5)
             assert result.returncode == 1 and not result.stdout, i
         print(len(cases), "refusals")
 

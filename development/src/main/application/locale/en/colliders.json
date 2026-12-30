@@ -31,5 +31,11 @@
   "ragdoll.notHavok": "%(file)s is not a Havok packfile",
   "ragdoll.pointer": "%(file)s has %(size)d-byte pointers; only 4 and 8 are known",
   "ragdoll.unreadable": "%(file)s could not be read: %(error)s",
-  "ragdoll.version": "%(file)s is written by Havok %(version)s; the fields of a skeleton are known here for %(want)s"
+  "ragdoll.version": "%(file)s is written by Havok %(version)s; the fields of a skeleton are known here for %(want)s",
+  "nodes.pending": "Save the capsule edits and reopen the saved NIF before changing its node pose.",
+  "nodes.layout": "The Skyrim SE/VR skeleton layout or local transforms could not be verified.",
+  "nodes.edit": "Use one edit per node block, finite XYZ values and a positive scale.",
+  "nodes.rotation": "The original axes do not form a proper rotation. Leave the turn unset.",
+  "nodes.noChanges": "No local node transforms changed.",
+  "nodes.output": "Choose a new .nif file for the skeleton copy."
 }

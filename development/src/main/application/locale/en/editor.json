@@ -235,5 +235,18 @@
   "page.ppbDetached": "outside the cell world",
   "page.ppbTransient": "unstable frame or state",
   "page.ppbInputGap": "missing or stale animation input",
-  "page.ppbNoReading": "incomplete PPB or Havok readings"
+  "page.ppbNoReading": "incomplete PPB or Havok readings",
+  "page.nodeTitle": "Local pose · NIF copy",
+  "page.nodeScope": "Amber shows the original bones. Cyan shows the copy. The mesh, capsules and HKX keep the loaded pose. Reopen the copy to use it.",
+  "page.nodeChoose": "Find a bone or block number",
+  "page.nodeEmpty": "No matching node",
+  "page.nodeShift": "Local XYZ",
+  "page.nodeTurn": "Local turn XYZ, degrees",
+  "page.nodeScale": "Uniform scale",
+  "page.nodeCopy": "Save NIF copy",
+  "page.nodeRecipe": "Save recipe",
+  "page.nodeReset": "Reset bone",
+  "page.nodeMirror": "Axis rotation unavailable",
+  "page.nodeCounts": "Edited %(edited)s · moved %(moved)s",
+  "page.nodeCapsules": "Save capsule changes and reopen the copy before editing bones."
 }

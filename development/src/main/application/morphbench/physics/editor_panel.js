@@ -197,6 +197,7 @@ class EditorPanel {
     });
     section.appendChild(el("div",{class:"row editor-actions"},[
       this.button(T.edSkeleton,()=>this.exportSkeleton()),this.ppbExport]));
+    if(this.bench.server&&this.bench._payload.source?.sha256)this.nodes=new SkeletonPanel(this,section);
     this.ppbSettings=el("details",{class:"collider-source-settings"},[el("summary",{text:T.edPpbLoad})]);
     section.appendChild(this.ppbSettings);
     const source=this.ppbSettings;
@@ -590,6 +591,7 @@ class EditorPanel {
         add("ellipse",{"data-plugin-guide":index,cx,cy,rx,ry,stroke:"#40e2ce","stroke-width":2,fill:"none"});
     }
     if(!physics)return;
+    if(mode==="colliders")this.nodes?.draw(project,add);
     const layers=this.bench.physics_layers();
     for(const kind of PHYSICS_KINDS)if(layers[kind])this.drawLayer(kind,project,add);
     if(this.bench.view.colliders&&this.bench.has_skeleton()) {

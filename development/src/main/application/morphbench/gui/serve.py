@@ -419,6 +419,11 @@ class WebServer:
             raise ValueError(t("workspace.invalid", field="ppb"))
         return self._replay_clone(body["recipe"], verify_hkx=True).ppb_plan(**options)
 
+    def api_nodes(self, recipe, *, export=False):
+        with self.lock:
+            pose = self.bench.skeleton_plan(recipe)
+            return pose.export() if export else pose.report()
+
     def api_skeleton(self, recipe):
         clone = self._replay_clone(recipe)
         directory = self.cfg["editorTempDirectory"] or None
@@ -702,6 +707,8 @@ class _Handler(BaseHTTPRequestHandler):
                      "/api/fields": owner.api_fields,
                      "/api/workspace": lambda body: owner.api_workspace(body, fields=Query(url.query).workspace_fields),
                      "/api/workspace/skeleton": owner.api_skeleton,
+                     "/api/workspace/nodes": owner.api_nodes,
+                     "/api/workspace/nodes/nif": lambda body: owner.api_nodes(body, export=True),
                      "/api/workspace/ppb": owner.api_ppb,
                      "/api/addons/enabled": owner.api_addons,
                      "/api/addons/load": owner.api_addon_load}
@@ -727,7 +734,7 @@ class _Handler(BaseHTTPRequestHandler):
             except (UnicodeError, json.JSONDecodeError):
                 raise ValueError(t("workspace.invalid", field="JSON")) from None
             result = edits[path](body)
-            if path == "/api/workspace/skeleton":
+            if path in ("/api/workspace/skeleton", "/api/workspace/nodes/nif"):
                 self._send(result, "application/octet-stream")
             else:
                 self._send_json(result)

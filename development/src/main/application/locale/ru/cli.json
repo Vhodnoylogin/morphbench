@@ -188,5 +188,15 @@
   "cli.warn.ragdollAbsent": "нет файла %(file)s: тела стоят на своих узлах, а игра ставит их на кости рэгдолла из такого файла - в игре капсулы могут сесть иначе; назовите файл ключом --hkx",
   "cli.warn.ragdollUnmatched": "в %(file)s нет кости рэгдолла для %(bones)s: они стоят на своих узлах",
   "cli.warn.ragdollUnreadable": "%(reason)s - тела стоят на своих узлах, а в игре могут сесть иначе",
-  "cli.yes": "да"
+  "cli.yes": "да",
+  "cli.cmd.nodes": "локальные трансформации узлов и их правка в копии скелета SSE",
+  "cli.opt.nodes.find": "показывать узлы с такой подстрокой в имени",
+  "cli.opt.nodes.recipe": "JSON с sourceSha256 и массивом edits по номерам блоков",
+  "cli.opt.nodes.out": "сохранить скелет в новый NIF",
+  "cli.nodes.block": "Блок",
+  "cli.nodes.name": "Узел",
+  "cli.nodes.parent": "Родитель",
+  "cli.nodes.translation": "Локальные XYZ",
+  "cli.nodes.scale": "Масштаб",
+  "cli.nodes.position": "Положение в NIF"
 }

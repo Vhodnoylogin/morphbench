@@ -168,6 +168,11 @@ pre { background: #111b21; border: 1px solid #2e404a; border-radius: 5px; paddin
 .editor-section > .row { margin: 10px 0; }
 .editor-section .editor-actions { margin: 13px 0 10px; }
 .editor-field-label { flex-basis: 100%; color: #acc2ce; font-size: 11px; }
+#node-copy { margin-top: 10px; }
+#node-copy fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+#node-copy select, #node-copy input[type=search] { width: 100%; margin: 0 0 6px; }
+#node-copy p { line-height: 1.45; overflow-wrap: anywhere; }
+#node-copy p[role=status] { color: #8cd9e0; }
 .editor-section input.short { flex: 1; min-width: 0; }
 .physics-strip { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .layer-row, .session-buttons, .physics-pages { display:flex; gap:6px; flex-wrap:wrap; }

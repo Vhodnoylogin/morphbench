@@ -36,4 +36,39 @@ inline Vec transform(const Matrix& m,const Vec& v,bool position=true) {
     }
     return result;
 }
+
+inline Matrix compose(const Matrix& a,const Matrix& b) {
+    Matrix result{};
+    for (int i=0;i<4;++i) for (int j=0;j<4;++j) {
+        for (int k=0;k<4;++k) result[i][j]+=a[i][k]*b[k][j];
+        if (!std::isfinite(result[i][j])) throw std::overflow_error("frame overflow");
+    }
+    return result;
+}
+inline Matrix relative(const Matrix& node,const Matrix& joint) {
+    scale(node);
+    Matrix out{};
+    out[3][3]=1;
+    for (int i=0;i<3;++i) {
+        auto v=cross(column(node,(i+1)%3),column(node,(i+2)%3));
+        double det=dot(column(node,i),v);
+        for (double& component:v) component/=det;
+        for (int j=0;j<4;++j) {
+            auto p=column(joint,j);
+            if(j==3) for(int k=0;k<3;++k) p[k]-=node[k][3];
+            out[i][j]=dot(v,p);
+        }
+    }
+    scale(out);
+    return out;
+}
+inline Matrix rigid(Matrix m) {
+    scale(m);
+    for (int j=0;j<3;++j) {
+        auto axis=column(m,j);
+        double length=std::sqrt(dot(axis,axis));
+        for(int i=0;i<3;++i) m[i][j]/=length;
+    }
+    return m;
+}
 }

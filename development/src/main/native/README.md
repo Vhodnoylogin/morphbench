@@ -55,3 +55,17 @@ matching mesh. TRIP itself cannot establish this count. Changes use XYZ
 displacements at weight +1. The original quantization scale is retained.
 Run rig_parity.py and file_commands.py with the same two arguments as
 scene_parity.py. They use the application executable directly.
+
+## Physics frame diagnostics
+
+Use `fsmp-frames skeleton.nif skeleton.hkx joints.json` for a list of
+requests such as `[{"a":"BoneA","b":"BoneB","source":"frameInB","local":[[1,0,0,1],[0,1,0,2],[0,0,1,3],[0,0,0,1]]}]`.
+The local frame is relative to the anchor named by source. Results are
+node-local before center-of-mass conversion. The original NIF hierarchy
+remains the display reference. HKX local poses are matched by ASCII
+case-insensitive name. Ambiguous names are excluded.
+
+Use `cbpc skeleton.nif CBPCollisionConfig.txt 33.33` to obtain nominal
+endpoints for an actor weight in [0,100]. Check status before using world
+coordinates. Both commands accept `--out new.json`. For differential checks
+run frame_parity.py with the executable and MO2 parent directory.

@@ -187,6 +187,7 @@ python mb.py strain body.nif --slider CLAWTorsoBreastSize=1 --slider CLAWTorsoCh
 
 ```
 python mb.py strain body.nif --pairs --by gain --top 20
+python mb.py strain body.nif --pairs --only ArmsFore --only ArmsBiceps
 ```
 
 | Ключ | Что принимает | Что делает |
@@ -196,6 +197,7 @@ python mb.py strain body.nif --pairs --by gain --top 20
 | `--threshold` | число | растяжение, с которого ребро считается разорванным; по умолчанию `strainThreshold` (0.25) |
 | `--slider` | `ИМЯ=ЧИСЛО` | значение в наборе; ключ повторяется для каждого ползунка. `--morph` и `--amount` в этом режиме не действуют |
 | `--pairs` | — | перебрать все пары непустых ползунков на величине `--amount` |
+| `--only` | имя ползунка | Ограничивает поиск заданными ползунками. Повторите для каждого точного имени. |
 | `--top` | число | сколько худших пар показать; по умолчанию `10`, `0` — все |
 | `--by` | `max` или `gain` | чем упорядочены пары: растяжением вдвоём или прибавкой пары сверх худшего из двух поодиночке |
 
@@ -216,11 +218,13 @@ maxStrain, overThreshold, shape, maxA, maxB, gain, threshold}`.
 
 ```
 python mb.py budget body.nif --threshold 0.25
+python mb.py budget body.nif --only ArmsFore
 ```
 
 | Ключ | Что принимает | Что делает |
 |---|---|---|
 | `--threshold` | число | порог растяжения; по умолчанию `strainThreshold` |
+| `--only` | имя ползунка | Ограничивает поиск заданными ползунками. Повторите для каждого точного имени. |
 
 Это превращает «амплитуды нарочно завышены, потом сведём» в таблицу чисел. Рвущие идут
 первыми, по возрастанию предела, — в этом порядке с ними и работать. `--json` даёт

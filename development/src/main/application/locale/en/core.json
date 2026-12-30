@@ -19,6 +19,7 @@
   "core.noSlider": "no slider %(name)r",
   "core.nothingToDraw": "nothing to draw: every shape of the mesh is hidden",
   "core.outsideData": "under MO2 browsing is limited to the game Data folder: %(data)s",
+  "core.budgetRange": "Amplitude limits must be finite and the resolution must be finite and positive",
   "core.pairOrder": "pair order: max or gain, not %(value)r",
   "catalog.noEntryName": "the catalogue has no entry %(name)r%(near)s",
   "catalog.noEntryNumber": "the catalogue has no entry number %(index)d (there are %(count)d)",

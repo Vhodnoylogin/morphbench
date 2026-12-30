@@ -284,8 +284,10 @@ def cmd_strain(args) -> int:
     every pair of them (--pairs)."""
     bench = _bench(args)
     if args.pairs:
-        rows = bench.strain_pairs(args.amount, args.threshold, args.top, args.by)
+        rows = bench.strain_pairs(args.amount, args.threshold, args.top, args.by, morphs=args.only)
         return _out(args, rows, render=text.strain_pairs)
+    if args.only:
+        raise ValueError(t("cli.strain.onlyPairs"))
     if args.slider:
         _sliders(bench, args.slider)
         rows = bench.strain_set(None, args.threshold)
@@ -297,7 +299,7 @@ def cmd_strain(args) -> int:
 
 def cmd_budget(args) -> int:
     """Amplitude budget: at what value each slider crosses the strain threshold."""
-    rows = _bench(args).budget(args.threshold)
+    rows = _bench(args).budget(args.threshold, morphs=args.only)
     return _out(args, rows, render=text.budget)
 
 
@@ -985,10 +987,12 @@ COMMANDS = (
         Arg("--threshold", type=float, help_key="cli.opt.strain.threshold"),
         Arg("--slider", action="append", default=[], help_key="cli.opt.strain.slider"),
         Arg("--pairs", action="store_true", help_key="cli.opt.strain.pairs"),
+        Arg("--only", action="append", help_key="cli.opt.strain.only"),
         Arg("--top", type=int, default=10, help_key="cli.opt.strain.top"),
         Arg("--by", choices=["max", "gain"], default="max", help_key="cli.opt.strain.by"),
     )),
     _command("budget", cmd_budget, args=(
+        Arg("--only", action="append", help_key="cli.opt.strain.only"),
         Arg("--threshold", type=float, help_key="cli.opt.budget.threshold"),
     )),
     _command("layers", cmd_layers, args=(

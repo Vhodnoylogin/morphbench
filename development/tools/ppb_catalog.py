@@ -6,15 +6,11 @@ from pathlib import Path
 import re
 import sys
 
-REVISION = "7cd6f23075cc5ade981e73fce4fee007d1a3bc1e"
-TARGET = Path(__file__).resolve().parents[1] / "src/main/application/morphbench/physics/havok"
-
+from ppb_source import REVISION, TARGET, source
 
 def convert(root):
-    src = (root / "src/CapsuleDescriptor.inc").read_text(encoding="utf-8-sig")
-    license_text = (root / "LICENSE").read_text(encoding="utf-8-sig").strip()
-    if "Copyright (c) 2026 mad72" not in license_text:
-        raise ValueError("Check the license of the input")
+    src = source(root, "src/CapsuleDescriptor.inc")
+    license_text = source(root, "LICENSE").strip()
     names = {}
     arrays = {}
     for name, data in re.findall(r"constexpr ChildDesc (\w+)\[\] = \{(.*?)\n\};", src, re.S):

@@ -24,9 +24,9 @@
           "goal": "Зафиксировать эталонные результаты и ошибки 0.14.0 для CLI, HTTP, SDK v1, интерфейса и файлов.",
           "createdOn": "2026-12-30",
           "targetVersion": "0.15.0",
-          "evidence": "9ed18c2 — эталон shapes для шести NIF, ошибка без входа и хеши XYZ трёх TRIP.",
+          "evidence": "9ed18c2, 3bc172f — 6 NIF, 3 TRIP, 26 команд, 37 HTTP-проверок, 40 методов SDK v1, 8 пар режим/вкладка и 124 настройки. Эталон 0.14.0 — 1315 успешных тестов, 1 пропуск (WinError 1314), 0 ошибок.",
           "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
-          "completedOn": ""
+          "completedOn": "2026-12-31"
         },
         {
           "id": "MB-004",

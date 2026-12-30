@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 candidate
+## [0.13.0]
 
 - Compare linked views in the [morph field editor](docs/fields.md). Paint a feathered
   mask, mirror it, constrain it to an axis and protect joins.

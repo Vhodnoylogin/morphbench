@@ -1,7 +1,6 @@
 # Building and releasing Morphbench
 
-Application 0.12.0 adds PPB 3 capsule editing and a comparison with recorded Skyrim VR poses.
-It reuses Launcher v3 unchanged. VRIF Player Slots ships as a separate plugin.
+Build the application against the pinned Launcher v3. VRIF Player Slots ships as a separate plugin.
 Keep published Runtime inventories unchanged. Exclude test meshes and skeletons
 from user packages. Record browser and package validation separately.
 
@@ -16,11 +15,19 @@ on its own `dev/<feature_name>` branch from `develop`. For each release, create
 a temporary `release_<version>` branch from `develop` and merge all completed
 features selected for that release. Leave other work on its own branches.
 
-Build and test the combined candidate on the release branch. Push working branches at
-checked milestones. Wait for owner review and explicit release authorization before
-merging into `main` or updating `develop`, unless the owner grants standing permission.
-After release, synchronize `develop` with `main`. Verify both branches contain all released commits, then delete
-`release_<version>` locally and from the remote if pushed. Keep the tag and history.
+Push working and release branches at checked milestones. After each merge,
+verify that the release branch contains the complete feature. Then delete the
+feature branch locally and from the remote if pushed.
+
+Build and test the combined candidate on the release branch. For each correction,
+start a new `dev/<change_name>` at the current release tip. Verify the fix, merge
+it back, check the merge and remove the working branch. Rebuild and retest.
+
+Wait for owner review and explicit release authorization before merging into
+`main` or updating `develop`, unless the owner grants standing permission.
+After release, synchronize `develop` with `main`. Verify both contain the released
+commits, then delete `release_<version>` locally and from the remote if pushed.
+Keep the tag and history.
 
 ## Native host and compatibility
 
@@ -50,7 +57,7 @@ extract `root/Morphbench/launcher`. Do not modify its inventoried files. Package
 
 ```text
 python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 3 --out <output>
-python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version 0.12.0 --out <output>
+python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version <version> --out <output>
 ```
 
 The builder checks Runtime ID, content hash and Python version against the source pin.
@@ -61,28 +68,61 @@ format is structured. Do not perform in-place cross-layout updates.
 
 ## GitHub packages
 
-The [0.12.0 tag](https://github.com/Vhodnoylogin/morphbench/releases/tag/v0.12.0)
-identifies the application source. Use `morphbench-0.12.0-win64.7z` for a fresh
-installation or `morphbench-application-0.12.0.zip` for the updater.
-For separate mod entries, pair the application with the original launcher.
+The release tag identifies the verified application source. In the file names
+below, use the version from the application manifest. Use
+`morphbench-<version>-win64.7z` for a fresh install or
+`morphbench-application-<version>.zip` for the updater.
+
+Attach the original Launcher ZIP to every GitHub application release, even
+when its version stays the same. For separate mod entries, pair the application
+with the original launcher. Users with a compatible Launcher can update only
+the Application.
 
 - [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
   supplies the unchanged native package as `morphbench-launcher-v3-win64.zip`, tagged at the exact native
   source commit `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.
 
-Keep the original URLs and hashes in `runtime-lock.json`. The 7z uses the
-verified combined ZIP file tree. Extract it into an empty staging folder.
-Run the following commands there with an unused output filename.
-
+Keep the original URLs and hashes in `runtime-lock.json`. From the repository
+root, set `$app` to the tested Application ZIP, `$launcher` to the pinned Launcher
+ZIP and `$stage` to an empty staging directory. Use absolute paths. Combine
+the packages and extract the resulting ZIP into a fresh directory.
 
 ```powershell
-7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off ../morphbench-0.12.0-win64.7z root
-7z t ../morphbench-0.12.0-win64.7z
+python development/tools/release-build/release.py --package combined --application-from "$app" --runtime-from "$launcher" --out "$stage"
+if ($LASTEXITCODE -ne 0) { throw 'Combined package failed' }
+```
+
+From the extracted directory containing `root`, read the version from the
+manifest. Use a new 7z path to avoid updating an existing archive.
+
+```powershell
+$version = (Get-Content -Raw -LiteralPath root/Morphbench/application-manifest.json | ConvertFrom-Json).version
+$archive = "../morphbench-$version-win64.7z"
+if (Test-Path -LiteralPath $archive) { throw 'Archive already exists' }
+7z a -t7z -mx=9 -mtc=off -mta=off -mtm=off "$archive" root
+if ($LASTEXITCODE -ne 0) { throw '7z creation failed' }
+7z t "$archive"
+if ($LASTEXITCODE -ne 0) { throw '7z verification failed' }
 ```
 
 Extract the 7z separately and compare every path and SHA-256 against the
-staged tree. Include checksums and the matching Nifly source in the release.
-Keep the Application and Launcher downloads separate on Nexus.
+staged tree. Place the tested 7z and `morphbench-nifly-corresponding-source.zip`
+in the release directory. From the repository root, set `$app` to the tested
+Application ZIP, `$launcher` to the exact download pinned in `runtime-lock.json`
+and `$out` to that directory. Use the original ZIP even if the older download
+has "runtime" in its name. A rebuilt archive can have a different hash.
+
+```powershell
+$assets = @(python development/tools/release-build/release.py --package github --application-from "$app" --runtime-from "$launcher" --out "$out")
+if ($LASTEXITCODE -ne 0 -or $assets.Count -ne 5) { throw 'Incomplete GitHub release' }
+```
+
+The command checks the split packages, the pinned Launcher and Nifly hashes,
+and the 7z signature. It stages the two ZIPs and `SHA256SUMS.txt`, then returns
+the five upload paths. Add `--list` for a preview without writing files.
+Use only these five paths for the GitHub release and compare their hashes after
+upload. On Nexus, keep the two downloads separate and leave an unchanged
+Launcher in place.
 
 ## Deliberately create a new Runtime
 

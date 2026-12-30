@@ -706,6 +706,48 @@ def split_release(args, parser) -> int:
     return 0
 
 
+def github_assets(out: Path, version: str, application: Path, launcher: Path, *, dry_run: bool) -> int:
+    """Stage the original split ZIPs alongside the tested 7z and corresponding source."""
+    pin = json.loads(input_path(HERE, "runtime-lock.json").read_text(encoding="utf-8"))
+    launcher_id = pin["id"].removeprefix("runtime-")
+    full = distribution.safe_path(out, f"morphbench-{version}-win64.7z")
+    source = distribution.safe_path(out, "morphbench-nifly-corresponding-source.zip")
+    app = distribution.safe_path(out, f"morphbench-application-{version}.zip")
+    native = distribution.safe_path(out, f"morphbench-launcher-v{launcher_id}.zip")
+    sums = distribution.safe_path(out, "SHA256SUMS.txt")
+    # The runtime inventory excludes the app-owned shim. Check the whole ZIP
+    # so a repack with a different shim cannot replace the published launcher.
+    if distribution.file_digest(launcher) != pin["archiveSha256"]:
+        raise distribution.PackageError("immutableRuntime", path=str(launcher))
+    if distribution.file_digest(source) != pin["correspondingNativeSource"]["sha256"]:
+        raise distribution.PackageError("changedFile", path=str(source))
+    with full.open("rb") as stream:
+        if stream.read(6) != b"7z\xbc\xaf'\x1c":
+            raise distribution.PackageError("archive", path=str(full))
+    archives = {full: distribution.file_digest(full), app: distribution.file_digest(application),
+                native: pin["archiveSha256"], source: pin["correspondingNativeSource"]["sha256"]}
+    checksums = "".join(f"{sha}  {path.name}\n" for path, sha in archives.items()).encode("ascii")
+    # Check all destinations before adding anything. Never overwrite an older release.
+    copies = {app: application, native: launcher}
+    for path in (*copies, sums):
+        expected = distribution.digest(checksums) if path == sums else archives[path]
+        if path.exists() and distribution.file_digest(path) != expected:
+            raise distribution.PackageError("changedFile", path=str(path))
+    if not dry_run:
+        for dest, src in copies.items():
+            if not dest.exists():
+                with src.open("rb") as reader, dest.open("xb") as writer:
+                    shutil.copyfileobj(reader, writer)
+                if distribution.file_digest(dest) != archives[dest]:
+                    raise distribution.PackageError("changedFile", path=str(dest))
+        if not sums.exists():
+            with sums.open("xb") as stream:
+                stream.write(checksums)
+    for path in (*archives, sums):
+        print(path)
+    return 0
+
+
 def combined_release(args, parser) -> int:
     """Combine qualified structured packages; neither payload is rebuilt or imported."""
     if (not args.runtime_from or not args.application_from or args.layout != "structured"
@@ -783,11 +825,13 @@ def combined_release(args, parser) -> int:
             or len(names) != len(contents) or any("/".join(name.split("/")[:index]) in names
             for name in names for index in range(1, len(name.split("/"))))):
         raise distribution.PackageError("manifest")
+    out = (Path(args.out) if args.out else default_output(HERE)).resolve()
+    if args.package == "github":
+        return github_assets(out, app["version"], application, runtime_archive, dry_run=args.list)
     if args.list:
         for name in sorted(contents):
             print(prefix + name)
         return 0
-    out = (Path(args.out) if args.out else default_output(HERE)).resolve()
     out.mkdir(parents=True, exist_ok=True)
     target = out / ("morphbench-" + app["version"] + "-win64.zip")
     if target.is_symlink() or target in (application.resolve(), runtime_archive.resolve()):
@@ -819,7 +863,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-vendor", action="store_true", help=t("release.optNoVendor"))
     ap.add_argument("--stage-only", action="store_true", help=t("release.optStageOnly"))
     ap.add_argument("--list", action="store_true", help=t("release.optList"))
-    ap.add_argument("--package", choices=("full", "runtime", "application", "combined"), default="full",
+    ap.add_argument("--package", choices=("full", "runtime", "application", "combined", "github"), default="full",
                     help=t("release.optPackage"))
     ap.add_argument("--runtime-from", help=t("release.optRuntimeFrom"))
     ap.add_argument("--application-from", help=t("release.optApplicationFrom"))
@@ -843,9 +887,11 @@ def main(argv=None) -> int:
         ap.error(t("release.badVersion", version=args.runtime_version))
     if args.package != "full":
         try:
-            if args.package != "combined" and args.application_from:
+            if args.package in ("combined", "github"):
+                return combined_release(args, ap)
+            if args.application_from:
                 ap.error(t("release.combinedFlags"))
-            return combined_release(args, ap) if args.package == "combined" else split_release(args, ap)
+            return split_release(args, ap)
         except (distribution.PackageError, OSError) as error:
             ap.error(distribution.message(error, HERE) if isinstance(error, distribution.PackageError)
                      else str(error))

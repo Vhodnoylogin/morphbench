@@ -151,8 +151,7 @@ class SlotsPanel {
       }
       const provider=project.metadata.namespace;
       const name=(typeof provider==="string"&&provider?provider:"placements").replace(/[^A-Za-z0-9_.-]/g,"_");
-      const url=URL.createObjectURL(new Blob([content],{type:type})),link=el("a",{href:url,download:name+extension});
-      document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+      downloadDocument(name+extension,content,type);
     } catch(error) {this.app.panel.error.textContent=String(error.message||error);}
   }
   enableVariantFields() {

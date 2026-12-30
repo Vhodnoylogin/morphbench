@@ -263,7 +263,7 @@ class TestAddonWorkspaces(unittest.TestCase):
 
     def run_ui(self, scenario, **values):
         code = "\n".join(common.script(name).read_text(encoding="utf8")
-                         for name in ("addon_session.js", "addons.js", "panel.js"))
+                         for name in ("addon_session.js", "addons.js", "workspace_ui.js", "panel.js"))
         return run_browser(self, self.tmp.name, WebPage(self.bench).payload(), code + r"""
 class Node {
   constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.attrs={};this.hidden=false;

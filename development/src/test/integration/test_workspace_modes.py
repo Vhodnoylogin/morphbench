@@ -180,7 +180,7 @@ document.activeElement=buttons.get('colliders');
 input.WorkspaceUI.prototype.onNavigate.call({app:{invoke(...args){called.push(args);}}},
   {key:'ArrowRight',preventDefault(){}},buttons,'workspace_mode');
 console.log(JSON.stringify({modes:bench.workspace_modes(),active,physics,slots,replay,error,called,focused}));
-""", appScript=str(common.script("app.js")), panelScript=str(common.script("panel.js")))
+""", appScript=str(common.script("app.js")), panelScript=str(common.script("workspace_ui.js")))
             self.assertEqual(result["modes"], ["morphs", "colliders", "physics"])
             self.assertEqual([result[key] for key in ("active", "physics", "slots")], ["colliders", "physics", "physics"])
             self.assertEqual(result["replay"], "physics")
@@ -207,7 +207,7 @@ class TestBrowserControlHandlers(unittest.TestCase):
 
     def run_js(self, code, **values):
         sources = "\n".join(common.script(name).read_text(encoding="utf-8")
-                            for name in ("addons.js", "editor_panel.js", "panel.js"))
+                            for name in ("addons.js", "editor_panel.js", "workspace_ui.js", "sliders.js", "panel.js"))
         platform = r'''
 class ControlElement {
   constructor(tag) {

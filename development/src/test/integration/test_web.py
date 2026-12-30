@@ -32,6 +32,11 @@ class TestWebPage(unittest.TestCase):
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         self.html = WebPage(self.bench).html()
 
+    def test_inserted_fields_are_never_expanded_as_markup(self):
+        for linked in (False, True):
+            text = common.PageAssets().page({"__MB_DATA__": "mesh __MB_STYLES__ __MB_SCRIPTS__"}, linked)
+            self.assertEqual(text.count("mesh __MB_STYLES__ __MB_SCRIPTS__"), 1)
+
     def test_is_a_page_with_canvas(self):
         self.assertIsInstance(self.html, str)
         self.assertIn("<canvas", self.html)

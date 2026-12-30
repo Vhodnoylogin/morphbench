@@ -1,28 +1,7 @@
-"""The page's own files - markup, styles and scripts - kept on disk, not in the code.
-
-Why this is a layer of its own. The viewer page used to live as one long string inside
-`web.py`, and that made it the hardest part of the tool to change: no highlighting, no
-sensible diffs, and every edit landed in the middle of Python. Here the page is what it
-is - `page.html`, `style.css` and a script split by subject - and this module is the only
-thing that knows how those files become one page.
-
-Two shapes of the same page, and they must stay the same page:
-
-* **linked** - the server hands out the files one by one (`/web/js/panel.js`), so a reload
-  shows an edited script without restarting anything, and the browser's own tools point at
-  real files with real line numbers.
-* **inlined** - everything is folded into a single file. This is what `save()` writes, and
-  it is the reason the page can be opened from disk over `file://`, mailed, or dropped next
-  to a report: no server, no second file, nothing to lose.
-
-The load order of the scripts is declared once, in `SCRIPTS`, and nowhere else. The files
-are plain classic scripts - no modules, no bundler: top-level declarations of one script are
-visible to the next, so the same list works both linked (in document order) and inlined (in
-concatenation order). A module would buy nothing here and would break `file://`, where the
-browser refuses to import.
-"""
+"""Read the same ordered set of browser assets for live and standalone pages."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from ..common.i18n import t
@@ -49,11 +28,15 @@ SOURCES = {"js/" + Path(path).name: path for path in (
     "physics/editor.js",
     "plugins/addon_session.js",
     "gui/render.js",
+    "morphs/field_projection.js",
+    "morphs/field_pane.js",
     "morphs/field_view.js",
     "morphs/field_controls.js",
     "morphs/field_studio.js",
     "plugins/addon_previews.js",
     "slots/slots_panel.js",
+    "gui/workspace_ui.js",
+    "morphs/sliders.js",
     "gui/panel.js",
     "physics/havok/ppb_motion_view.js",
     "physics/havok/ppb_panel.js",
@@ -130,33 +113,19 @@ class PageAssets:
         return [self.MARKUP, *self.STYLES, *self.SCRIPTS]
 
     # ---- the page ---------------------------------------------------------------------
-    def styles(self, linked: bool) -> str:
+    def _assets(self, files, linked, tag, ref):
         if linked:
-            return "\n".join('<link rel="stylesheet" href="%s%s">' % (PREFIX, name)
-                             for name in self.STYLES)
-        body = "\n".join(self.read(name).rstrip("\n") for name in self.STYLES)
-        return "<style>\n%s\n</style>" % body
+            return "\n".join(ref.format(PREFIX + name) for name in files)
+        body = "\n".join(self.read(name).rstrip("\n") for name in files)
+        return f"<{tag}>\n{body}\n</{tag}>"
+
+    def styles(self, linked: bool) -> str:
+        return self._assets(self.STYLES, linked, "style", '<link rel="stylesheet" href="{}">')
 
     def scripts(self, linked: bool) -> str:
-        if linked:
-            return "\n".join('<script src="%s%s"></script>' % (PREFIX, name)
-                             for name in self.SCRIPTS)
-        # Inlined, the scripts become one script, so the strict-mode directive of each
-        # file but the first turns into a plain string statement - harmless, and cheaper
-        # than teaching the files about the two cases.
-        body = "\n".join(self.read(name).rstrip("\n") for name in self.SCRIPTS)
-        return "<script>\n%s\n</script>" % body
+        return self._assets(self.SCRIPTS, linked, "script", '<script src="{}"></script>')
 
     def page(self, fields: dict, linked: bool = False) -> str:
-        """The markup with everything put in.
-
-        `fields` holds the text placeholders, already escaped by the caller - it knows
-        which of them are data and which are already markup.
-        """
-        text = self.read(self.MARKUP)
-        whole = dict(fields)
-        whole["__MB_STYLES__"] = self.styles(linked)
-        whole["__MB_SCRIPTS__"] = self.scripts(linked)
-        for key, value in whole.items():
-            text = text.replace(key, value)
-        return text
+        """Replace markup tokens once. Never scan inserted model, script or text content."""
+        values = dict(fields, __MB_STYLES__=self.styles(linked), __MB_SCRIPTS__=self.scripts(linked))
+        return re.sub(r"__MB_[A-Z_]+?__", lambda m: values.get(m[0], m[0]), self.read(self.MARKUP))

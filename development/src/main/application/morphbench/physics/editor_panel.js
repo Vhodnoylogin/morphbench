@@ -65,8 +65,7 @@ class EditorPanel {
   button(text,callback) {return el("button",{type:"button",text,on:{click:callback}});}
   fail(error) {this.app.panel.error.textContent=String(error.message||error);}
   download(name,text,type="application/json") {
-    const url=URL.createObjectURL(new Blob([text],{type})),link=el("a",{href:url,download:name});
-    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadDocument(name,text,type);
   }
   makeMorphs() {
     if(!this.bench._payload.morphSource)return;

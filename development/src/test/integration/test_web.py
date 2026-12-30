@@ -33,6 +33,24 @@ class TestWebPage(unittest.TestCase):
             text = common.PageAssets().page({"__MB_DATA__": "mesh __MB_STYLES__ __MB_SCRIPTS__"}, linked)
             self.assertEqual(text.count("mesh __MB_STYLES__ __MB_SCRIPTS__"), 1)
 
+    def test_shared_document_import(self):
+        accepted = run_browser(self, Path(self.tmp.name), WebPage(self.bench).payload(), r"""
+(async()=>{
+  const accepted=[];
+  const check=async(file,limit=128)=>{
+    try { accepted.push(await readDocument(file,limit)); }
+    catch { accepted.push(null); }
+  };
+  for (const value of ['[{"x":1},{"x":"{} : []"}]', '{"x":{"x":2}}',
+                      '{"a":[{"x":0,"\\u0078":1}]}','{"x":1e999}'])
+    await check(new Blob([value]));
+  await check(new Blob([new Uint8Array([34,255,34])]));
+  await check(new Blob(['"123"']),4);
+  console.log(JSON.stringify(accepted));
+})();
+""", modules=MODEL)
+        self.assertEqual(accepted, [[{"x": 1}, {"x": "{} : []"}], {"x": {"x": 2}}, None, None, None, None])
+
     def test_is_a_page_with_canvas(self):
         self.assertIsInstance(self.html, str)
         self.assertIn("<canvas", self.html)

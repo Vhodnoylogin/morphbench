@@ -47,13 +47,8 @@ class FieldStudio {
     u.last.disabled=!this.strokes.length;
     u.count.textContent=this.strokes.length?say(T.fsDabs,{count:this.strokes.length}):T.fsWhole;
   }
-  async request(body) {
-    const text=JSON.stringify(body);
-    if(new Blob([text]).size>this.app.bench.settings.workspaceRequestLimit)throw Error(T.edTooLarge);
-    const res=await fetch("/api/fields",{method:"POST",headers:{"Content-Type":"application/json"},body:text});
-    const json=await res.json();
-    if(!res.ok) throw Error(json.error||res.statusText);
-    return json;
+  request(body) {
+    return postDocument("/api/fields",body,{limit:this.app.bench.settings.workspaceRequestLimit});
   }
   async exclusive(fn,msg) {
     if(this.busy)return;
@@ -409,8 +404,7 @@ class FieldStudio {
     input.value="";
     if(!file)return;
     return this.exclusive(async()=>{
-      if(file.size>this.app.bench.settings.workspaceRequestLimit)throw Error(T.edTooLarge);
-      const recipe=JSON.parse(await file.text());
+      const recipe=await readDocument(file,this.app.bench.settings.workspaceRequestLimit);
       const ops=recipe.operations, last=ops?.at(-1);
       const selection=last?{shape:last.shape,morph:last.target||last.inside||last.morph}:this.initial;
       const result=await this.compare(recipe,selection,{protect:"joins"});

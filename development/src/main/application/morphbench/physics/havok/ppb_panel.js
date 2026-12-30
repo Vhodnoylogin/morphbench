@@ -113,10 +113,10 @@ class PpbPanel {
         if(seen.has(key)||(!key.endsWith(".json")&&!/\.(ini|txt)$/.test(key)))throw Error(T.edInvalid);
         seen.add(key);
         const json=key.endsWith(".json");
-        const value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:!json}).decode(await f.arrayBuffer());
+        const value=await readDocument(f,this.bench.settings.workspaceRequestLimit,json);
         if(json) {
           if(trace)throw Error(T.edInvalid);
-          trace=JSON.parse(value);
+          trace=value;
           if(trace?.schema!==1||!Array.isArray(trace.observations))throw Error(T.edInvalid);
         } else batch[f.name]=value;
       }
@@ -181,13 +181,9 @@ class PpbPanel {
         discover:this.discover.checked,activate:scope==="globalTuning"&&this.allow.checked,
         tilt:Number(this.tilt.value),observations:this.observations,actor:this.actor};
       const recipe=this.bench.workspace_recipe();
-      const request=JSON.stringify({recipe,options});
-      if(new Blob([request]).size>this.bench.settings.workspaceRequestLimit)throw Error(T.edInvalid);
-      const response=await fetch("/api/workspace/ppb",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:request,signal:this.abort.signal});
-      const result=await response.json();
+      const result=await postDocument("/api/workspace/ppb",{recipe,options},{
+        limit:this.bench.settings.workspaceRequestLimit,signal:this.abort.signal,reason:ppbReason});
       if(current!==this.revision)return;
-      if(!response.ok)throw Error(ppbReason(result.code)||result.error);
       const selected=this.editor.selected();
       if(selected?.bone!==result.target.bone||selected.index!==result.target.index)return;
       this.plan=result;
@@ -206,7 +202,7 @@ class PpbPanel {
   }
   showDownloads() {
     const downloads=Object.entries(this.changed).map(([name,text])=>{
-      const button=this.editor.button(name,()=>this.editor.download(name,text,"text/plain;charset=utf-8"));
+      const button=this.editor.button(name,()=>downloadDocument(name,text,"text/plain;charset=utf-8"));
       button.dataset.ppbFile=name;
       return button;
     });

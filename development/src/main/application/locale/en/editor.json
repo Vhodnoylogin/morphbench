@@ -235,5 +235,6 @@
   "page.ppbDetached": "outside the cell world",
   "page.ppbTransient": "unstable frame or state",
   "page.ppbInputGap": "missing or stale animation input",
-  "page.ppbNoReading": "incomplete PPB or Havok readings"
+  "page.ppbNoReading": "incomplete PPB or Havok readings",
+  "page.edDuplicateKey": "Repeated JSON key “%(key)s”."
 }

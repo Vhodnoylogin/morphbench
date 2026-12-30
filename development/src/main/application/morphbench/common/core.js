@@ -49,18 +49,6 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = (a) => Math.sqrt(dot(a, a));
 const fmt = (x) => String(rnd(x, 3));
 
-function downloadDocument(name, content, type="application/json") {
-  const url=URL.createObjectURL(new Blob([content], {type}));
-  const link=el("a", {href:url, download:name});
-  try {
-    document.body.appendChild(link);
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }
-}
-
 function el(tag, attrs, children) {
   const node = document.createElement(tag);
   if (attrs) for (const k in attrs) {

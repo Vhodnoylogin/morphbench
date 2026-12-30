@@ -17,28 +17,6 @@ const PLACEMENT_RECIPE_ARITY = {
   slots_variant_remove:[1,1],slots_variants:[0,0],slots_layer:[1,1],slots_variant_preset:[1,1]
 };
 
-// JSON.parse supplies syntax validation and string decoding. This small token walk
-// rejects duplicate object members before they can silently replace earlier data.
-function placementParseJSON(text) {
-  const value=JSON.parse(text),tokens=text.match(/"(?:[^"\\]|\\.)*"|[{}\[\]:,]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g)||[];
-  let index=0;
-  const visit=()=>{
-    const token=tokens[index++];
-    if(token==="{") {
-      const keys=new Set();
-      if(tokens[index]!=="}") do {
-        const key=JSON.parse(tokens[index++]);if(keys.has(key)) placementFail("duplicate JSON field");keys.add(key);
-        index++;visit();
-      } while(tokens[index++]===",");
-      else index++;
-    } else if(token==="[") {
-      if(tokens[index]!=="]") do {visit();} while(tokens[index++]===",");
-      else index++;
-    }
-  };
-  visit();return placementClone(value);
-}
-
 class PlacementMirror {
   constructor(settings, state, limits) {
     this.cfg = settings;

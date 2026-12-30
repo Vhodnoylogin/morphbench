@@ -64,25 +64,13 @@ class EditorPanel {
   }
   button(text,callback) {return el("button",{type:"button",text,on:{click:callback}});}
   fail(error) {this.app.panel.error.textContent=String(error.message||error);}
-  download(name,text,type="application/json") {
-    downloadDocument(name,text,type);
-  }
   makeMorphs() {
     if(!this.bench._payload.morphSource)return;
     const section=this.section("morphs","sliders",T.edMorphPreset);
-    const upload=el("input",{type:"file",accept:".json","aria-label":T.edMorphOpen,on:{change:async()=>{
-      try {
-        const file=upload.files[0];if(!file)return;
-        if(file.size>this.bench.settings.workspaceRequestLimit)throw Error(T.edInvalid);
-        const recipe=placementParseJSON(await file.text());
-        if(recipe?.format!=="morphbench-workspace"||recipe.version!==1||!Array.isArray(recipe.actions)||
-          recipe.actions.length!==1||recipe.actions[0]?.method!=="morph_restore")throw Error(T.edInvalid);
-        this.app.invoke("workspace_replay",recipe.actions);
-      }catch(error){this.fail(error);}
-      finally {upload.value="";}
-    }}});
+    const upload=el("input",{type:"file",accept:".json","aria-label":T.edMorphOpen,
+      on:{change:()=>this.importRecipe(upload,true)}});
     section.appendChild(el("div",{class:"row editor-actions"},[
-      this.button(T.edMorphSave,()=>this.download("morphbench-morphs.json",JSON.stringify(this.bench.morph_recipe(),null,2))),
+      this.button(T.edMorphSave,()=>downloadDocument("morphbench-morphs.json",JSON.stringify(this.bench.morph_recipe(),null,2))),
       el("label",{class:"slot-field"},[T.edMorphOpen,upload])
     ]));
   }
@@ -160,12 +148,15 @@ class EditorPanel {
   hasDraft() {
     return this.rawDirty||this.ppbRawDirty||this.drafts.size>0;
   }
-  async importRecipe() {
+  async importRecipe(input=this.recipeUpload,morphOnly=false) {
     try {
-      const file=this.recipeUpload.files[0];if(!file)return;
-      if(file.size>this.bench.settings.workspaceRequestLimit)throw Error(T.edInvalid);
-      const recipe=placementParseJSON(await file.text());
+      const file=input.files[0];if(!file)return;
+      const recipe=await readDocument(file,this.bench.settings.workspaceRequestLimit);
       if(recipe?.format!=="morphbench-workspace"||recipe.version!==1||!Array.isArray(recipe.actions))throw Error(T.edInvalid);
+      if(morphOnly) {
+        if(recipe.actions.length!==1||recipe.actions[0]?.method!=="morph_restore")throw Error(T.edInvalid);
+        return this.app.invoke("workspace_replay",recipe.actions);
+      }
       const geometry=recipe.actions.some(({method})=>String(method).startsWith("collider_")||
         ["ppb_to_collider","ppb_from_collider","ppb_link"].includes(method));
       const source=this.bench._payload.source;
@@ -175,15 +166,14 @@ class EditorPanel {
       if(this.hasDraft())throw Error(T.edApplyBeforeExport);
       this.app.invoke("workspace_replay",recipe.actions,recipe.physicsView);
     }catch(error){this.fail(error);}
-    finally{this.recipeUpload.value="";}
+    finally{input.value="";}
   }
   async exportSkeleton(filename="morphbench-skeleton.nif") {
     try {
       if(!this.bench.server)throw Error(T.edNoServerExport);
       if(this.bench.workspace_state().mode==="colliders"&&!this.commitCapsule())return;
-      const response=await fetch("/api/workspace/skeleton",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(this.bench.workspace_recipe())});
-      if(!response.ok){const problem=await response.json();throw Error(problem.error);}
-      this.download(filename,await response.arrayBuffer(),"application/octet-stream");
+      const file=await postDocument("/api/workspace/skeleton",this.bench.workspace_recipe(),{binary:true});
+      downloadDocument(filename,file,"application/octet-stream");
     }catch(error){this.fail(error);}
   }
   makePPB() {
@@ -192,7 +182,7 @@ class EditorPanel {
     this.sourceStatus=el("p",{class:"editor-source-status"});section.appendChild(this.sourceStatus);
     this.ppbExport=this.button(T.edPpbExport,()=>{
       if(this.ppbRawDirty){this.fail(Error(T.edApplyBeforeExport));return;}
-      if(this.commitCapsule()&&this.bench.ppb_state().document)this.download("PPB_tuning.morphbench.txt",this.bench.ppb_export(),"text/plain;charset=utf-8");
+      if(this.commitCapsule()&&this.bench.ppb_state().document)downloadDocument("PPB_tuning.morphbench.txt",this.bench.ppb_export(),"text/plain;charset=utf-8");
     });
     section.appendChild(el("div",{class:"row editor-actions"},[
       this.button(T.edSkeleton,()=>this.exportSkeleton()),this.ppbExport]));
@@ -227,8 +217,7 @@ class EditorPanel {
   async importPPB() {
     try {
       const file=this.ppbUpload.files[0];if(!file)return;
-      if(file.size>this.bench.settings.physicsMaxChars*4)throw Error(T.edInvalid);
-      const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+      const text=await readDocument(file,this.bench.settings.physicsMaxChars*4,false);
       await this.parsePPB(text);
     }catch(error){this.fail(error);}
   }
@@ -241,9 +230,7 @@ class EditorPanel {
   }
   async _importDocument(kind,text,sourceName) {
     if(!this.bench.server)throw Error(T.edServer);
-    const response=await fetch("/api/physics/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,text,sourceName})});
-    const parsed=await response.json();if(!response.ok)throw Error(parsed.error);
-    return parsed.document;
+    return (await postDocument("/api/physics/import",{kind,text,sourceName})).document;
   }
   refreshPPB() {
     const state=this.bench.ppb_state(),capsules=state.capsules||[],signature=JSON.stringify(capsules.map((cap)=>[cap.id,cap.slot,cap.index]));
@@ -329,9 +316,7 @@ class EditorPanel {
   async importPhysics() {
     try {
       const file=this.configUpload.files[0];if(!file)return;
-      if(file.size>this.bench.settings.physicsMaxChars*4)throw Error(T.edInvalid);
-      let text;
-      if(file.arrayBuffer)text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());else text=await file.text();
+      const text=await readDocument(file,this.bench.settings.physicsMaxChars*4,false);
       const name=file.name.toLowerCase();
       const kind=name.endsWith(".xml")?"fsmp":name.endsWith(".txt")?"cbpc":this.bench.physics_kind();
       const document=await this._importDocument(kind,text,file.name);
@@ -350,13 +335,13 @@ class EditorPanel {
       const recipe=this.bench.workspace_recipe();
       const text=JSON.stringify(recipe);
       if(new TextEncoder().encode(text).length>this.bench.settings.workspaceRequestLimit){this.fail(Error(T.edTooLarge));return;}
-      this.download("morphbench-workspace.json",text);return;
+      downloadDocument("morphbench-workspace.json",text);return;
     }
     const config=this.bench.physics_state().document;
     if(!config)return;
     const extension=config.kind==="fsmp"?".xml":".txt";
     const name=config.sourceName?.toLowerCase().endsWith(extension)?config.sourceName:"morphbench-physics"+extension;
-    this.download(name,this.bench.physics_export(),"text/plain;charset=utf-8");
+    downloadDocument(name,this.bench.physics_export(),"text/plain;charset=utf-8");
   }
   async applySource() {
     try {

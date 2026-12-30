@@ -121,8 +121,7 @@ class SlotsPanel {
   async load() {
     try {
       const file=this.upload.files[0];if(!file) return;
-      if(file.size>1048576) BodySlotsFormat.fail("file size");
-      const project=placementParseJSON(await file.text());
+      const project=await readDocument(file,1048576);
       if(Array.isArray(project)) this.app.invoke("slots_replay",project);
       else {
         const [metadata,rows]=BodySlotsFormat.normalize(project);

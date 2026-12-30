@@ -15,6 +15,7 @@ PREFIX = "/web/"
 # Maintain one ordered, finite mapping. HTTP callers never supply a module path.
 MODEL_SOURCES = (
     "common/core.js",
+    "common/documents.js",
     "morphs/shapes.js",
     "morphs/shape_buffer.js",
     "morphs/strain.js",

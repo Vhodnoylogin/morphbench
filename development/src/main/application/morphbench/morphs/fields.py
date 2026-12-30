@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import copy
 import json
-from hashlib import file_digest
 
 import numpy as np
 
+from ..common.documents import DuplicateKey, unique_keys
+from ..common.environment import verify_source
 from ..common.i18n import t
 from . import Morph
 from .field_geometry import FieldMesh, axis, fingerprint, keys, number
@@ -50,12 +51,10 @@ def dense(morph, count):
 
 
 def read_recipe(text):
-    def unique(entries):
-        result = dict(entries)
-        if len(result) != len(entries):
-            raise ValueError(t("fields.recipeKey"))
-        return result
-    return json.loads(text, object_pairs_hook=unique)
+    try:
+        return json.loads(text, object_pairs_hook=unique_keys)
+    except DuplicateKey:
+        raise ValueError(t("fields.recipeKey")) from None
 
 
 def source_id(model, morphs):
@@ -113,9 +112,7 @@ class FieldEditor:
 
     def check_files(self):
         for path, digest in self._paths.items():
-            with open(path, "rb") as f:
-                if file_digest(f, "sha256").hexdigest() != digest:
-                    raise ValueError(t("fields.changed", file=path.name))
+            verify_source(path, digest, message="fields.changed")
 
     def names(self, shape):
         return sorted(self.base[shape].keys() | {n for s, n in self._edits if s == shape}, key=str.casefold)

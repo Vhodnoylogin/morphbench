@@ -6,10 +6,11 @@ validation and all editable state are reached through the MorphBench facade.
 """
 from __future__ import annotations
 import json
-import os
 from pathlib import Path
 import re
 import struct
+from ..common.documents import DuplicateKey, unique_keys
+from ..common.environment import same_file, write_new_file
 from ..common.i18n import t
 
 RIG = "skyrimvr-humanoid-v1"
@@ -157,29 +158,20 @@ def read_project(path):
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         refuse("file size")
-    def pairs(items):
-        value = {}
-        for key, item in items:
-            if key in value:
-                refuse("duplicate JSON field")
-            value[key] = item
-        return value
     try:
-        return json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
+        return json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys,
                           parse_constant=lambda value: refuse(value))
+    except DuplicateKey:
+        refuse("duplicate JSON field")
     except (UnicodeError, json.JSONDecodeError):
         refuse("JSON")
 
 
 def write_new(path, data, inputs=()):
     target = Path(path)
-    canonical = lambda value: os.path.normcase(os.path.abspath(os.path.normpath(value)))
-    if any(canonical(target) == canonical(item) for item in inputs if item):
+    if any(same_file(target, item) for item in inputs if item):
         raise ValueError(t("slots.overwrite", path=target))
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with open(target, "xb") as stream:
-            stream.write(data)
+        return str(write_new_file(target, data))
     except FileExistsError:
         raise ValueError(t("slots.exists", path=target)) from None
-    return str(target)

@@ -17,7 +17,7 @@ from ..common.mesh import triangle_key as _triangle_key
 from .morph import Morph, _offset_rows
 from .slider_state import SliderState, select_preset_state
 from ..config import Config
-from ..common.environment import file_exists
+from ..common.environment import file_exists, verify_source
 from ..common.i18n import t
 
 
@@ -172,9 +172,7 @@ class MorphSet:
                     keep = np.linalg.norm(delta, axis=1) > epsilon
                     idx = np.nonzero(keep)[0].astype(np.int32)
                     slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])
-        with open(path, "rb") as f:
-            if file_digest(f, "sha256").hexdigest() != digest:
-                raise ValueError(t("workspace.stale"))
+        verify_source(path, digest)
         result = cls(path, kind, by_shape)
         result.source_sha256 = digest
         return result

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import hashlib
 import tempfile
 import socket
 import threading
@@ -22,7 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import MorphBench
-from ..common.environment import process_alive, wait_process
+from ..common.environment import process_alive, verify_source, wait_process
 from ..common.i18n import t
 from ..common.journal import Journal, from_config
 
@@ -385,14 +384,10 @@ class WebServer:
         with self.lock:
             actions = self.bench.workspace_actions(recipe, require_source=True)
             source = self.bench.workspace_source()
-            expected = [(source["skeleton"], source["sha256"])]
+            verify_source(source["skeleton"], source["sha256"])
             ragdoll = self.bench.rig.ragdoll
             if verify_hkx and ragdoll is not None and ragdoll.source_sha256:
-                expected.append((ragdoll.path, ragdoll.source_sha256))
-            for path, digest in expected:
-                with open(path, "rb") as stream:
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                        raise ValueError(t("workspace.stale"))
+                verify_source(ragdoll.path, ragdoll.source_sha256)
             clone = self.bench.edit_session(editors=True).candidate
             clone.collider_reset()
             clone.workspace_replay(actions)

@@ -17,7 +17,7 @@ from ...common.mesh import xyz_rows
 from .capsule import Capsule, SPLIT_METHODS, _capsule_frame, principal_axis, project_capsules, split_points
 from .collision_body import CollisionBody
 from ...config import Config
-from ...common.environment import file_exists, same_file
+from ...common.environment import file_exists, file_sha256, same_file
 from ...common.file_visibility import read_nif_scene_graph
 from ...common.frames import HavokBodyFrames, nif_matrix, node_matrix
 from ...common.model import load_nifly, open_nif, reading_nif
@@ -60,8 +60,7 @@ class ColliderSet:
                  parents: dict[str, str] | None = None):
         self.path = Path(path)
         try:
-            with open(self.path, "rb") as stream:
-                self.source_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+            self.source_sha256 = file_sha256(self.path)
         except OSError:
             self.source_sha256 = None
         self.bodies = bodies
@@ -95,8 +94,7 @@ class ColliderSet:
         path = Path(path)
         if not file_exists(path):
             raise FileNotFoundError(t("colliders.noSkeletonFile", path=path))
-        with open(path, "rb") as stream:
-            loaded_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        loaded_digest = file_sha256(path)
         nif = open_nif(pynifly, path)
         names = cls._enum_names()
         bodies: dict[str, CollisionBody] = {}

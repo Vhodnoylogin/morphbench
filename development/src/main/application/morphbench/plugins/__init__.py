@@ -37,6 +37,7 @@ import uuid
 import zipfile
 import zlib
 
+from ..common.documents import unique_keys
 from ..common.i18n import t
 
 
@@ -189,15 +190,8 @@ def _no_link(path: Path) -> os.stat_result:
 
 
 def _json(data: bytes):
-    def unique(pairs):
-        obj = {}
-        for key, value in pairs:
-            if key in obj:
-                raise ValueError(key)
-            obj[key] = value
-        return obj
     try:
-        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     except RecursionError:
         raise ValueError() from None
 

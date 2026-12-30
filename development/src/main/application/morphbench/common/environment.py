@@ -12,6 +12,7 @@ The path to the game comes from the registry: Bethesda installers write it into
 from __future__ import annotations
 
 import ctypes
+from hashlib import file_digest
 import os
 import sys
 import time
@@ -97,6 +98,19 @@ def wait_process(pid: int, poll: float = 1.0) -> None:
                 ctypes.windll.kernel32.CloseHandle(handle)
     while process_alive(pid):
         time.sleep(max(0.1, float(poll)))
+
+
+def file_sha256(path) -> str:
+    """Hash bytes seen through the current filesystem, including MO2 virtual files."""
+    with open(path, "rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def verify_source(path, digest, *, message="workspace.stale"):
+    """Reopen by name to detect changes during import and before exporting a recipe."""
+    if file_sha256(path) != digest:
+        from .i18n import t
+        raise ValueError(t(message, file=Path(path).name))
 
 
 def same_file(a, b) -> bool:

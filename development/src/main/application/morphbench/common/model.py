@@ -4,7 +4,6 @@ from __future__ import annotations
 import sys
 from copy import deepcopy
 from contextlib import contextmanager
-from hashlib import file_digest
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +14,7 @@ from .mesh import sphere_of, vertex_normals, xyz_rows
 from .rest_node import MeshRestNode, _mesh_rest_nodes
 from .shape import Shape
 from ..config import Config
-from .environment import file_exists
+from .environment import file_exists, file_sha256, verify_source
 from .file_visibility import (NifSceneGraph, read_file_visibility, read_nif_scene_graph,
                               unknown_visibility)
 from .frames import nif_matrix
@@ -267,8 +266,7 @@ class BodyModel:
         path = Path(path)
         if not file_exists(path):
             raise FileNotFoundError(t("model.noMeshFile", path=path))
-        with open(path, "rb") as stream:
-            loaded_digest = file_digest(stream, "sha256").hexdigest()
+        loaded_digest = file_sha256(path)
         nif = open_nif(pynifly, path)
         shapes: dict[str, Shape] = {}
         duplicate_shape_names: set[str] = set()
@@ -307,9 +305,7 @@ class BodyModel:
                     duplicate_shape_names.add(s.name)
                 shapes[s.name] = shape
             rest_nodes = _mesh_rest_nodes(nif, pynifly, graph)
-            with open(path, "rb") as stream:
-                if file_digest(stream, "sha256").hexdigest() != loaded_digest:
-                    raise ValueError(t("workspace.stale"))
+            verify_source(path, loaded_digest)
         model = cls(path, shapes)
         model.source_sha256 = loaded_digest
         model.duplicate_shape_names = duplicate_shape_names

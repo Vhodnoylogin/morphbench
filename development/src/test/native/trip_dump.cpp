@@ -1,4 +1,4 @@
-#include "deform.hpp"
+#include "analysis.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -21,11 +21,24 @@ int deform_batch(const std::vector<mb::ShapeFields>& shapes) {
         if (!std::cin.read(reinterpret_cast<char*>(&n), sizeof n) || n > 65536) return 2;
         std::vector<mb::Point> base(n);
         if (!std::cin.read(reinterpret_cast<char*>(base.data()), n * sizeof(mb::Point))) return 2;
+        std::uint32_t count = 0;
+        if (!std::cin.read(reinterpret_cast<char*>(&count), sizeof count) || count > 1000000) return 2;
+        std::vector<mb::Triangle> faces(count);
+        if (!std::cin.read(reinterpret_cast<char*>(faces.data()), count * sizeof(mb::Triangle))) return 2;
+        auto topology = mb::Topology::build(base, faces);
         for (float amount : {0.f, 1.f, -.5f, .45f}) {
             std::vector<mb::Layer> layers;
             for (const auto& field : shape.fields) layers.push_back({field, amount});
             auto moved = mb::deform(base, layers);
             std::cout.write(reinterpret_cast<const char*>(moved.data()), n * sizeof(mb::Point));
+            auto result = mb::analyze(topology, base, moved);
+            emit(result.max_seam_gap);
+            emit(static_cast<std::uint32_t>(result.edges.size()));
+            for (const auto& edge : result.edges) {
+                emit(edge.a);
+                emit(edge.b);
+                emit(edge.strain);
+            }
         }
     }
     return std::cout.flush() ? 0 : 2;

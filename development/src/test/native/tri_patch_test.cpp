@@ -1,5 +1,5 @@
 #include "tri_patch.hpp"
-#include "deform.hpp"
+#include "analysis.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -56,11 +56,37 @@ void fixtures() {
     auto diff = mb::compare(base, moved);
     check(diff.changed == 1 && diff.max_distance == 2.5);
     reject([&]{ mb::compare(base, {}); });
+    const mb::Point rest[]{{0,0,0},{1,0,0},{1,0,0}};
+    const mb::Point after[]{{0,0,0},{2,0,0},{3,0,0}};
+    const mb::Triangle faces[]{{0,1,2},{2,1,0},{0,0,0}};
+    auto topology = mb::Topology::build(rest, faces);
+    auto analysis = mb::analyze(topology, rest, after);
+    check(analysis.max_seam_gap == 1 && topology.seams.size() == 1);
+    check(analysis.edges.size() == 3 && analysis.edges[0].strain == 1 &&
+          analysis.edges[1].strain == 2 && analysis.edges[2].strain == 0);
     auto source = face(2);
     std::vector<mb::Edit> edits{{"", "A", 3, {{0, {1e-6f,-2e-6f,-3e-6f}}}}};
     check(mb::patch_tri(source, edits).data == face(-2));
     for (std::size_t n = 0; n < source.size(); ++n)
         reject([&]{ mb::read_face(std::span(source).first(n)); });
+    auto stat = [](short y) {
+        auto bytes = face(y);
+        bytes[40] = bytes[44] = 1;
+        bytes.insert(bytes.begin() + 100, 12, 0);
+        bytes[102] = '\x80';
+        bytes[103] = char(0x3f);
+        add(bytes, 2u);
+        add(bytes, 'A');
+        add(bytes, char{});
+        add(bytes, 1u);
+        add(bytes, 2u);
+        return bytes;
+    };
+    const auto partial = mb::read_face(stat(2));
+    const auto& last = partial.fields.back();
+    check(last.name == "A (mod)" && last.rows.size() == 1 && last.rows[0].index == 2 &&
+          last.rows[0].xyz[0] == 1);
+    check(mb::patch_tri(stat(2), edits).data == stat(-2));
     edits[0].vertices++;
     reject([&]{ mb::patch_tri(source, edits); });
     source = body(false);

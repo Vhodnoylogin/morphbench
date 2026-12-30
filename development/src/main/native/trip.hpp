@@ -26,7 +26,7 @@ struct Face {
     std::vector<std::array<std::uint32_t, 3>> triangles;
     std::vector<Field> fields;
 };
-// Complete FRTRI003 difference morphs only. No conversion of the stat morph tail.
+// FRTRI003 stat morphs are read-only and have no quantization grid (scale 0).
 Face read_face(std::span<const char> bytes, float epsilon = 0);
 // Reads the XYZ prefix only. The trailing UV section remains independent.
 std::vector<ShapeFields> read_trip(std::span<const char> bytes);

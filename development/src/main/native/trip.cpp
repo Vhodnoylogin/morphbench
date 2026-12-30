@@ -1,5 +1,6 @@
 #include "trip.hpp"
 #include <bit>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -100,7 +101,10 @@ Face read_face(std::span<const char> bytes, float epsilon) {
     if (!n || h[2] || h[3] || h[4] || h[5] != n || h[6] != 1 ||
         h[10] || h[11] || h[12] || h[13]) invalid();
     Face face;
-    reader.skip(12 * (n + h[9]));
+    Reader basis = reader;
+    reader.skip(12 * n);
+    Reader extra = reader;
+    reader.skip(12ull * h[9]);
     if (faces > reader.data.size() / 12) invalid();
     face.triangles.reserve(faces);
     for (std::size_t i = 0; i < faces; ++i) {
@@ -111,18 +115,50 @@ Face read_face(std::span<const char> bytes, float epsilon) {
     reader.skip(8 * n + 12 * faces);
     face.vertices = h[0];
     std::unordered_set<std::string> names;
-    for (auto count = h[7]; count; --count) {
+    auto label = [&]() {
         const auto length = reader.take<std::uint32_t>();
         if (length < 2 || length > reader.data.size() || reader.data[length - 1]) invalid();
         auto name = decode({reader.data.data(), length - 1}, true);
-        if (!names.insert(name).second) invalid();
         reader.skip(length);
-        auto field = reader.field(std::move(name), bytes.size(), h[0]);
+        return name;
+    };
+    auto append = [&](Field field) {
+        if (!names.insert(field.name).second) invalid();
         if (epsilon > 0) std::erase_if(field.rows, [epsilon](const auto& row) {
             auto [x, y, z] = row.xyz;
             return std::sqrt(x*x + y*y + z*z) <= epsilon;
         });
         face.fields.push_back(std::move(field));
+    };
+    for (auto count = h[7]; count; --count)
+        append(reader.field(label(), bytes.size(), h[0]));
+    // Stat morph coordinates are absolute, stored in a shared pool before topology.
+    auto remaining = h[9];
+    for (auto count = h[8]; count; --count) {
+        auto name = label();
+        const auto size = reader.take<std::uint32_t>();
+        if (size > remaining || size > n || size > reader.data.size() / 4) invalid();
+        if (!size) continue;
+        remaining -= size;
+        while (names.contains(name)) name += " (mod)";
+        Field stat{std::move(name), {}, 0, 0, size};
+        std::unordered_set<std::uint32_t> used;
+        for (std::uint32_t i = 0; i < size; ++i) {
+            const auto index = reader.take<std::uint32_t>();
+            if (index >= n || !used.insert(index).second) invalid();
+            auto source = basis;
+            source.skip(12ull * index);
+            Delta row{index, {}};
+            bool changed = false;
+            for (float& v : row.xyz) {
+                v = extra.take<float>() - source.take<float>();
+                if (!std::isfinite(v)) invalid();
+                changed |= v != 0;
+            }
+            if (changed) stat.rows.push_back(row);
+        }
+        std::sort(stat.rows.begin(), stat.rows.end(), [](auto& a, auto& b) { return a.index < b.index; });
+        append(std::move(stat));
     }
     return face;
 }

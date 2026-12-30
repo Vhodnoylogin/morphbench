@@ -119,14 +119,11 @@ that has to yield the same frame. The same applies to `Palette.hsvToRgb` and `ve
 that file — they are deliberate one-for-one mirrors of `colorsys.hsv_to_rgb` and
 `model.vertex_normals`, so the PNG and the page agree to the bit. Change one side, change both.
 
-**The page scripts are classic scripts, not ES modules.** The load order is declared once, in
-`PageAssets.SCRIPTS` (`morphbench/gui/assets.py`), and nowhere else. Top-level declarations of one
-script are visible to the next, which is what makes the same list work both **linked** (the server
-hands the files out one by one, so a reload shows an edit) and **inlined** (everything folded into
-one file that opens over `file://`). A module would buy nothing and would break the inlined shape
-outright: a browser refuses to `import` over `file://`. Related: when inlined, the `"use strict"`
-of every file but the first becomes a harmless string statement — that is known and cheaper than
-teaching the files about the two cases.
+**Browser sources** use classic scripts in the order declared in `PageAssets.SCRIPTS`.
+The same concatenation serves `/web/viewer.js` and standalone HTML, keeping top-level
+declarations visible to later files under `file://`. The first script enables strict
+mode for all files. Reloading reads current sources. The original module URLs and
+`/web/addon-sdk.js` stay available independently.
 
 **A local variable must never be called `t`.** `from .i18n import t` sits at module scope in
 eighteen files; `t` is the translation function. A local named `t` shadows it silently, and every

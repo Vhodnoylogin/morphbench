@@ -319,23 +319,12 @@ highlights and a diff can read.
 | `morphbench/gui/app.js` | `App` — the single `invoke()` door, the mouse bindings, the redraw |
 | `morphbench/gui/boot.js` | the header line and the start-up |
 
-`morphbench/gui/assets.py` is the only module that knows how those files become one page, and it
-does it two ways:
-
-- **linked** — the server hands the files out one at a time under `/web/…`. Edit a script,
-  reload, and it is there: nothing to restart, and the browser's own debugger points at real
-  files with real line numbers.
-- **inlined** — everything is folded into a single file. This is what `save()` writes, and it
-  is why the page opens from disk and can be sent to someone.
-
-**The load order is declared once, in `PageAssets.SCRIPTS`, and nowhere else.** Both forms walk
-that same list — the linked form as `<script src>` tags in document order, the inlined form as
-concatenation. Add a file and it goes in that tuple; there is no second place to remember.
-
-The scripts are plain classic scripts, not ES modules, on purpose: over `file://` a browser
-refuses to import, which would break the single-file form outright, and with classic scripts
-the top-level declarations of one file are simply visible to the next — which is the only thing
-a bundler would have bought here.
+`morphbench/gui/assets.py` uses one ordered list of classic scripts (`PageAssets.SCRIPTS`)
+for both modes. In local server mode the browser fetches `/web/viewer.js` and
+`/web/viewer.css`. Reload to include edits. Individual URLs such as `/web/js/core.js`
+remain available for inspecting a source file. The plugin SDK keeps its own
+`/web/addon-sdk.js` address. The standalone page embeds the same styles and scripts
+and opens from disk over `file://`.
 
 Two small guards worth not undoing: `PageAssets.TYPES` is a whitelist, so a file type that is
 not listed is not served at all — the folder is the page, not a file store — and `path()`

@@ -8,6 +8,7 @@ plugin authors. Application scripts live with their [domain modules](../morphben
 in `SOURCES`. This ordered map supplies `PageAssets.SCRIPTS` for both the local server
 and the self-contained HTML export. Classic scripts can also run from `file://`.
 The viewer needs no external requests or fonts.
+The server joins the same sources into `/web/viewer.js` and `/web/viewer.css` at request time.
 
 `gui/web.py` builds the payload. `gui/bench.js` mirrors facade operations and
 `gui/app.js` routes user commands through `App.invoke`. In `common/core.js`, keep

@@ -150,7 +150,8 @@ def main():
     mode.add_argument("--check", type=Path)
     mode.add_argument("--build", action="store_true", help="Also rebuild with private BodySlide 6.2.0")
     args = parser.parse_args()
-    sys.path.insert(0, str(args.app.resolve(strict=True)))
+    # An embedded interpreter omits this script directory from sys.path.
+    sys.path[:0] = [str(args.app.resolve(strict=True)), str(HERE)]
     from morphbench import MorphBench, Config
     from morphbench.morphs.bodyslide import Library
     from build_local import LocalBuild

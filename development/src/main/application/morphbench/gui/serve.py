@@ -50,8 +50,6 @@ class WebServer:
         # need the journal in hand.
         self.journal = journal if journal is not None else from_config(self.cfg, "serve")
         self.with_morphs = bool(with_morphs)
-        # The server hands out the page's files one by one: an edit to a script shows on a
-        # reload, and the browser's own tools point at the real file with real line numbers.
         self.assets = PageAssets()
         self.host = str(host or self.cfg["serveHost"])
         self.lock = threading.Lock()

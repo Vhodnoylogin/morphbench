@@ -6,6 +6,7 @@ namespace {
 int usage() {
     std::cerr << "usage: Morphbench scene file.nif [--weights] [--out new.json]\n"
                  "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json [--out new.json]\n"
+                 "       Morphbench havok skeleton.nif [--hkx skeleton.hkx] [--out new.json]\n"
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench rig|tri input [--out new.json]\n"
                  "       Morphbench edit-nif|edit-tri input request.json --out new-file\n";
@@ -26,17 +27,22 @@ int wmain(int argc, wchar_t** argv) {
         }
         const bool physics=cmd==L"fsmp-frames" || cmd==L"cbpc";
         if (physics && argc<5) return usage();
-        if (!physics && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
+        if (!physics && cmd!=L"havok" && cmd!=L"scene" && cmd!=L"rig" && cmd!=L"tri") return usage();
         bool weights = false;
-        std::filesystem::path out;
+        std::filesystem::path out,hkx;
         for (int i = physics?5:3; i < argc; ++i) {
             std::wstring_view arg = argv[i];
             if (arg == L"--weights" && !weights && cmd==L"scene") weights = true;
+            else if (arg==L"--hkx" && cmd==L"havok" && hkx.empty() && i+1<argc && *argv[i+1]) hkx=argv[++i];
             else if (arg == L"--out" && out.empty() && i+1 < argc && *argv[i+1]) out = argv[++i];
             else return usage();
         }
         nlohmann::json result;
-        if (physics) {
+        if (cmd==L"havok") {
+            mb::Input source;
+            if (!hkx.empty()) source=mb::read_input(hkx);
+            result=mb::havok(mb::inspect_scene(argv[2],false,true),hkx.empty()?nullptr:&source);
+        } else if (physics) {
             auto scene=mb::inspect_scene(argv[2],false);
             auto source=mb::read_input(argv[3]);
             if (cmd==L"cbpc") {

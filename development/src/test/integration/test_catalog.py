@@ -306,6 +306,36 @@ class TestFacadeCatalog(unittest.TestCase):
     def bench(self, **overrides) -> MorphBench:
         return MorphBench(common.config(self.tmp.name, **overrides))
 
+    def test_count_and_open_do_not_build_a_listing(self):
+        bench = self.bench()
+        with mo2(False), mock.patch.object(Catalog, "as_dicts", side_effect=AssertionError), \
+                mock.patch.object(bench, "open", side_effect=lambda path: {"path": path}) as opened:
+            self.assertEqual(bench.catalog_count(self.root), len(WITH_MORPHS))
+            self.assertEqual(bench.catalog_count(self.root, False), len(ALL_MESHES))
+            target = WITH_MORPHS[-1]
+            for key in (target, len(WITH_MORPHS) - 1):
+                result = bench.open_entry(key, self.root, exact=True)
+                self.assertEqual(result["path"], self.root / target)
+                self.assertEqual(result["entry"], target)
+            for key in ("Weird", target.upper(), "/" + target, target.replace("/", "\\")):
+                with self.assertRaises(KeyError):
+                    bench.open_entry(key, self.root, exact=True)
+            self.assertEqual(opened.call_count, 2)
+            self.assertEqual(bench.open_entry("weird", self.root)["entry"], target)
+            (self.root / "meshes/a/head.nif").unlink()
+            self.assertEqual(bench.catalog_count(self.root), len(WITH_MORPHS))
+            self.assertEqual(bench.catalog_count(self.root, rescan=True), len(WITH_MORPHS) - 1)
+
+    def test_exact_lookup_checks_all_case_ties(self):
+        # Model a case-sensitive catalogue even on Windows.
+        cat = Catalog(self.root)
+        cat._entries = [CatalogEntry(self.root, self.root / name, None, None)
+                        for name in ("Hat.nif", "hat.nif", "tail.nif")]
+        self.assertEqual(cat.get("hat.nif", exact=True).name, "hat.nif")
+        self.assertEqual(cat.get("hat.nif").name, "Hat.nif")
+        with self.assertRaises(KeyError):
+            cat.get("HAT.nif", exact=True)
+
     def test_no_root_outside_mo2(self):
         """Outside MO2 and without catalogRoot the root has to be named: ValueError, not an
         empty list."""

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numbers
 import os
+from bisect import bisect_left
 from pathlib import Path, PureWindowsPath
 
 from ..config import Config
@@ -220,19 +221,26 @@ class Catalog:
         low = needle.lower()
         return [e for e in self.entries if low in e.name.lower()]
 
-    def get(self, key) -> CatalogEntry:
-        """An entry by its number in the list, or by name (the path from the root, either
-        slash)."""
+    def get(self, key, *, exact: bool = False) -> CatalogEntry:
+        """Look up a row number or a path. Exact paths must match the displayed name."""
         entries = self.entries
         if isinstance(key, numbers.Integral) and not isinstance(key, bool):
             key = int(key)
             if 0 <= key < len(entries):
                 return entries[key]
             raise KeyError(t("catalog.noEntryNumber", index=key, count=len(entries)))
-        want = str(key).replace("\\", "/").lower().lstrip("/")
-        for e in entries:
-            if e.name.lower() == want:
-                return e
+        want = str(key).lower()
+        if not exact:
+            want = want.replace("\\", "/").lstrip("/")
+        # Use the scan's existing sort order. Case-sensitive filesystems can have
+        # several entries with the same folded key, so check ties for an exact match.
+        i = bisect_left(entries, want, key=lambda entry: entry.name.lower())
+        while i < len(entries) and entries[i].name.lower() == want:
+            if not exact or entries[i].name == key:
+                return entries[i]
+            i += 1
+        if exact:
+            raise KeyError(t("catalog.noEntryName", name=key, near=""))
         hits = self.find(want)
         if len(hits) == 1:
             return hits[0]

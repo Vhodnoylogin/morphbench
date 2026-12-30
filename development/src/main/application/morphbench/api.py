@@ -65,27 +65,30 @@ class MorphBench(WorkspaceMixin, MorphSession, PhysicsSession, HavokSession,
             raise PermissionError(t("core.outsideData", data=self.env.data_root()))
         return root
 
-    def catalog(self, root=None, with_morphs: bool = True, rescan: bool = False) -> list[dict]:
-        """Meshes under the root with their morph files matched up. A root of None is the
-        environment's default: under MO2 that is the game's Data folder. The walk is done
-        once per root."""
+    def _catalog(self, root, with_morphs, rescan=False) -> Catalog:
+        """Check the root on every request, even if the walk is cached."""
         root = self._catalog_root(root)
         key = (os.path.normcase(str(root)), bool(with_morphs))
         cat = self._catalogs.get(key)
         if cat is None or rescan:
             cat = Catalog(root, self.cfg["catalogSubdirs"], with_morphs, environment=self.env)
             self._catalogs[key] = cat
-        return cat.as_dicts()
+        return cat
 
-    def open_entry(self, key, root=None, with_morphs: bool = True) -> dict:
-        """Open a mesh from the listing - by its number there, or by name (the path from the
-        root)."""
-        root = self._catalog_root(root)
-        self.catalog(root, with_morphs)
-        entry = self._catalogs[(os.path.normcase(str(root)), bool(with_morphs))].get(key)
+    def catalog(self, root=None, with_morphs: bool = True, rescan: bool = False) -> list[dict]:
+        """Return a detached listing. The default root under MO2 is the game's Data folder."""
+        return self._catalog(root, with_morphs, rescan).as_dicts()
+
+    def catalog_count(self, root=None, with_morphs: bool = True, *, rescan: bool = False) -> int:
+        """Count the same entries without building a JSON record for each mesh."""
+        return len(self._catalog(root, with_morphs, rescan))
+
+    def open_entry(self, key, root=None, with_morphs: bool = True, *, exact: bool = False) -> dict:
+        """Open by row number or path. Use exact=True for a previously selected name."""
+        entry = self._catalog(root, with_morphs).get(key, exact=exact)
         summary = self.open(entry.nif)
         summary["entry"] = entry.name          # which entry of the listing was opened
-        summary["root"] = str(root)
+        summary["root"] = str(entry.root)
         return summary
 
     # ---- opening ----------------------------------------------------------------------

@@ -179,9 +179,9 @@ class WebServer:
     def set_root(self, root) -> dict:
         """Make a folder the server's root. The facade checks it and walks it once - the
         page will ask for the listing anyway."""
-        rows = self.bench.catalog(root, self.with_morphs)
+        count = self.bench.catalog_count(root, self.with_morphs)
         self.root = Path(root)
-        return {"root": str(self.root), "meshes": len(rows)}
+        return {"root": str(self.root), "meshes": count}
 
     # ---- the life of the server -------------------------------------------------------
     def run(self, open_browser: bool = True) -> None:
@@ -288,14 +288,7 @@ class WebServer:
                 raise RequestError(400, t("serve.meshNotOpen"))
             root = self._root_required(query)
             preview = MorphBench(self.cfg)
-            # Catalog.get also supports convenient unique partial names for the main
-            # viewer. A preview handle must bind the exact catalogue identity requested,
-            # never silently select a similarly named model from that convenience path.
-            with_morphs = not query.flag("all")
-            if isinstance(key, str) and not any(
-                    row["name"] == key for row in preview.catalog(root, with_morphs)):
-                raise RequestError(404, t("catalog.noEntryName", name=key, near=""))
-            preview.open_entry(key, root, with_morphs)
+            preview.open_entry(key, root, not query.flag("all"), exact=True)
             payload = WebPage(preview).payload()
             if preview.morph_set is not None:
                 from ..morphs.fields import preview_source
@@ -308,8 +301,8 @@ class WebServer:
             if query.root is not None:
                 return self.set_root(query.root)
             return {"root": None if self.root is None else str(self.root),
-                    "meshes": None if self.root is None else len(
-                        self.bench.catalog(str(self.root), self.with_morphs))}
+                    "meshes": None if self.root is None else self.bench.catalog_count(
+                        self.root, self.with_morphs)}
 
     def api_shutdown(self) -> dict:
         """Let the request return while another thread waits for the loop to stop."""

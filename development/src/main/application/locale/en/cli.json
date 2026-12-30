@@ -188,5 +188,6 @@
   "cli.warn.ragdollAbsent": "there is no %(file)s: the bodies stand on their nodes, while the game stands them on the bones of the ragdoll such a file holds - in the game the capsules may sit differently; name the file with --hkx",
   "cli.warn.ragdollUnmatched": "%(file)s has no ragdoll bone for %(bones)s: these stand on their nodes",
   "cli.warn.ragdollUnreadable": "%(reason)s - the bodies stand on their nodes, and in the game they may sit differently",
-  "cli.yes": "yes"
+  "cli.yes": "yes",
+  "cli.opt.fields.triout": "write a new TRI, preserving unrelated records and the original precision"
 }

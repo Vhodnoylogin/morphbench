@@ -18,6 +18,7 @@ class FieldControls {
         u.endpoint.value=String(studio.ws.weights[+u.weight.value]);
         this.verifier.showModal();
       }),
+      cmd("tri",T.fsTriCopy,()=>studio.saveTri(),"primary"),
       cmd("package",T.fsExport,()=>this.exporter.showModal(),"primary"),
       cmd("close","×",()=>this.dialog.close(),"fs-close")]);
     u.close.title=T.fsClose;

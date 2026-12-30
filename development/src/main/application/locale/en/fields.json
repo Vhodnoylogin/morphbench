@@ -92,5 +92,12 @@
   "fields.selection": "The active NIF/TRI changed. Reload the model.",
   "fields.expired": "Reopen the field editor and load your recipe",
   "fields.history": "Invalid field history",
-  "fields.numeric": "Field is outside the supported numeric range"
+  "fields.numeric": "Field is outside the supported numeric range",
+  "fields.faceLayout": "This face TRI layout cannot be patched safely.",
+  "fields.triScale": "The change to %(item)s exceeds the original TRI range. Reduce the adjustment.",
+  "fields.triSmall": "A nonzero component of %(item)s would round to zero on the original TRI grid.",
+  "fields.triRows": "The vertex list exceeds the TRI format limits.",
+  "fields.builtOnly": "Open a built NIF and its TRI to save a patched copy.",
+  "fields.triExisting": "Select an existing XYZ field. %(shape)s / %(item)s is missing from the original TRI.",
+  "fields.triUnchanged": "No stored value would change at the precision of this TRI."
 }

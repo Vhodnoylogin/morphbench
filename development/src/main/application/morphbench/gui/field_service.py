@@ -117,6 +117,11 @@ class FieldWorkspace:
 
     def handle(self, body):
         common = ("op", "id", "recipe")
+        if body["op"] == "tri":
+            keys(body, common)
+            editor = self._editor(body["recipe"])
+            data, report = editor.tri_patch()
+            return {"file": b64encode(data).decode("ascii"), "report": report}
         if body["op"] in ("package", "verify"):
             if not self.project:
                 raise ValueError(t("fields.openProject"))

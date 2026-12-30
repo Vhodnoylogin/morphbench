@@ -190,7 +190,7 @@ def cmd_fields(args) -> int:
         raise ValueError(t("cli.err.fieldsOutputs"))
     weight = 100 if args.weight is None else args.weight
     if args.body_slide:
-        if args.nif or args.tri or args.skeleton or args.hkx:
+        if args.nif or args.tri or args.skeleton or args.hkx or args.tri_out:
             raise ValueError(t("cli.err.fieldsSource"))
         bench = MorphBench()
         if not (args.osp or args.project or args.action or args.recipe or args.package or args.check_build
@@ -224,10 +224,12 @@ def cmd_fields(args) -> int:
         report["build"] = project.compare_trip(bench, weight)
     # Preflight both outputs before creating either one. Keep exclusive writes
     # as well, since a different process can still create a file after this check.
-    outputs = [Path(p) for p in (args.package, args.recipe_out) if p]
+    outputs = [Path(p) for p in (args.package, args.recipe_out, args.tri_out) if p]
     if len({p.resolve() for p in outputs}) != len(outputs) or any(
             os.path.lexists(p) or not p.parent.is_dir() for p in outputs):
         raise ValueError(t("cli.err.fieldsOutputs"))
+    if args.tri_out:
+        report["triPatch"] = editor.export_tri(args.tri_out)
     if args.package:
         report["package"] = str(project.export(args.title, args.package))
     if args.recipe_out:
@@ -970,7 +972,7 @@ COMMANDS = (
     _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
     _command("fields", cmd_fields, mesh=MESH_OPTIONAL, args=(
         Arg("--body-slide", action="append", default=[], help_key="cli.opt.fields.bodyslide"),
-        *_options("fields", "osp", "project", "package", "title", "check-build"),
+        *_options("fields", "tri-out", "osp", "project", "package", "title", "check-build"),
         Arg("--weight", type=int, choices=(0, 100), help_key="cli.opt.fields.weight"),
         Arg("--shape"), Arg("--morph"), *_options("fields", "reference", "combine", "recipe", "recipe-out", "section"),
         Arg("--amount", type=float, help_key="cli.opt.fields.amount"),

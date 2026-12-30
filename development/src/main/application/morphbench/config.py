@@ -136,7 +136,7 @@ DEFAULTS = {
     "budgetResolution": 0.005,
     # The facial FRTRI format keeps morphs in absolute coordinates; a shift shorter than the
     # threshold is a zero.
-    "frtriEpsilon": 1e-4,
+    "frtriEpsilon": 0.0,
     # Colliders: into how many slices the circle of a capsule is cut when drawn; the smallest
     # weight at which a vertex counts as belonging to a bone during the fit; the percentile of
     # the distance to the axis taken for the radius (a hundred would blow the capsule up on a

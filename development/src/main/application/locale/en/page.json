@@ -109,7 +109,7 @@
   "page.fsSwitch": "Source",
   "page.fsTitle": "Field editor",
   "page.fsTool": "Operation",
-  "page.fsTrial": "Trial edit on the built NIF and TRI. Save a recipe here. Open a BodySlide project to export OSD.",
+  "page.fsTrial": "Edits apply to this built TRI. Save a new copy or keep a recipe. A BodySlide rebuild can replace the TRI.",
   "page.fsUndo": "Undo",
   "page.fsUseAxis": "Restrict mask to this axis",
   "page.fsVectorHint": "Arrows show sampled offsets at +1. Pink marks flipped or collapsed triangles and shifted body joins.",
@@ -260,5 +260,7 @@
   "page.addonFrameReload": "Reload plugin",
   "#assets": "The page's own files: what the assembler says when one of them is not there.",
   "assets.missing": "the page file %(name)s is not in %(folder)s",
-  "assets.outside": "%(name)s leads outside the page folder"
+  "assets.outside": "%(name)s leads outside the page folder",
+  "page.fsTriCopy": "Save TRI copy",
+  "page.fsTriReady": "TRI ready. Fields: %(fields)s. Maximum component rounding error: %(error)s."
 }

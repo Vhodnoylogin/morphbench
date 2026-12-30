@@ -7,11 +7,9 @@ reads the absolute face coordinates of FRTRI.
 Which of the two a file holds is decided by its first bytes, not by its name: both arrive
 as `.tri`, and a file that is neither is refused by its header instead of being mis-read.
 
-The two formats do not store the same thing, and that difference is levelled out here.
-TRIP already holds offsets - a vertex number and the shift applied to it. FRTRI holds whole
-vertex clouds, one per morph, and keeps the unmoved one under the name `Basis`; the offset
-is the difference against that cloud, and a shift shorter than `frtriEpsilon` is the file's
-own rounding rather than a movement, or every vertex of the mesh would count as moved.
+TRIP stores vertex offsets. The FaceGen reader returns positions, so subtract
+the basis in double precision before converting the resulting vectors. An explicit
+frtriEpsilon can suppress small changes for display. Its default keeps all movement.
 
 Two things here look like mistakes and are not. A morph that moves no vertex at all is kept
 rather than dropped: it is in the file, it takes a value and it reads back, so only a tool
@@ -25,12 +23,13 @@ import importlib.util
 import math
 from hashlib import file_digest
 from pathlib import Path
-from struct import error as StructError, unpack
+from struct import error as StructError
 
 import numpy as np
 
 from ..common.bounds import vector_lengths, vertex_rows
 from ..config import Config
+from . import trip
 from ..common.environment import file_exists
 from ..common.i18n import t
 
@@ -225,45 +224,6 @@ class Morph:
             self.shape_name, self.name, self.vertex_count, self.max_shift)
 
 
-def _trip_xyz(file, path):
-    """Read exactly the XYZ block. The following UV block is an independent stream."""
-    stream = _TriStream(file)
-    row = np.dtype([("index", "<u2"), ("xyz", "<i2", (3,))])
-
-    def key(owner):
-        raw = stream.read(stream.read(1)[0])
-        # BodySlide 6 writes the UTF-8 bytes of the OSP name. Older exporters
-        # also produced single-byte names. TRIP has no per-file encoding flag.
-        try:
-            value = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            value = raw.decode("iso-8859-15")
-        if value in owner or not value or "\0" in value:
-            raise ValueError
-        return value
-
-    result = {}
-    try:
-        if stream.read(4) not in (b"PIRT", b"\0IRT"):
-            raise ValueError
-        for _ in range(int.from_bytes(stream.read(2), "little")):
-            shape = key(result)
-            result[shape] = fields = {}
-            for _ in range(int.from_bytes(stream.read(2), "little")):
-                name = key(fields)
-                scale, size = unpack("<fH", stream.read(6))
-                rows = np.frombuffer(stream.read(size * row.itemsize), row)
-                with np.errstate(over="raise", invalid="raise", under="ignore"):
-                    delta = rows["xyz"].astype(np.float32) * np.float32(scale)
-                if not math.isfinite(scale) or not np.isfinite(delta).all():
-                    raise ValueError
-                keep = delta.any(axis=1)
-                fields[name] = Morph(name, shape, rows["index"][keep].astype(np.int32), delta[keep])
-    except (ValueError, EOFError, StructError, FloatingPointError) as error:
-        raise ValueError(t("model.unreadableTri", path=path)) from error
-    return result
-
-
 class MorphSet:
     """A whole morph file: its morphs, laid out by shape of the mesh."""
 
@@ -285,7 +245,7 @@ class MorphSet:
             digest = file_digest(f, "sha256").hexdigest()
             if head[:4] in (b"PIRT", b"\0IRT"):
                 kind = "TRIP"
-                by_shape = _trip_xyz(f, path)
+                by_shape = trip.xyz(f, path)
             elif head == b"FRTRI003":
                 kind = "FRTRI"
                 reader = _module("_mb_trifile", cfg.pynifly_root() / "tri/trifile.py").TriFile
@@ -299,7 +259,7 @@ class MorphSet:
             # under the name Basis. The offset is the difference against that base; Basis
             # is not a slider.
             base = np.asarray(tri.morphs.get("Basis", tri.vertices),
-                              dtype=np.float32).reshape(-1, 3)
+                              dtype=np.float64).reshape(-1, 3)
             shape_name = _face_shape_name(path.stem, model, len(base), getattr(tri, "faces", None))
             if shape_name is not None:
                 slot = by_shape.setdefault(shape_name, {})
@@ -313,9 +273,11 @@ class MorphSet:
                 for morph_name, verts in morphs.items():
                     if morph_name == "Basis":
                         continue
-                    arr = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
+                    arr = np.asarray(verts, dtype=np.float64).reshape(-1, 3)
                     n = min(arr.shape[0], base.shape[0])
-                    delta = arr[:n] - base[:n]
+                    # Subtract first. Rounding two absolute coordinates to float32
+                    # can erase a small face movement on a large base coordinate.
+                    delta = (arr[:n] - base[:n]).astype(np.float32)
                     keep = np.linalg.norm(delta, axis=1) > epsilon
                     idx = np.nonzero(keep)[0].astype(np.int32)
                     slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])

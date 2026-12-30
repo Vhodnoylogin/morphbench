@@ -102,8 +102,7 @@ class TestBoundsOutputRefusals(unittest.TestCase):
 class TestEnvAndCatalog(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         self.root = make_tree(Path(self.tmp.name) / "tree")
 
@@ -225,8 +224,7 @@ class TestRender(unittest.TestCase):
     lands on disk."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name, imageWidth=64, imageHeight=64)
         pynifly = common.load_pynifly(self.cfg)
         c = common.cube()

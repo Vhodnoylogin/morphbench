@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
@@ -14,7 +13,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import common
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 from test_addons import manifest, package
 from morphbench import MorphBench
 from morphbench.journal import Journal
@@ -34,8 +33,7 @@ def example_zip():
 
 class TestAddonSession(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_reads_are_detached_and_geometry_reflects_current_sliders(self):
@@ -257,8 +255,7 @@ console.log(JSON.stringify({navigations}));
 class TestAddonWorkspaces(unittest.TestCase):
     """Exercise real host selection/refresh with a DOM double, including iframe identity."""
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def run_ui(self, scenario, **values):
@@ -550,8 +547,7 @@ console.log(JSON.stringify({emptyIgnored,failed,loaded,disabled,reenabled:{tabs:
 
 class TestAddonHTTP(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         self.server = WebServer(self.bench, port=0, journal=Journal()).start()
         self.addCleanup(self.server.stop)

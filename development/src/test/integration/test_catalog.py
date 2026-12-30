@@ -12,7 +12,6 @@ Environment.game_roots: not one real folder of the build is touched.
 """
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -82,8 +81,7 @@ def names(rows) -> list[str]:
 class TestCatalog(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = make_tree(self.tmp.name)
 
     def test_with_morphs(self):
@@ -210,8 +208,7 @@ class TestCatalog(unittest.TestCase):
 class TestEnvironment(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.here = Path(self.tmp.name)
 
     def env(self, **overrides) -> Environment:
@@ -299,8 +296,7 @@ class TestEnvironment(unittest.TestCase):
 class TestFacadeCatalog(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = make_tree(Path(self.tmp.name) / "tree")
 
     def bench(self, **overrides) -> MorphBench:

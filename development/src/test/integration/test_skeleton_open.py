@@ -25,7 +25,7 @@ from presenters.serve import WebServer
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
 from test_serve import get, quiet, write_body
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 
 ROOT = common.ROOT
@@ -39,8 +39,7 @@ def strict_json(text):
 
 class TestEmptyNifState(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
 
     def test_empty_and_zero_vertex_shapes_have_finite_bounds(self):

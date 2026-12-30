@@ -1,16 +1,14 @@
 """Actual canvas and collider-panel handlers: picking, body-local dragging and cancellation."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import shutil
-import subprocess
-import tempfile
 import unittest
 
 import numpy as np
 
 import common
+from browser_host import MODEL, run_browser
 from morphbench import MorphBench
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
@@ -68,8 +66,7 @@ function descendants(element) {return [element,...element.children.flatMap(desce
 @unittest.skipUnless(shutil.which("node"), "Node executes the actual pointer and panel handlers")
 class TestColliderGesture(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name, collidersFollowParts=False, editorPickPixels=8)
         self.bench = MorphBench(self.cfg)
         self.bench.rig = rig(body("A", cap("A", p1=(0, 0, -8), p2=(0, 0, 8))),
@@ -84,20 +81,11 @@ class TestColliderGesture(unittest.TestCase):
 
     def run_js(self, code, **values):
         payload = WebPage(self.bench).payload()
-        source = "const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n"
-        source += "const window={devicePixelRatio:2};\n"
-        source += "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),createElementNS:(namespace,tag)=>new FakeElement(tag)};\n"
-        scripts = ("core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js",
-                   *common.PHYSICS_SCRIPTS, "editor_panel.js", "app.js")
-        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
-        source += "\n" + HARNESS + "\n" + code
-        script = Path(self.tmp.name) / "collider-gesture.cjs"
-        script.write_text(source, encoding="utf-8")
-        process = subprocess.run([shutil.which("node"), str(script)],
-                                 input=json.dumps({"payload": payload, **values}),
-                                 text=True, encoding="utf-8", capture_output=True, timeout=20)
-        self.assertEqual(process.returncode, 0, process.stderr)
-        return json.loads(process.stdout)
+        dom = "const window={devicePixelRatio:2};\n"
+        dom += "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),createElementNS:(namespace,tag)=>new FakeElement(tag)};\n"
+        modules = (*MODEL, *common.PHYSICS_SCRIPTS, "editor_panel.js", "app.js")
+        return run_browser(self, self.tmp.name, payload, HARNESS + "\n" + code,
+                           modules=modules, dom=dom, **values)
 
     def test_plugin_guides_follow_orthographic_projection_outside_physics(self):
         result = self.run_js(r"""

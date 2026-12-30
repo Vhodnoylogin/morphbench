@@ -1,5 +1,4 @@
 """FSMP declaration readback through the native API, using synthetic NIF files."""
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -15,8 +14,7 @@ HOOK = "HDT Skinned Mesh Physics Object"
 
 class TestNativeFsmpBindings(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.path = Path(self.tmp.name) / "sample.nif"
         self.cfg = common.config(self.tmp.name)
         self.pynifly = common.load_pynifly(self.cfg)

@@ -61,8 +61,7 @@ class TestSphere(unittest.TestCase):
 class TestFocus(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = build(self.tmp.name)
 
     def focus(self):

@@ -18,7 +18,7 @@ from morphbench.model import Bone, MeshRestNode, _skin_palette
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 from test_physics_workspace import XML
 
 

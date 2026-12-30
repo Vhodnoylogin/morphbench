@@ -116,8 +116,7 @@ class TestProximity(unittest.TestCase):
 class TestLayers(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = build(self.tmp.name)
         self.an = self.bench.analyzer
 

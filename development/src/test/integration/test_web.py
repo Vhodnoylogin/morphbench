@@ -4,7 +4,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -27,8 +26,7 @@ def _index_dtype(kind):
 class TestWebPage(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         self.html = WebPage(self.bench).html()
 
@@ -101,7 +99,7 @@ class TestWebPage(unittest.TestCase):
                 np.testing.assert_array_equal(_chunk_tris(chunk), tris)
 
     def test_browser_deformation_preserves_offsets_below_the_legacy_quantum(self):
-        from test_workspace_integration import run_browser
+        from browser_host import run_browser
 
         shape = common.grid("body", 2, 2)
         lossy = common.morph("Fine", "body", [0, 1], [(1., 0., 0.), (0., 0., -0.000002)])
@@ -136,7 +134,7 @@ console.log(JSON.stringify([...browser.deformed('body')]));
         import shlex
 
         import mb
-        from test_workspace_integration import run_browser
+        from browser_host import run_browser
 
         centre = (-1.23567, 0.023456, 3.45678)
         self.bench.view.focus_on(centre, 4.56789)
@@ -251,8 +249,7 @@ class TestWebPageColliders(unittest.TestCase):
     - and the state of the layer comes from view_state()."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_without_skeleton(self):

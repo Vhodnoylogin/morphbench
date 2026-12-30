@@ -13,14 +13,13 @@ import os
 from pathlib import Path
 import shutil
 import struct
-import subprocess
 import sys
-import tempfile
 import unittest
 from unittest import mock
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import common
+from browser_host import MODEL, run_browser, run_slots
 import mb
 from morphbench import MorphBench
 from morphbench.colliders import ColliderSet
@@ -45,8 +44,7 @@ def frames(bench):
 
 class PlacementFixture(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         body_slots.load_into(self.bench, author_project())
         frames(self.bench)
@@ -325,7 +323,6 @@ class TestBodySlotsFormat(PlacementFixture):
 
     @unittest.skipUnless(shutil.which("node"), "Node is optional and only used to execute the browser mirror")
     def test_actual_page_reopens_and_saves_recovery_without_partial_import(self):
-        root = common.ROOT
         self.bench.slots_customize("belt", {"radius": 6})
         self.bench.slots_set("belt", {"radius": 6})
         self.bench.slots_select(None)
@@ -339,10 +336,7 @@ class TestBodySlotsFormat(PlacementFixture):
         expected_package = body_slots.package(self.bench)
         self.bench.slots_metadata({"namespace": "unfinished:provider"})
         recovery = self.bench.slots_session()
-        scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js", "slots_panel.js", "app.js"]
-        source = "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),body:{appendChild(){}}};\n"
-        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
-        source += r'''
+        source = r'''
 (async()=>{
   const bench=new BenchMirror(DATA),app=Object.create(App.prototype);
   Object.assign(app,{bench:bench,panel:{error:{textContent:""},refresh(){}},refreshSlots(){},draw(){}});
@@ -386,13 +380,7 @@ class TestBodySlotsFormat(PlacementFixture):
                        lambda row: row["overrides"][0].update(changes={"anchor": "other"})):
             invalid_session = copy.deepcopy(expected); mutate(invalid_session)
             invalid.append(json.dumps([{"method": "slots_restore", "args": [invalid_session]}]))
-        script = Path(self.tmp.name) / "session.cjs"
-        script.write_text("const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n" + source, encoding="utf-8")
-        process = subprocess.run([shutil.which("node"), str(script)],
-                                 input=json.dumps({"payload": payload, "legacy": legacy, "invalid": invalid}),
-                                 text=True, capture_output=True, timeout=20)
-        self.assertEqual(process.returncode, 0, process.stderr)
-        result = json.loads(process.stdout)
+        result = run_slots(self, payload, source, legacy=legacy, invalid=invalid)
         self.assertEqual(result["startup"], payload["slots"]["session"])
         self.assertEqual(result["partialCustomization"]["effective"][0]["radius"], 6)
         self.assertEqual(result["partialCustomization"]["session"]["project"]["placements"][0]["radius"], 9)
@@ -409,7 +397,6 @@ class TestBodySlotsFormat(PlacementFixture):
 
     @unittest.skipUnless(shutil.which("node"), "Node is optional and only used to execute the browser mirror")
     def test_real_slots_panel_refresh_preserves_unfinished_policy(self):
-        root = common.ROOT
         payload = WebPage(self.bench).payload()
         cases = []
         for attributes in ({"kind": "holster", "hands": 1, "contents": 1, "opaque": {"kept": True}},
@@ -420,23 +407,7 @@ class TestBodySlotsFormat(PlacementFixture):
             session["mode"] = "slots"
             cases.append(session)
         cases[1]["project"]["metadata"]["namespace"] = {"toString": 1}
-        scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js", "slots_panel.js", "app.js"]
         source = r'''
-class Element {
-  constructor(tag){this.tag=tag;this.children=[];this.style={};this.value="";this.checked=false;this._text="";}
-  setAttribute(key,value){this[key]=String(value);}
-  addEventListener(){}
-  appendChild(child){this.children.push(child);return child;}
-  set textContent(value){this._text=String(value);this.children=[];}
-  get textContent(){return this._text;}
-  click(){}
-  remove(){}
-}
-const document={getElementById:()=>({textContent:JSON.stringify(input.payload)}),activeElement:null,
-  createElement:(tag)=>new Element(tag),createTextNode:(text)=>({textContent:text}),body:new Element("body")};
-'''
-        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
-        source += r'''
 (async()=>{
   const bench=new BenchMirror(DATA),app=Object.create(App.prototype);let panel;
   Object.assign(app,{bench,panel:{error:{textContent:""},refresh(){panel.refresh();}},refreshSlots(){},draw(){}});
@@ -461,13 +432,7 @@ const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})
     validPackage:Buffer.from(BodySlotsFormat.encode(bench.slots_project(),bench)).toString("base64")}));
 })().catch((error)=>{console.error(error);process.exitCode=1;});
 '''
-        script = Path(self.tmp.name) / "unfinished-policy.cjs"
-        script.write_text("const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n" + source, encoding="utf-8")
-        process = subprocess.run([shutil.which("node"), str(script)],
-                                 input=json.dumps({"payload": payload, "cases": cases, "author": author_project()}),
-                                 text=True, capture_output=True, timeout=20)
-        self.assertEqual(process.returncode, 0, process.stderr)
-        result = json.loads(process.stdout)
+        result = run_slots(self, payload, source, cases=cases, author=author_project())
         for session, actual in zip(cases, result["results"]):
             self.assertEqual(actual["imported"], session)
             self.assertEqual(actual["reopened"], session)
@@ -485,23 +450,14 @@ const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})
 
     @unittest.skipUnless(shutil.which("node"), "Node is optional and only used to execute the browser mirror")
     def test_actual_browser_mirror_matches_facade_and_package(self):
-        root = common.ROOT
         payload = WebPage(self.bench).payload()
         actions = [{"method": "slots_customize", "args": ["belt", {"position": [-2, 4, 8], "center": [0, 1, 2]}]},
                    {"method": "slots_set", "args": ["belt", {"radius": 3}]},
                    {"method": "slots_mode", "args": ["slots"]}]
         for action in actions:
             getattr(self.bench, action["method"])(*action["args"])
-        scripts = ["core.js", "shapes.js", "view.js", "placements.js", "body_slots.js", "bench.js"]
-        source = "const document={getElementById:()=>({textContent:JSON.stringify(input.payload)})};\n"
-        source += "\n".join(common.script(name).read_text(encoding="utf-8") for name in scripts)
-        source += "\nconst bench=new BenchMirror(DATA);for(const action of input.actions) bench[action.method](...action.args);console.log(JSON.stringify({state:bench.slots_state(),meshes:bench.slots_meshes(),package:Buffer.from(BodySlotsFormat.encode(bench.slots_project(),bench)).toString('base64'),frame:bench.framing()}));"
-        runner = "const input=JSON.parse(require('fs').readFileSync(0,'utf8'));\n" + source
-        script = Path(self.tmp.name) / "mirror.cjs"
-        script.write_text(runner, encoding="utf-8")
-        process = subprocess.run([shutil.which("node"), str(script)], input=json.dumps({"payload": payload, "actions": actions}), text=True, capture_output=True, timeout=20)
-        self.assertEqual(process.returncode, 0, process.stderr)
-        result = json.loads(process.stdout)
+        code = "\nconst bench=new BenchMirror(DATA);for(const action of input.actions) bench[action.method](...action.args);console.log(JSON.stringify({state:bench.slots_state(),meshes:bench.slots_meshes(),package:Buffer.from(BodySlotsFormat.encode(bench.slots_project(),bench)).toString('base64'),frame:bench.framing()}));"
+        result = run_browser(self, self.tmp.name, payload, code, modules=MODEL, actions=actions)
         expected = self.bench.slots_state()
         self.assertEqual(result["state"]["project"], expected["project"])
         self.assertEqual(result["state"]["effective"], expected["effective"])

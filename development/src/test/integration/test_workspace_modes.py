@@ -9,7 +9,8 @@ from morphbench.journal import Journal
 from presenters.physics_document import parse_document
 from test_ppb_document import block
 from test_physics_workspace import XML, CBPC
-from test_workspace_integration import action, make_bench, run_browser
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench
 
 
 class TestWorkspaceModes(unittest.TestCase):
@@ -201,8 +202,7 @@ console.log(JSON.stringify({modes:bench.workspace_modes(),active,physics,slots,r
 
 class TestBrowserControlHandlers(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.payload = WebPage(common.MorphBench(common.config(self.tmp.name))).payload()
 
     def run_js(self, code, **values):

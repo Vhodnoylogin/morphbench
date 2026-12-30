@@ -12,7 +12,6 @@ world axes instead of camera axes.
 import math
 import os
 import sys
-import tempfile
 import unittest
 
 import numpy as np
@@ -46,8 +45,7 @@ def build(tmpdir, with_dots: bool = False, **overrides):
 class TestFraming(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = build(self.tmp.name)
 
     def assertFrame(self, centre, half, places=5):

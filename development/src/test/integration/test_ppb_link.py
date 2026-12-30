@@ -2,7 +2,6 @@
 import copy
 import json
 import struct
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,13 +14,13 @@ from presenters.physics_document import parse_document
 from presenters.web import WebPage
 from test_colliders import cap
 from test_ppb_document import block
-from test_workspace_integration import action, make_bench, run_browser
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench
 
 
 class TestPPBLink(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(Path(self.tmp.name), collidersFollowParts=False)
         self.bench = make_bench(self.cfg)
         self.text = "\ufeff# opaque 😀\r\n" + block() + block("Hand", radius="7.000") + "capAutoFit 0\r\nnpcCap untouched\r\n"

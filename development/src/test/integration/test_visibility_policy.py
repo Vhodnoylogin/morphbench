@@ -4,7 +4,6 @@ import copy
 import hashlib
 import io
 import json
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,14 +14,14 @@ from morphbench import MorphBench
 from presenters.serve import WebServer
 from presenters.web import WebPage
 from test_file_visibility import NativeGraph, node
-from test_workspace_integration import action, run_browser
+from browser_host import run_browser
+from test_workspace_integration import action
 from test_colliders import body, cap, rig, shift
 
 
 class TestVisibilityPolicy(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root)
         graph = NativeGraph([node(0), node(1), node(2, 1), node(3, None), node(4, 1), node(5)],

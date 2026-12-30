@@ -6,7 +6,6 @@ from email.message import Message
 import io
 import json
 from pathlib import Path
-import tempfile
 import threading
 import unittest
 
@@ -18,7 +17,8 @@ from morphbench.colliders import ColliderSet
 from presenters.serve import WebServer, _Handler
 from presenters.web import WebPage
 from test_colliders import body, cap, rig
-from test_workspace_integration import action, make_bench, run_browser, two_material_skeleton
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench, two_material_skeleton
 
 
 def owner(bench):
@@ -44,8 +44,7 @@ def post_workspace(bench, actions):
 
 class TestWorkspaceRecovery(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.root = Path(self.tmp.name)
         self.cfg = common.config(self.root, collidersFollowParts=False)
         self.bench = make_bench(self.cfg)

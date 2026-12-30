@@ -30,8 +30,7 @@ class TestEmptyMorph(unittest.TestCase):
     """A morph without a single vertex."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.body = common.grid("body", 3, 3)
         self.empty = common.empty_morph("Empty", "body")
         self.up = common.morph("Up", "body", [4], [(0.0, 0.0, 1.0)])
@@ -177,8 +176,7 @@ class TestOutOfRangeAcrossFacade(unittest.TestCase):
     worse than a wrong row."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         nx = ny = 4
         body = common.grid("body", nx, ny, bones={
             "Hand": common.bone("Hand", common.columns(nx, ny, (0, 1))),

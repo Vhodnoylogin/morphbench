@@ -41,8 +41,7 @@ def unit(v) -> np.ndarray:
 class TestViewStateLight(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.view = ViewState(common.config(self.tmp.name))
 
     def test_mode_from_config(self):
@@ -171,8 +170,7 @@ class TestFacadeLight(unittest.TestCase):
     """The facade's methods are the ones ViewState has, and they return as_dict() of the state."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_methods_return_view_state(self):
@@ -213,8 +211,7 @@ class TestRasterLight(unittest.TestCase):
     SIZE = 64
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
 
     def build(self, **overrides):
         return common.bench(self.tmp.name, common.model(common.cube("cube")), None,

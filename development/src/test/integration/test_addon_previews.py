@@ -2,13 +2,12 @@
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import common
 from presenters.web import WebPage
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 
 ROOT = common.ROOT
@@ -106,8 +105,7 @@ function setup(){
 
 class TestAddonPreviews(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
         self.payload = WebPage(self.bench).payload()
         self.payload["names"]["nif"] = "body_0.nif"

@@ -6,7 +6,8 @@ import unittest
 import common
 from presenters.physics_document import parse_document
 from presenters.web import WebPage
-from test_workspace_integration import action, make_bench, run_browser
+from browser_host import run_browser
+from test_workspace_integration import action, make_bench
 
 
 class TestCombinedPhysics(unittest.TestCase):

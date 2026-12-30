@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,7 +11,7 @@ from presenters.physics_document import parse_document
 from presenters.web import WebPage
 from test_colliders import body, cap, rig, shift
 from test_ppb_document import block
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 
 ROOT = common.ROOT
@@ -20,8 +19,7 @@ ROOT = common.ROOT
 
 class TestPreviewEditorScope(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name, collidersFollowParts=False)
         self.main = self.make_bench("MainA", 1, "morphs")
         self.secondary = self.make_bench("SecondaryB", 9, "colliders")

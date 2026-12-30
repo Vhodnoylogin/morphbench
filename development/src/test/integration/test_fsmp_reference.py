@@ -16,7 +16,7 @@ from presenters.serve import Query, WebServer
 from presenters.web import WebPage
 from test_colliders import rig, body, cap, shift
 from test_ragdoll import HkxCase, Packfile, turn_z, quat_z
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 
 def skeleton(ptr=8, *, backward=False, duplicate=False, truncated=False, bad_parent=False,

@@ -3,14 +3,13 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import common
 from morphbench.addons import AddonError, state_limits, validate_state, decode_state
 from presenters.web import WebPage
-from test_workspace_integration import run_browser
+from browser_host import run_browser
 
 ROOT = common.ROOT
 
@@ -54,8 +53,7 @@ class TestAddonStateCodec(unittest.TestCase):
 
 class TestAddonState(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.bench = common.bench(self.tmp.name, common.sample_model(), common.sample_morphs())
 
     def test_json_is_detached_and_invalid_or_unbounded_data_is_rejected(self):

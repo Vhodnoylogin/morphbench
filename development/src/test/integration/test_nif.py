@@ -10,7 +10,6 @@ suffix.
 """
 import os
 import sys
-import tempfile
 import unittest
 from hashlib import sha256
 from pathlib import Path
@@ -43,8 +42,7 @@ FUR = {
 class TestFromNif(unittest.TestCase):
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
         self.pynifly = common.load_pynifly(self.cfg)
         self.path = common.write_nif(self.pynifly, Path(self.tmp.name) / "tiny_0.nif",
@@ -216,8 +214,7 @@ class TestReadingSurvivesTheLibrary(unittest.TestCase):
     """
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.cfg = common.config(self.tmp.name)
 
     def test_a_failure_after_the_file_is_open_becomes_one_line(self):

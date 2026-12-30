@@ -33,8 +33,7 @@ class TestPreviewPayload(unittest.TestCase):
     """Real HTTP/catalogue/facade paths, replacing only the native file read."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.tmp = common.temporary(self)
         self.enterContext(mo2(False))
         self.cfg = common.config(self.tmp.name, imageWidth=64, imageHeight=64)
         self.root = Path(self.tmp.name) / "catalog"

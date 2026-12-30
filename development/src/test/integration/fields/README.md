@@ -36,6 +36,21 @@ Use an isolated copy of the verified Windows 6.2.0 tools, separate output files 
 fresh configuration. Record SHA-256 before and after. The checks below used the Nexus
 archive `f3c1ab6a6dd9d544bb0dfdc12f62cd5c89ffaf8994849ba6fd3a2a0fd994032d`.
 They require no mouse input, game, MCP session or installation in a profile.
+To repeat the three body controls and four standalone skeleton checks, use
+the stock entries above and point `$actors` at a local XP32 `meshes/actors`
+directory containing the character, canine and werewolf skeletons.
+
+```powershell
+python -IB outfit_automation.py $library $catalog $actors
+```
+
+The test runs both a no-edit export and a sign change. It compares each output
+to the intended field, counts missing nonzero rows and checks the UV tail
+separately. It expects the documented losses with this specific Studio build.
+Remeasure that baseline before changing the dependency. Skeleton comparisons
+use a private copy of the input as the reference. The test also checks both
+exit codes and the exported block data after attempts to edit the pelvis and
+add a new node. The face and alternate-reference controls below are separate.
 
 1. In `Automations/Transfer.xml` use an `AutomationScript` named `Transfer` with
    active steps. Run `OutfitStudio.exe --automation Transfer`. In a copy of the

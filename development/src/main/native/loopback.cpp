@@ -1,0 +1,142 @@
+#define NOMINMAX
+#include <winsock2.h>
+#include <windows.h>
+#include "viewer.hpp"
+#include <iostream>
+#include <sstream>
+#include <algorithm>
+
+namespace mb {
+namespace {
+using std::string;
+using std::string_view;
+using nlohmann::json;
+struct Winsock {
+    Winsock(){
+        WSADATA data{};
+        if(WSAStartup(MAKEWORD(2,2),&data)) throw std::runtime_error("WSAStartup");
+    }
+    ~Winsock(){WSACleanup();}
+};
+struct Socket {
+    SOCKET fd;
+    ~Socket(){if(fd!=INVALID_SOCKET) closesocket(fd);}
+    bool send_all(string_view bytes) const {
+        while(!bytes.empty()) {
+            int n=send(fd,bytes.data(),int(std::min<size_t>(bytes.size(),65536)),0);
+            if(n<=0) return false;
+            bytes.remove_prefix(n);
+        }
+        return true;
+    }
+    void reply(string_view status,string_view mime,string_view body) const {
+        std::ostringstream head;
+        head<<"HTTP/1.1 "<<status<<"\r\nContent-Type: "<<mime<<"\r\nContent-Length: "<<body.size()
+            <<"\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff"
+              "\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n";
+        if(send_all(head.str())) send_all(body);
+    }
+};
+string lower(string s) {
+    for(char& c:s) if(c>='A' && c<='Z') c=char(c+'a'-'A');
+    return s;
+}
+string route(const Socket& peer,const string& host) {
+    string buffer;
+    auto start=GetTickCount64();
+    while(buffer.size()<16384 && GetTickCount64()-start<5000) {
+        char chunk[2048];
+        int n=recv(peer.fd,chunk,sizeof(chunk),0);
+        if(n<=0) return {};
+        buffer.append(chunk,n);
+        if(buffer.find("\r\n\r\n")!=string::npos) break;
+    }
+    if(buffer.size()>16384 || !buffer.ends_with("\r\n\r\n")) return {};
+    std::istringstream input(buffer);
+    string line;
+    std::getline(input,line);
+    if(!line.starts_with("GET ") || !line.ends_with(" HTTP/1.1\r") || line.size()<15) return {};
+    string path=line.substr(4,line.size()-14);
+    std::map<string,string> headers;
+    while(std::getline(input,line) && line!="\r") {
+        auto i=line.find(':');
+        if(i==string::npos || !i || line.back()!='\r') return {};
+        line.pop_back();
+        string v=line.substr(i+1);
+        v.erase(0,v.find_first_not_of(" \t"));
+        if(!headers.emplace(lower(line.substr(0,i)),v).second) return {};
+    }
+    if(headers["host"]!=host || headers.contains("transfer-encoding") || headers.contains("content-length")
+        || (headers.contains("origin") && headers["origin"]!="http://"+host)
+        || lower(headers["sec-fetch-dest"])=="iframe"
+        || (headers.contains("sec-fetch-site") && headers["sec-fetch-site"]!="none" && headers["sec-fetch-site"]!="same-origin"))
+        return {};
+    return path;
+}
+}
+void serve(const std::filesystem::path& assets,const std::vector<Model>& models,unsigned short port) {
+    Winsock app;
+    Socket listener{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
+    sockaddr_in address{};
+    address.sin_family=AF_INET;
+    address.sin_port=htons(port);
+    address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    int len=sizeof address;
+    BOOL exclusive=TRUE;
+    if(listener.fd==INVALID_SOCKET ||
+       setsockopt(listener.fd,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<char*>(&exclusive),sizeof exclusive)
+       || bind(listener.fd,reinterpret_cast<sockaddr*>(&address),len) || listen(listener.fd,8)
+       || getsockname(listener.fd,reinterpret_cast<sockaddr*>(&address),&len))
+        throw std::runtime_error("cannot bind loopback listener");
+    string host="127.0.0.1:"+std::to_string(ntohs(address.sin_port));
+    json entries=json::array();
+    for(auto& m:models) {
+        auto slash=m.name.rfind('/');
+        entries.push_back({{"name",m.name},{"nif",m.name},{"folder",slash==string::npos?"":m.name.substr(0,slash)},
+            {"file",m.name.substr(slash+1)},{"kind",m.tri.empty()?json(nullptr):json("TRIP")}});
+    }
+    json env={{"pid",GetCurrentProcessId()},{"native",true},{"readOnly",true},{"root","."}};
+    auto load=[&](const Model& m) {
+        auto data=payload(assets,m.nif,m.tri);
+        data["summary"]["nif"]=m.name;
+        data["server"]={{"catalog",entries},{"root","."},{"withMorphs",false},{"error",nullptr},
+            {"environment",env},{"skeletonOverride",nullptr},{"hkxOverride",nullptr}};
+        return data;
+    };
+    auto data=load(models.at(0));
+    auto current=models.front().name;
+    std::cout<<"http://"<<host<<"/"<<std::endl;
+    for(;;) {
+        Socket peer{accept(listener.fd,nullptr,nullptr)};
+        if(peer.fd==INVALID_SOCKET) throw std::runtime_error("accept failed");
+        DWORD timeout=3000;
+        if(setsockopt(peer.fd,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&timeout),sizeof timeout)
+           || setsockopt(peer.fd,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<char*>(&timeout),sizeof timeout)) continue;
+        auto path=route(peer,host);
+        constexpr auto mime="application/json; charset=utf-8";
+        string name;
+        try { name=selected_name(path); }
+        catch(const std::invalid_argument&) {peer.reply("400 Bad Request",mime,"{}"); continue;}
+        if(path.empty()) peer.reply("403 Forbidden",mime,"{}");
+        else if(path=="/" || path=="/api/payload" || path=="/api/preview-payload") {
+            if(name.empty()) name=current;
+            auto model=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==name;});
+            if(model==models.end()) {peer.reply("404 Not Found",mime,"{}"); continue;}
+            try {
+                if(path=="/api/preview-payload") {
+                    peer.reply("200 OK",mime,(name==current?data.dump():load(*model).dump()));
+                    continue;
+                }
+                if(name!=current) {data=load(*model); current=name;}
+                if(path=="/") peer.reply("200 OK","text/html; charset=utf-8",viewer_html(assets,data));
+                else peer.reply("200 OK",mime,data.dump());
+            } catch(const std::exception&) {peer.reply("422 Unprocessable Content",mime,"{}");}
+        }
+        else if(path=="/api/catalog") peer.reply("200 OK",mime,entries.dump());
+        else if(path=="/api/environment") peer.reply("200 OK",mime,env.dump());
+        else if(path=="/api/addons") peer.reply("200 OK",mime,"{\"addons\":[]}");
+        else if(path=="/favicon.ico") peer.reply("204 No Content","image/x-icon","");
+        else peer.reply("404 Not Found",mime,"{}");
+    }
+}
+}

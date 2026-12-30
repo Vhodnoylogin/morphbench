@@ -10,6 +10,9 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
   page.setDefaultTimeout(12000);
   const errors=[];
   page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
+  page.on("requestfailed",r=>{
+    if(["script","stylesheet"].includes(r.resourceType())) errors.push([r.url(),r.failure()]);
+  });
   page.on("response",r=>{if(r.status()>=400) console.error(r.status(),r.url());});
   page.on("dialog",d=>d.accept());
   const loc=k=>page.locator("#fs-"+k);
@@ -61,7 +64,10 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
       }
     }
   };
-  const main=()=>page.evaluate(()=>[mb.bench.view.as_dict(true),mb.bench._payload.morphSource,mb.bench.sliders()]);
+  const main=()=>{
+    assert.deepEqual(errors,[]);
+    return page.evaluate(()=>[mb.bench.view.as_dict(true),mb.bench._payload.morphSource,mb.bench.sliders()]);
+  };
   try {
     if(!test.builds && test.family==="himbo"){
       await page.setViewportSize({width:1280,height:720});

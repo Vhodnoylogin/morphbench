@@ -1,6 +1,7 @@
 """Local HTTP, MO2 root handoff, launcher probing and server lifetime."""
 import http.server
 import json
+import socket
 import sys
 import subprocess
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
@@ -88,6 +90,13 @@ class _ServerFixture(unittest.TestCase):
 
 
 class TestWebServer(_ServerFixture):
+    def test_asset_burst_can_connect_before_accept(self):
+        """Hold accept until two groups of six browser connections have queued."""
+        with type(self.server.httpd)(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler) as listener:
+            with ExitStack() as clients:
+                for _ in range(12):
+                    clients.enter_context(socket.create_connection(listener.server_address, timeout=2))
+
     def html(self, path: str, expect: int = 200) -> str:
         code, ctype, body = get(self.base + path)
         self.assertEqual(code, expect, (path, body[:300]))

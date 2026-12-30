@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 candidate
+## [0.13.0]
 
 - Compare linked views in the [morph field editor](docs/fields.md). Paint a feathered
   mask, mirror it, constrain it to an axis and protect joins.
@@ -11,6 +11,8 @@
 - Python and the `fields` command share the editor's calculations. The optional
   SDK v1 methods read, replace and reset fields on a plugin's own previews.
 - TRIP decoding retains small nonzero XYZ offsets and UTF-8 names.
+- Fixed intermittent missing controls when the browser fetched several scripts
+  from the local server at once.
 
 ## [0.12.0]
 

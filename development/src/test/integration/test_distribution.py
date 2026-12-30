@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common
 import mb_distribution as dist
 import release
+import runtime_archives
 
 
 def snapshot(root):
@@ -158,6 +159,29 @@ class TestApplicationUpdates(unittest.TestCase):
         self.runtime.pop("contentHash")
         self.runtime["contentHash"] = dist.digest(dist.canonical(self.runtime))
         (self.root / dist.RUNTIME_MANIFEST).write_bytes(dist.canonical(self.runtime))
+
+    def test_new_abi_requires_an_explicit_opt_in_and_a_matching_interpreter(self):
+        self.advertise_runtime("runtime-3-win64")
+        cp312, cp315 = "cp312-win_amd64", "cp315-win_amd64"
+        _, old = self.package("0.13.0", schema=2, runtime={"apiVersion": 1, "pythonAbi": cp312})
+        app = dict(old, version="0.14.0", additionalPythonAbis=[cp315])
+        dist.validate_manifest(app, "application")
+        self.assertEqual(dist.runtime_for(self.root, app)["id"], "runtime-3-win64")
+        for other in (cp315, [cp315, cp315], [cp312], ["cp313-win_amd64"], [None], [{}]):
+            bad = dict(app, additionalPythonAbis=other)
+            self.assert_code("manifest", lambda: dist.validate_manifest(bad, "application"))
+        invalid = dict(self.first_manifest, additionalPythonAbis=[cp315])
+        self.assert_code("manifest", lambda: dist.validate_manifest(invalid, "application"))
+        for version, abi in (("3.15.3", cp312), ("3.12.8", cp315), ("3.15", cp315),
+                             ("3.15.3", None), ("3.15.3", cp315)):
+            runtime = dict(self.runtime, id="runtime-4-win64", python=version, pythonAbi=abi)
+            del runtime["contentHash"]
+            runtime["contentHash"] = dist.digest(dist.canonical(runtime))
+            (self.root / dist.RUNTIME_MANIFEST).write_bytes(dist.canonical(runtime))
+            if version != "3.15.3" or abi != cp315:
+                self.assert_code("manifest", lambda: dist.runtime_for(self.root, app))
+        self.assert_code("runtimeMismatch", lambda: dist.runtime_for(self.root, old))
+        self.assertEqual(dist.runtime_for(self.root, app)["id"], "runtime-4-win64")
 
     def test_contract_application_survives_future_runtime_identity_and_inventory_changes(self):
         dist.update(self.root, self.first)
@@ -564,7 +588,23 @@ class TestSplitRelease(unittest.TestCase):
         dll = self.runtime["files"]["vendor/io_scene_nifly/NiflyDLL.dll"]
         deps = json.loads((release.HERE / "dependencies.json").read_text())
         next(dep["nativeBuild"] for dep in deps["dependencies"] if dep["name"] == "PyNifly")["dllSha256"] = dll
+        next(dep for dep in deps["dependencies"] if dep["name"] == "Python")["version"] = "3.12.8"
+        deps["launcherHost"].update(version=2, sha256=self.runtime["files"]["morphbench.exe"])
+        deps["payloadSha256"] = runtime_archives.payload_hashes({
+            **{name: (self.root / name).read_bytes() for name in self.runtime["files"]}, **retained})
         (release.HERE / "dependencies.json").write_text(json.dumps(deps))
+        # Keep the same manifest and labels. Neither replacing a module nor adding one is allowed.
+        for path in ("vendor/numpy/__init__.py", "python/extra.py", "morphbench.exe"):
+            target = self.root / path
+            before = target.read_bytes() if target.exists() else None
+            target.write_bytes(b"foreign file")
+            with self.subTest(path=path), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                release.main([*args, "--runtime-version", "2"])
+            self.assertFalse(output.exists())
+            if before is None:
+                target.unlink()
+            else:
+                target.write_bytes(before)
         with contextlib.redirect_stdout(Output()):
             self.assertEqual(release.main([*args, "--runtime-version", "2"]), 0)
         with zipfile.ZipFile(output / "morphbench-runtime-2-win64.zip") as package:

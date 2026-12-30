@@ -1,6 +1,6 @@
 # Сборка и выпуск Morphbench
 
-Собирайте приложение с закреплённым Launcher v3. VRIF Player Slots поставляется отдельным плагином.
+Собирайте приложение с закреплённым Launcher v4. VRIF Player Slots поставляется отдельным плагином.
 Сохраняйте неизменными перечни выпущенных Runtime. В пользовательский архив
 не входят тестовые меши и скелеты. Проверку браузера и пакета описывайте отдельно.
 
@@ -34,23 +34,19 @@
 
 ## Нативный хост и совместимость
 
-Проверяйте модульный пакет на чистом Launcher v3 и поверх старой Application
-с помощью [нового обновлятора](updating.ru.md). Сверяйте SHA файлов Runtime,
-удаление старых путей из перечня и сохранность пользовательских данных.
+Для новой установки проверяйте Launcher v4. Для обновления проверяйте Application
+поверх официального Launcher v3. [Инструкция](updating.ru.md) описывает сохранение настроек.
 
-Команда `development\tools\release-build\build.cmd` использует установленный компилятор .NET Framework;
-Pillow создаёт значок. Результат — `target/launcher/morphbench.exe`. Launcher v3 имеет версию сборки 3.0.0.0 и минимальный протокол хоста 1.
-[Контракт](launcher-protocol.ru.md) оставляет C# только фиксированный запуск комплектного
-Python/shim, экранирование аргументов и ожидание/код выхода. Для работы с исходниками
-разместите рядом python/ и vendor/ закреплённого Runtime и launcher/mb.py из Application;
-задайте MORPHBENCH_APP абсолютным development/src/main/application. Один EXE больше не ищет системный Python.
-Параметры пользователя сохранены в shim/контроллере. Адаптеры v1/v2 остаются доступны.
-Runtime v3 также требует launcherHostProtocol 1; сначала обновите App.
+`development/tools/release-build/build.cmd` без параметров собирает локальный EXE
+для разработки штатным компилятором .NET Framework. Для релизного EXE см. ниже.
+Launcher v4 (4.0.0.0) запускает комплектный Python и диспетчер `launcher/mb.py`.
+Для запуска исходников нужны `python/` и `vendor/`, диспетчер рядом с EXE и абсолютный
+`MORPHBENCH_APP` на `development/src/main/application`. [Протокол 1](launcher-protocol.ru.md)
+сохраняет адаптеры прежних выпусков.
 
-`runtime-lock.json` — точная зависимость **сборки**, не правило совместимости при запуске.
-Application схемы 2 проверяет API/ABI: совместимый будущий Runtime с другой версией и
-хешем не требует пересборки App. Целостность Runtime проверяется по собственному перечню.
-Старые App схемы 1 сохраняют точную привязку.
+`runtime-lock.json` закрепляет комплект для сборки. При запуске приложение проверяет
+свой список ABI и протокол, а также целостность файлов установленного Runtime.
+Старые приложения схемы 1 требуют точного ID и хеша.
 
 ## Повторное использование закреплённого пакета
 
@@ -58,7 +54,7 @@ Application схемы 2 проверяет API/ABI: совместимый бу
 `root/Morphbench/launcher`. Учтённые файлы не меняйте. Упаковка:
 
 ```text
-python development/tools/release-build/release.py --package runtime --runtime-from <распакованный-launcher> --runtime-version 3 --out <результат>
+python development/tools/release-build/release.py --package runtime --runtime-from <распакованный-launcher> --runtime-version 4 --out <результат>
 python development/tools/release-build/release.py --package application --runtime <распакованный-launcher>/runtime-manifest.json --version <версия> --out <результат>
 ```
 
@@ -78,9 +74,8 @@ python development/tools/release-build/release.py --package application --runtim
 приложение вместе с исходным лаунчером. Пользователям совместимого лаунчера
 достаточно обновить приложение.
 
-- [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
-  содержит неизменённый нативный пакет как `morphbench-launcher-v3-win64.zip`; тег указывает точный коммит
-  нативных исходников `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.
+Для v4 используйте `morphbench-launcher-v4-win64.zip` с хешем из `runtime-lock.json`.
+Для проверки прежнего способа обновления сохранён [архив v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
 
 Сохраните исходные URL и хеши в `runtime-lock.json`. В корне репозитория
 задайте абсолютные пути к проверенному ZIP приложения в `$app`, к закреплённому
@@ -126,70 +121,63 @@ if ($LASTEXITCODE -ne 0 -or $assets.Count -ne 5) { throw 'Неполный ко�
 
 ## Создание нового Runtime
 
-Новый EXE, интерпретатор или нативная зависимость требуют нового ID, проверки и загрузки
-на модерацию. Не заменяйте опубликованный ID/архив. Подготовьте новую полную заготовку:
-новый EXE, `python/`, `vendor/`, лицензии/уведомления/зависимости, `manifest.json` с точным
-Python. Старую заготовку сохраните. Сначала зафиксируйте исходники, затем:
+Смена EXE, интерпретатора или нативной библиотеки требует нового ID. Для повторения сборки
+v4 откройте коммит `sourceCommit` из `runtime-lock.json` перед фиксацией этого ID.
+Текущая ветка допускает повторное использование проверенного ZIP и отклоняет попытку
+создать новый комплект с уже занятым номером.
 
-```text
-python development/tools/release-build/release.py --package runtime --new-runtime --runtime-from <новая-заготовка> --runtime-version <новая-версия-runtime> --source-commit <точный-40-hex-коммит> --out <результат>
+Команды выполняются из корня репозитория в PowerShell. Укажите новую пустую папку `$work`,
+путь `$csc` к Roslyn из Visual Studio 2026 и `$iconPython` к Python с Pillow 13.
+В `$archives` поместите три файла из `artifact` в `development/tools/release-build/dependencies.json`.
+Без `--dependencies-from` сборщик загрузит их с закреплённых адресов. В обоих случаях
+SHA-256 проверяется до распаковки. Для Nifly нужны Git, MSVC 14.51.36231 x64 и Windows SDK 10.0.26100.0.
+
+```powershell
+$tools = "development/tools/release-build"
+$native = Join-Path $work "native"
+$seed = Join-Path $work "seed"
+$pack = Join-Path $work "packages"
+$tag = "0.14.0"
+$rev = git rev-parse HEAD
+$env:MORPHBENCH_LANG = "en"
+python -IB "$tools/build-nifly.py" --out "$native"
+if ($LASTEXITCODE) { throw "Nifly build failed" }
+python -IB -m zipfile -e "$native/morphbench-nifly-corresponding-source.zip" "$work/source"
+if ($LASTEXITCODE) { throw "Source extraction failed" }
+$pyn = "$work/source/PyNifly/io_scene_nifly"
+Copy-Item -LiteralPath "$native/NiflyDLL.dll" -Destination "$pyn/NiflyDLL.dll"
+& "$tools/build.cmd" "$csc" "$iconPython"
+if ($LASTEXITCODE) { throw "Host build failed" }
+python -IB "$tools/release.py" --package full --stage-only --pynifly "$pyn" --dependencies-from "$archives" --version $tag --out "$seed" --source-commit $rev
+if ($LASTEXITCODE) { throw "Native staging failed" }
+python -IB "$tools/release.py" --package runtime --new-runtime --runtime-version 4 --runtime-from "$seed/morphbench-$tag" --out "$pack" --source-commit $rev
+if ($LASTEXITCODE) { throw "Packaging failed" }
 ```
 
-`--new-runtime` запрещает ID v1 и ID текущего закрепления, требует заготовку без манифеста
-Runtime. Создаёт контракт совместимости, удаляет известные служебные файлы, проверяет
-происхождение DLL перед заявлением о версии автора и сверяет готовый ZIP с перечнем
-и общим overlay App. После проверки сохраните новые хеши, Python, URL и коммит нативных
-исходников в `runtime-lock.json`. Зафиксируйте закрепление и соберите App с точного коммита.
-Последующее повторное использование Runtime обязано соответствовать закреплению.
-
-`--source-commit` по умолчанию — проверенный Git HEAD. Ссылки исходников и сборки в
-уведомлениях указывают неизменяемый коммит. Дерево исходников и выбранные для сборки
-файлы Application должны соответствовать этому коммиту. Не приписывайте старому EXE новые исходники.
-Не меняйте байты проверенного пакета: изменение создаёт нового кандидата.
+Используйте Python-модули из соответствующего архива исходников. Он сохраняет исходные
+байты независимо от преобразования переводов строк в рабочей копии Git. Для автономной
+проверки распакуйте его в чистый каталог, выполните там `python -IB build-nifly.py --out .`
+и сравните хеш DLL. Перед выпуском проверьте точные ZIP и их установку. Затем закрепите
+новые SHA-256, URL, коммиты и ID в `runtime-lock.json`, добавив прошлый ID в `priorIds`.
+ZIP с исходниками Nifly размещайте рядом с соответствующим Launcher на GitHub.
 
 ## Только рабочие файлы в пользовательских архивах
 
-Сохраняйте исполняемые зависимости, Python/JS, ресурсы, манифесты, лицензии/уведомления,
-краткую установку и доступ к исходникам. Упакованные README — отдельные краткие инструкции;
-`SOURCE.md` указывает точные исходники App. Дополнительные C#/C++, компиляторы, сборочные
-рецепты, тесты, stubs, кэши и исходники встроенного значка остаются в GitHub. Руководства
-`building` и `launcher-protocol` в Application не выбираются.
+| Компонент | Исходники и API | Назначение |
+| --- | --- | --- |
+| CPython 3.15.3 | [Embeddable Windows x64](https://www.python.org/downloads/release/python-3153/) | `python/python.exe` запускает `launcher/mb.py`. Для прежнего Launcher v3 остаётся Python 3.12. |
+| NumPy 2.6.0 | [Windows wheel](https://pypi.org/project/numpy/2.6.0/) | Геометрия, скиннинг и анализ контактов. Пакет включает OpenBLAS. |
+| Pillow 13.0.0 | [Windows wheel](https://pypi.org/project/pillow/13.0.0/) | `PIL.Image` для экспорта PNG и `PIL.ImageDraw` для значка EXE. |
+| PyNifly V30.4.0 | [Python and native wrapper](https://github.com/BadDogSkyrim/PyNifly/tree/17b9b88ae788944b032c497a8113b7666865f79f), [Nifly](https://github.com/BadDogSkyrim/nifly/tree/8b43aaa022c4dec8edd0985630cb101ea9785d92) | `pyn.pynifly.NifFile` читает NIF, `pyn.havok_packfile` открывает HKX, `tri/trifile.py` — лицевые TRI. Разреженные TRIP читает само приложение для сохранения малых смещений. |
+| BodySlide 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Необязательная локальная установка для [проверки сборки с пресетом](fields.ru.md). |
+| Skyrim Autotest | [SDK and test runner](https://github.com/Vhodnoylogin/skyrim-autotest) | Внешние игровые проверки. Драйвер SteamVR, наблюдатели и тестовые меши в поставку не входят. |
 
-Нужный байткод stdlib, расширения и лицензии/SBOM wheel сохраняются. Не удаляйте импорт
-только из-за слова test в имени. Очистка нового Runtime проверяется реальными импортами
-и файловыми операциями; один манифест не доказывает минимальность и работоспособность.
-Полную заготовку можно собрать через `--package full` с `dependencies.json`: нужен
-Windows x64 Python той же major/minor, собранный EXE и указанная папка PyNifly.
-
-Лицензии и происхождение Python, NumPy, Pillow и PyNifly остаются в уведомлениях Runtime.
-Python-файлы PyNifly используют V28.1.0, коммит `934fbbfbb41b63ed636d44afa957ec98d7fb0803`.
-Новая DLL собирает эту оболочку с Nifly `8a57cdef83aa97a976b4e317aa5cc2a1fa7fd88d`;
-компилятор и статическая CRT закреплены в `dependencies.json`. Это новая сборка с известными
-исходниками, а не воспроизведение прежней DLL из v1. Сборка и отдельный архив исходников:
-
-```text
-python development/tools/release-build/build-nifly.py --out <нативная-сборка>
-```
-
-Рецепт получает точные коммиты, создаёт вариант проекта со статической CRT и записывает
-реальный хеш. Отдельный `morphbench-nifly-corresponding-source.zip` содержит оба исходника,
-лицензии, метаданные и рецепт; сборка не требует получения их Git-репозиториев. Это
-разработческий архив GitHub; внутри Runtime его нет. Уведомления half/Miniball идут с DLL.
-Минимальность не отменяет предоставления соответствующих исходников.
-
-Это C/C++-исходники зависимости, а не дубликат исходников Morphbench. Git Morphbench
-хранит закрепления и рецепт сборки, но не сами сторонние деревья исходников. Для работы
-достаточно пакетов Application и Launcher с GitHub или Nexus; архив исходников нужен для
-пересборки и аудита DLL и отдельно сохраняет доступ к соответствующим ей исходникам.
-
-Исходники и лицензии автора: [PyNifly, коммит оболочки](https://github.com/BadDogSkyrim/PyNifly/tree/934fbbfbb41b63ed636d44afa957ec98d7fb0803)
-и [Nifly, коммит библиотеки](https://github.com/BadDogSkyrim/nifly/tree/8a57cdef83aa97a976b4e317aa5cc2a1fa7fd88d).
-Оба проекта используют GPLv3; лицензии и авторские уведомления сохраняются. Ссылка
-на сторонние исходники допустима при равноценном доступе к соответствующим исходникам
-и сохранении их доступности, пока распространяется бинарник; см.
-[FAQ GNU](https://www.gnu.org/licenses/gpl-faq.en.html#SourceAndBinaryOnDifferentSites).
-Наш необязательный снимок дополнительно содержит использованный рецепт сборки DLL
-и сохраняет точные входные файлы независимо от доступности авторских репозиториев.
+Сохраняйте лицензии, SBOM, исполняемые модули, нужный байткод стандартной библиотеки и
+вызываемые приложением модули. После фильтрации `runtime_archives.py` обновляет списки
+файлов wheel и сверяет разделы `python/` и `vendor/`. Отдельно проверяются EXE и DLL.
+Тестовые данные, компиляторы и проекты BodySlide остаются вне пользовательских архивов.
+Лицензии и исходники нативной части поставляются с обоими закреплёнными деревьями.
+См. [GNU FAQ](https://www.gnu.org/licenses/gpl-faq.en.html#SourceAndBinaryOnDifferentSites).
 
 ## Проверка и публикация
 
@@ -199,7 +187,7 @@ python development/tools/release-build/build-nifly.py --out <нативная-с
 владение сервером, гонки закрытия, смерть/повторное использование PID и элементы управления.
 Проверьте собранную установку
 встроенным Python: импорты, CLI/HTTP, окно, NIF/TRI/PNG, адаптеры прежних v1/v2, переход
-на v3 после обновления App, повторные обновления и сохранность настроек/плагинов.
+на v4 после обновления App, повторные обновления и сохранность настроек/плагинов.
 Проверьте Морфы и все три вкладки Физики. Загрузите скелет, TXT CBPC и XML FSMP,
 измените геометрию и проверьте все восемь сочетаний видимости. Сравните расположение точек
 после поворота камеры. Скачайте и откройте заново каждый файл, затем восстановите общий

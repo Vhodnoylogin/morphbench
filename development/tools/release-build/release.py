@@ -1,31 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Building the release: one self-contained archive of the workbench.
+"""Assemble and verify Application, Launcher and combined Morphbench archives.
 
-This script never travels inside the archive it builds: it belongs to the repository, not
-to the release. It is also the only place where the contents of the archive are stated, and
-they are stated by listing what goes in, never by listing what stays out. That is why a
-neighbouring module of the repository - the MO2 bridge plugin living in the same working
-copy, say - cannot end up in the archive: it is simply not on the list.
-
-What goes inside the package is declared in `dependencies.json` by the `bundle` field,
-and the LICENCE decides it there, not convenience. The same file produces `THIRD-PARTY.md`,
-the list of third-party work with its licences and where its sources live, which the GPL
-obliges us to hand over together with the binary.
-
-Bare Python on purpose: nothing of the workbench is imported here, so that a release can be
-built on a machine where the dependencies are not installed yet and the workbench itself
-would not even start. The texts this script prints are read straight from the locale folder
-by the small reader below, for exactly the same reason.
-
-The usage text the user sees is not in this docstring: it lives under the key
-`release.usage` in `locale/<language>/release.json`, like every other string printed here.
+Only creating a new native seed needs external inputs. The split, combined and
+GitHub builders consume local files and never import vendor packages.
 """
 from __future__ import annotations
 
 import argparse
-import csv
 import glob
-import io
 import json
 import os
 import re
@@ -34,13 +16,15 @@ import stat
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[3] / "development/src/main/application"
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(Path(__file__).resolve().parent)]
 import mb_distribution as distribution  # noqa: E402
+
+from runtime_archives import (runtime_extra, trim_runtime_contents, vendor_packages,
+                              vendor_python, verify_payload, write_files)
 
 CATALOGUE_HOME = HERE
 _VAR = re.compile(r"%([^%]+)%")
@@ -60,6 +44,7 @@ SOURCE_PATHS = {
     "dependencies.json": "development/tools/release-build/dependencies.json",
     "runtime-lock.json": "development/tools/release-build/runtime-lock.json",
     "release.py": "development/tools/release-build/release.py",
+    "runtime_archives.py": "development/tools/release-build/runtime_archives.py",
 }
 PAYLOAD_NAMES = {path: name for name, path in SOURCE_PATHS.items()}
 
@@ -211,7 +196,7 @@ def source_commit(home: Path, named: str | None = None) -> str:
 
 
 def verify_application_source(home: Path, commit: str, files: list[Path]) -> None:
-    """Reject Application inputs that do not correspond to the declared Git tree."""
+    """Reject package inputs that differ from the declared Git tree."""
     root = repository(home)
     if root == home:  # Legacy flat builder and its standalone fixtures.
         return
@@ -317,142 +302,6 @@ def vendor_folder(dep: dict, home: Path, stage: Path, named: str | None) -> str:
     return "%s <- %s" % (target.relative_to(stage), folder)
 
 
-def trim_packages(into: Path) -> None:
-    """Keep runtime modules and licences, without dependency test suites or type stubs.
-
-    This changes only the staged distribution, never the builder's installed packages.
-    Python modules remain; developer test binaries and source-generation inputs do not.
-    Native headers, static/import libraries and pkg-config files are only build inputs;
-    runtime extensions and the licence copies in .dist-info are retained.
-    The wheel RECORD is narrowed to the retained files; hashes of those files stay intact.
-    """
-    into = into.resolve()
-    for folder in sorted(into.rglob("*"), key=lambda p: len(p.parts), reverse=True):
-        if folder.is_dir() and folder.name in ("test", "tests", "__pycache__"):
-            if not folder.resolve().is_relative_to(into):
-                raise ValueError(folder)
-            shutil.rmtree(folder)
-    hooks = into / "numpy" / "_pyinstaller"
-    if hooks.is_dir():
-        if not hooks.resolve().is_relative_to(into):
-            raise ValueError(hooks)
-        shutil.rmtree(hooks)
-    for pattern in ("*.pyi", "*.pyc"):
-        for stub in into.rglob(pattern):
-            stub.unlink()
-    numpy = into / "numpy"
-    for relative in ("_core/include", "_core/lib/pkgconfig"):
-        folder = numpy / relative
-        if folder.is_dir():
-            if not folder.resolve().is_relative_to(into):
-                raise ValueError(folder)
-            shutil.rmtree(folder)
-    for library in numpy.rglob("*.lib"):
-        library.unlink()
-    # pip generates these build/configuration launchers with the builder's Python path.
-    # Morphbench uses NumPy as a library and never launches either utility.
-    for name in ("f2py.exe", "numpy-config.exe"):
-        launcher = into / "bin" / name
-        if launcher.is_file():
-            launcher.unlink()
-    for path in into.rglob("*"):
-        if path.is_file() and runtime_extra("vendor/" + path.relative_to(into).as_posix()):
-            path.unlink()
-    for record in into.glob("*.dist-info/RECORD"):
-        with record.open(encoding="utf-8", newline="") as stream:
-            rows = [row for row in csv.reader(stream) if row and (into / row[0]).is_file()]
-        with record.open("w", encoding="utf-8", newline="") as stream:
-            csv.writer(stream).writerows(rows)
-
-
-def runtime_extra(name: str) -> bool:
-    """Reviewed developer-only paths; never classify wheel licence trees by suffix."""
-    parts = name.split("/")
-    if any(part.endswith(".dist-info") for part in parts):
-        return False
-    if any(part in ("test", "tests", "__pycache__") for part in parts):
-        return True
-    return (name.startswith("launcher/")
-            or Path(name).suffix == ".pyi"
-            or (not name.startswith("python/") and Path(name).suffix == ".pyc")
-            or name.startswith(("vendor/numpy/f2py/src/", "vendor/numpy/_core/include/",
-                                "vendor/numpy/_core/lib/pkgconfig/", "vendor/numpy/_pyinstaller/"))
-            or (name.startswith("vendor/numpy/") and Path(name).suffix == ".lib")
-            or (name.startswith("vendor/numpy/_core/") and "_tests." in parts[-1])
-            or name in ("vendor/bin/f2py.exe", "vendor/bin/numpy-config.exe",
-                        "vendor/numpy/f2py/setup.cfg",
-                        "vendor/numpy/f2py/_backends/meson.build.template",
-                        "vendor/io_scene_nifly/pyn/pynifly.md",
-                        "python/python312/ctypes/macholib/fetch_macholib.bat"))
-
-
-def trim_runtime_contents(contents: dict[str, bytes]) -> dict[str, bytes]:
-    contents = {name: data for name, data in contents.items() if not runtime_extra(name)}
-    for name, data in list(contents.items()):
-        if name.startswith("vendor/") and name.endswith(".dist-info/RECORD"):
-            rows = [row for row in csv.reader(io.StringIO(data.decode("utf-8")))
-                    if row and "vendor/" + row[0] in contents]
-            stream = io.StringIO(newline="")
-            csv.writer(stream).writerows(rows)
-            contents[name] = stream.getvalue().encode("utf-8")
-    return contents
-
-
-def vendor_packages(deps: list[dict], stage: Path) -> list[str]:
-    """Python packages - by the same pip, but into the release folder, not into the system."""
-    names = [str(d.get("pip") or d["name"]) for d in deps]
-    if not names:
-        return []
-    into = stage / str(deps[0].get("into") or "vendor")
-    into.mkdir(parents=True, exist_ok=True)
-    code = subprocess.call([sys.executable, "-m", "pip", "install", "--upgrade",
-                            "--target", str(into)] + names)
-    if code != 0:
-        raise SystemExit(t("release.pipFailed", names=", ".join(names), code=code))
-    # Wheel metadata includes licence files and the exact installed versions. It belongs
-    # with the distribution even when pip itself is not shipped.
-    trim_packages(into)
-    return ["%s <- pip" % (into.relative_to(stage) / n) for n in names]
-
-
-def vendor_python(dep: dict, stage: Path, version: str) -> str:
-    """The embeddable build of Python from python.org: an archive with no installer, it just
-    unpacks into a folder. With it the release is self-contained - the user installs nothing."""
-    url = str(dep.get("embeddable", "")) % {"version": version}
-    into = stage / str(dep.get("into") or "python")
-    into.mkdir(parents=True, exist_ok=True)
-    tmp = into / "embed.zip"
-    print("  " + t("release.downloading", url=url))
-    with urllib.request.urlopen(url, timeout=180) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f)
-    with zipfile.ZipFile(tmp) as z:
-        z.extractall(into)
-    tmp.unlink()
-    # Nexus rejects nested archives. The official stdlib ZIP contains runtime bytecode,
-    # not disposable caches: unpack it unchanged and point _pth at the directory instead.
-    libraries = {}
-    for library in into.glob("python*.zip"):
-        target = into / library.stem
-        with zipfile.ZipFile(library) as archive:
-            archive.extractall(target)
-        libraries[library.name] = target.name
-        library.unlink()
-    # The embeddable build does not look around itself by default: let it see vendor\ and
-    # the workbench folder, or numpy and PyNifly stay invisible to it.
-    for pth in into.glob("python*._pth"):
-        # The build ships with the `site` line commented out; writing another one next to it
-        # is not enough - that very line has to go, or the old one stays and the paths are
-        # never picked up.
-        keep = [l.rstrip() for l in pth.read_text(encoding="utf-8").splitlines()
-                if l.strip().lstrip("#").strip() not in ("import site", "..", "..\\vendor")]
-        keep = [libraries.get(line.strip(), line) for line in keep]
-        pth.write_text("\n".join(keep + ["..", "..\\vendor", "import site"]) + "\n",
-                       encoding="utf-8")
-    for path in into.rglob("fetch_macholib.bat"):
-        path.unlink()
-    return "%s <- %s" % (into.relative_to(stage), url)
-
-
 def third_party(deps: list[dict], stage: Path, version: str) -> None:
     """The list of third-party work inside the package: what it is, what it is for, under
     which licence and where its sources are. The GPL requires this to travel with the binary.
@@ -476,11 +325,6 @@ def application_files(home: Path) -> list[Path]:
     """The application namespace is shared with the installer, never a deny-list."""
     return [path for path in own_files(home)
             if (name := payload_path(path, home)) != "launcher/mb.py" and distribution.flat_app_path(name)]
-
-
-def _inventory(stage: Path) -> dict:
-    return {path.relative_to(stage).as_posix(): distribution.file_digest(path)
-            for path in sorted(stage.rglob("*")) if path.is_file()}
 
 
 def launcher_overlay() -> dict[str, Path]:
@@ -531,14 +375,10 @@ def _publish_split(stage: Path, out: Path, name: str, manifest: dict, stage_only
                       if layout == "structured" else name + "/")
             for path in sorted([*manifest["files"], marker, *overlay]):
                 source = distribution.safe_path(target, path)
-                if is_application:
-                    # Use fixed ZIP metadata rather than the mtime of the staged file.
-                    member = zipfile.ZipInfo(prefix + path)
-                    member.create_system = 3
-                    member.external_attr = 0o100644 << 16
-                    package.writestr(member, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-                else:
-                    package.write(source, prefix + path)
+                member = zipfile.ZipInfo(prefix + path)
+                member.create_system = 3
+                member.external_attr = 0o100644 << 16
+                package.writestr(member, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
             if layout == "structured" and is_application:
                 # User/plugin-owned, intentionally absent from the App inventory.
                 plugins = zipfile.ZipInfo("root/Morphbench/plugins/")
@@ -585,7 +425,7 @@ def split_release(args, parser) -> int:
         commit = source_commit(HERE, args.source_commit)
         overlay = {"launcher/" + name: source for name, source in launcher_overlay().items()
                    if layout == "structured" or (name == "mb.py" and source.is_file())}
-        metadata = [input_path(HERE, "release.py"), input_path(HERE, "runtime-lock.json")]
+        metadata = [input_path(HERE, name) for name in ("release.py", "runtime_archives.py", "runtime-lock.json")]
         metadata.extend(CATALOGUE_HOME / "locale" / lang / "release.json" for lang in ("en", "ru"))
         verify_application_source(HERE, commit, [*files, *overlay.values(), *metadata])
         contents = {payload_path(path, HERE): path.read_bytes() for path in files}
@@ -606,6 +446,11 @@ def split_release(args, parser) -> int:
                     "launcherHostProtocols": [distribution.LAUNCHER_HOST_PROTOCOL],
                     "sourceCommit": commit, "requiresRuntime": contract,
                     "files": {name: distribution.digest(data) for name, data in contents.items()}}
+        # Keep the installer contract readable by existing updaters. Old applications
+        # never opt into a newer Python ABI merely because the runtime is installed.
+        if contract["pythonAbi"] != distribution.PYTHON_ABI:
+            manifest["additionalPythonAbis"] = [contract["pythonAbi"]]
+            manifest["requiresRuntime"] = dict(contract, pythonAbi=distribution.PYTHON_ABI)
         if layout == "structured":
             manifest["layout"] = distribution.STRUCTURED
         distribution.validate_manifest(manifest, "application")
@@ -627,8 +472,8 @@ def split_release(args, parser) -> int:
             identity = "runtime-" + args.runtime_version + "-win64"
             if args.new_runtime:
                 pin_path = input_path(HERE, "runtime-lock.json")
-                locked = distribution.read_json(pin_path).get("id") if pin_path.is_file() else None
-                if identity in (distribution.LEGACY_RUNTIME[0], locked):
+                lock = distribution.read_json(pin_path) if pin_path.is_file() else {}
+                if identity in (distribution.LEGACY_RUNTIME[0], lock.get("id"), *lock.get("priorIds", ())):
                     raise distribution.PackageError("immutableRuntime", path=identity)
             # Consume only named runtime partitions of the complete audited release.
             names = ["morphbench.exe"]
@@ -650,10 +495,10 @@ def split_release(args, parser) -> int:
                             raise distribution.PackageError("runtimeJunk", path=relative)
                         names.append(relative)
             contents = {name: distribution.safe_path(seed, name).read_bytes() for name in names}
-            for source, target in (("LICENSE", "RUNTIME-LICENSE"),
-                                   ("THIRD-PARTY.md", "RUNTIME-THIRD-PARTY.md"),
-                                   ("dependencies.json", "runtime-dependencies.json")):
-                contents[target] = distribution.safe_path(seed, source).read_bytes()
+            contents["RUNTIME-LICENSE"] = distribution.safe_path(seed, "LICENSE").read_bytes()
+            if not args.new_runtime:
+                contents["RUNTIME-THIRD-PARTY.md"] = distribution.safe_path(seed, "THIRD-PARTY.md").read_bytes()
+                contents["runtime-dependencies.json"] = distribution.safe_path(seed, "dependencies.json").read_bytes()
             # Existing full archives state the actual interpreter, avoiding a guessed ABI.
             seed_manifest = distribution.read_json(distribution.safe_path(seed, "manifest.json"))
             manifest = {"schemaVersion": 1, "kind": "runtime", "name": "morphbench",
@@ -661,28 +506,39 @@ def split_release(args, parser) -> int:
                         "python": seed_manifest.get("python"), "license": "GPL-3.0"}
             if args.new_runtime:
                 commit = source_commit(HERE, args.source_commit)
+                tools = Path(__file__).parent
+                verify_application_source(HERE, commit, [
+                    *(tools / name for name in ("release.py", "runtime_archives.py", "dependencies.json",
+                                               "build-nifly.py", "build.cmd", "make-icon.py")),
+                    *(HERE.parent / "launcher" / name for name in ("morphbench.cs", "morphbench.manifest")),
+                    *(HERE / "locale" / lang / "release.json" for lang in ("en", "ru")),
+                    *launcher_overlay().values(), input_path(HERE, "LICENSE")])
                 contents = trim_runtime_contents(contents)
                 deps = json.loads(input_path(HERE, "dependencies.json").read_text(encoding="utf-8-sig"))
-                native = next(dep["nativeBuild"] for dep in deps["dependencies"] if dep["name"] == "PyNifly")
-                if distribution.digest(contents["vendor/io_scene_nifly/NiflyDLL.dll"]) != native["dllSha256"]:
-                    raise distribution.PackageError("changedFile", path="vendor/io_scene_nifly/NiflyDLL.dll")
+                if str(deps["launcherHost"]["version"]) != args.runtime_version:
+                    raise distribution.PackageError("runtimeMismatch", path=identity)
+                packages = verify_payload(contents, deps, manifest["python"])
+                abi = distribution.python_abi(manifest["python"])
+                wrapper = packages["PyNifly"]
+                native = wrapper["nativeBuild"]
                 contents["vendor/io_scene_nifly/NATIVE-LICENSES.txt"] = native["notices"].encode("utf-8")
                 deps["release"] = {"sourceCommit": commit, "runtimeId": identity,
-                    "applicationApi": distribution.APPLICATION_API, "pythonAbi": distribution.PYTHON_ABI,
-                    "pynifly": {"pythonTag": "V28.1.0", "pythonCommit": native["wrapperCommit"],
-                                "nativeBuild": native}}
+                    "applicationApi": distribution.APPLICATION_API, "pythonAbi": abi,
+                    "launcherHostProtocol": distribution.LAUNCHER_HOST_PROTOCOL}
                 contents["runtime-dependencies.json"] = distribution.canonical(deps)
                 source = "https://github.com/Vhodnoylogin/morphbench/tree/" + commit
                 building = "https://github.com/Vhodnoylogin/morphbench/blob/" + commit + "/development/docs/application/docs/building.md"
                 contents["RUNTIME-THIRD-PARTY.md"] = (t("release.runtimeNotice", source=source,
-                    building=building, python=manifest["python"],
+                    building=building, python=manifest["python"], abi=abi, host=args.runtime_version,
+                    wrapper=wrapper["version"], numpy=packages["numpy"]["version"],
+                    pillow=packages["pillow"]["version"],
                     pythonTag=manifest["python"].replace(".", ""),
                     wrapperSource=native["wrapperRepository"] + "/tree/" + native["wrapperCommit"],
                     librarySource=native["libraryRepository"] + "/tree/" + native["libraryCommit"],
                     recipeSource="https://github.com/Vhodnoylogin/morphbench/blob/" + commit + "/" + native["recipe"])
                     + "\n").encode("utf-8")
                 manifest.update(sourceCommit=commit, applicationApi=distribution.APPLICATION_API,
-                                pythonAbi=distribution.PYTHON_ABI,
+                                pythonAbi=abi,
                                 launcherHostProtocol=distribution.LAUNCHER_HOST_PROTOCOL)
             manifest["files"] = {name: distribution.digest(data) for name, data in contents.items()}
             manifest["contentHash"] = distribution.digest(distribution.canonical(manifest))
@@ -698,10 +554,7 @@ def split_release(args, parser) -> int:
     with tempfile.TemporaryDirectory(prefix=".morphbench-package-", dir=out) as temporary:
         stage = Path(temporary) / name
         stage.mkdir()
-        for path, data in contents.items():
-            target = stage / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+        write_files(stage, contents)
         _publish_split(stage, out, name, manifest, args.stage_only, layout)
     return 0
 
@@ -800,11 +653,7 @@ def combined_release(args, parser) -> int:
         raise distribution.PackageError("manifest")
     runtime = distribution.validate_manifest(distribution._json(contents[marker]), "runtime")
     check_runtime_pin(HERE, runtime)
-    requirement = ({key: runtime[key] for key in ("id", "contentHash")}
-                   if app["schemaVersion"] == 1 else distribution.runtime_contract(runtime))
-    if (app["requiresRuntime"] != requirement or runtime.get("launcherHostProtocol") is not None
-            and runtime["launcherHostProtocol"] not in app.get("launcherHostProtocols", [])):
-        raise distribution.PackageError("runtimeMismatch")
+    distribution.require_compatible(app, runtime)
     overlays = set(launcher_overlay())
     if set(contents) - runtime["files"].keys() - {marker} - overlays:
         raise distribution.PackageError("manifest")
@@ -858,7 +707,8 @@ def main(argv=None) -> int:
     ap.add_argument("--version", default="0.0.0", help=t("release.optVersion"))
     ap.add_argument("--out", default=None, help=t("release.optOut"))
     ap.add_argument("--pynifly", default=None, help=t("release.optPynifly"))
-    ap.add_argument("--python-version", default="3.12.8", help=t("release.optPythonVersion"))
+    ap.add_argument("--dependencies-from", type=Path, help=t("release.optDependencyCache"))
+    ap.add_argument("--python-version", help=t("release.optPythonVersion"))
     ap.add_argument("--no-python", action="store_true", help=t("release.optNoPython"))
     ap.add_argument("--no-vendor", action="store_true", help=t("release.optNoVendor"))
     ap.add_argument("--stage-only", action="store_true", help=t("release.optStageOnly"))
@@ -881,11 +731,13 @@ def main(argv=None) -> int:
     # Versions are labels, never paths. Validate before any staging folder is removed.
     if not re.fullmatch(r"[0-9][A-Za-z0-9._-]*", args.version):
         ap.error(t("release.badVersion", version=args.version))
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.python_version):
+    if args.python_version is not None and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.python_version):
         ap.error(t("release.badVersion", version=args.python_version))
     if not re.fullmatch(r"[0-9][A-Za-z0-9._-]*", args.runtime_version):
         ap.error(t("release.badVersion", version=args.runtime_version))
     if args.package != "full":
+        if args.dependencies_from:
+            ap.error(t("release.splitFlags"))
         try:
             if args.package in ("combined", "github"):
                 return combined_release(args, ap)
@@ -918,8 +770,8 @@ def main(argv=None) -> int:
     runtime = [d for d in deps if d.get("bundle") and d.get("kind") == "runtime"]
     bundles_python = bool(runtime and not args.no_vendor and not args.no_python)
     if bundles_python:
-        version = tuple(int(n) for n in args.python_version.split("."))
-        if version[:2] != sys.version_info[:2] or sys.platform != "win32" or sys.maxsize <= 2**32:
+        args.python_version = args.python_version or runtime[0]["version"]
+        if args.python_version != runtime[0]["version"]:
             ap.error(t("release.runtimeMismatch", version=args.python_version))
     # A missing launcher used to silently produce an archive that could not be started.
     if not input_path(home, "morphbench.exe").is_file():
@@ -959,12 +811,12 @@ def main(argv=None) -> int:
     laid = []
     if not args.no_vendor:
         packages = [d for d in deps if d.get("bundle") and d.get("kind") == "python-package"]
-        laid += vendor_packages(packages, stage)
+        laid += vendor_packages(packages, stage, args.dependencies_from)
         for dep in deps:
             if dep.get("bundle") and dep.get("kind") == "folder":
                 laid.append(vendor_folder(dep, home, stage, args.pynifly))
         if bundles_python:
-            laid.append(vendor_python(runtime[0], stage, args.python_version))
+            laid.append(vendor_python(runtime[0], stage, args.python_version, args.dependencies_from))
     for line in laid:
         print("  %s" % line)
 

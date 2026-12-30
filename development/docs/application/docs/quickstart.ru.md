@@ -16,13 +16,13 @@ BodySlide собирает тело, morphbench проверяет, что по�
 Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
 `Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
 для доступа к виртуальной Data. Для установки по частям доступны
-[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-При установленном Launcher v3 для обновления достаточно ZIP приложения.
+[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и Launcher v4 из одного выпуска.
+Если установлен Launcher v3 или v4, можно обновить только приложение.
 
 ### Раздельная установка
 
-Launcher содержит закреплённый Runtime (`runtime-3-win64`), включая Python 3.12, numpy,
-pillow и PyNifly; отдельные Python и Blender не нужны. Application содержит верстак,
+Launcher содержит закреплённый Runtime (`runtime-4-win64`), включая Python 3.15, NumPy,
+Pillow и PyNifly; отдельные Python и Blender не нужны. Application содержит верстак,
 браузер, документацию и обновлятор. Версии Launcher и Application независимы.
 
 Оба ZIP начинаются с `root/Morphbench/`. Для ручной установки объедините их папки
@@ -47,7 +47,7 @@ Data не развёртывает корневые файлы.
 настройки/плагины и нативный Runtime. Прежние плоские установки поддерживаются, но не могут
 принять обновление другой структуры поверх. Подробнее: [установка, перенос и восстановление](updating.ru.md).
 
-Для исходников установите Python 3.12, numpy и PyNifly самостоятельно; pillow нужен для
+Для исходников установите Python 3.12 или 3.15, NumPy и PyNifly самостоятельно; pillow нужен для
 PNG (`render`, `sheet`). Рабочие исходники находятся в `development/src/main/application/`. Из корня рабочей
 копии соберите необязательный лаунчер через `development/tools/release-build/build.cmd`; результат —
 `target/launcher/morphbench.exe`.
@@ -212,11 +212,11 @@ python mb.py serve --stop
 задайте путь к папке `app` аргументом или в `MORPHBENCH_HOME`. При обычной установке рядом
 с `launcher` папка `app` находится автоматически.
 
-У Launcher v3 команда `.\launcher\morphbench.exe --diag` записывает версии протоколов,
+У Launcher v4 команда `.\launcher\morphbench.exe --diag` записывает версии протоколов,
 окружение и состояние сервера в `launcher/morphbench.diag.json`. Окно не открывается.
 Чтобы получить PNG, укажите нужный меш в [команде render](cli.ru.md).
 
-Окно v3 следит за нативным процессом и при закрытии останавливает свой сервер.
+Окно v4 следит за нативным процессом и при закрытии останавливает свой сервер.
 Если сервер запущен отдельно, он продолжит работать.
 
 ## Вне MO2: корень обзора надо назвать

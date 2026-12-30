@@ -2,11 +2,10 @@
 
 English version — [updating.md](updating.md).
 
-Для первой установки нужны **Application** и **Morphbench Launcher v3**.
-Их версии независимы. Application проверяет совместимость API 1 / CPython 3.12 Windows
-x64 и целостность Runtime отдельно. Launcher v3 требует адаптера протокола хоста 1,
-добавленного в Application 0.8.7. Минимальный EXE запускает комплектный Python; окно
-и сервер принадлежат Application. Отдельные Python и Blender не нужны.
+Для новой установки нужны **Application** и **Launcher v4**. Комплект включает
+Python 3.15 для Windows x64, NumPy, Pillow и PyNifly. Если вы используете Launcher v3,
+приложение продолжит работать на комплектном Python 3.12. Отдельная установка Python и Blender
+не требуется.
 
 Отдельный ZIP приложения позволяет обновить утилиту без повторной загрузки Runtime.
 
@@ -16,8 +15,8 @@ x64 и целостность Runtime отдельно. Launcher v3 требуе
 Перенесите из `root` папку `Morphbench` в каталог с правом записи и запустите
 `Morphbench/launcher/morphbench.exe`. В MO2 добавьте этот файл в список программ
 для доступа к виртуальной Data. Для установки по частям доступны
-[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-При установленном Launcher v3 для обновления достаточно ZIP приложения.
+[ZIP приложения](https://github.com/Vhodnoylogin/morphbench/releases/latest) и Launcher v4 из одного выпуска.
+Если установлен Launcher v3 или v4, можно обновить только приложение.
 
 ### Отдельные ZIP
 
@@ -52,16 +51,13 @@ Morphbench/
 Структура и автоматический поиск App, когда Launcher находится в физическом источнике мода,
 а App/plugins — в корне игры, описаны в [install-layout.ru.md](install-layout.ru.md).
 
-## Обновление прежнего Launcher до v3
+## Обновление Launcher до v4
 
-**Обновите Application перед установкой Launcher v3**, которому нужна версия 0.8.7 или новее. В Application
-0.8.6 нет его адаптера. Остановите сервер/окно, обновите App через Python установленного
-v1/v2, затем замените только папку `launcher` чистой папкой v3, сохранив
-`morphbench.launcher.json`. Сохраните `app/morphbench.json` и весь каталог `plugins`.
-Не добавляйте устаревшие нативные файлы в новый Launcher. Application 0.8.7 сохраняет
-адаптеры v1/v2, поэтому App обновляется первой. С App 0.8.5 используйте новый распакованный
-обновлятор; [точные шаги](install-layout.ru.md). С Root Builder обновляйте постоянные
-источники модов и сохраняйте состояние до пересборки развёртывания.
+**Сначала обновите Application до 0.14.0**. Запустите `app/update.py` из нового ZIP
+приложения через Python установленного Launcher. Сохраните резервную копию. Затем замените
+папку `launcher` целиком и перенесите только файл настроек `morphbench.launcher.json`.
+Сохраните `app/morphbench.json` и всю папку `plugins`. В Root Builder обновляйте исходные
+папки модов. Для первых версий см. [инструкцию переноса](install-layout.ru.md).
 
 ## Обновление Application
 

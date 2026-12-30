@@ -3,7 +3,7 @@
 Русская версия — [README.ru.md](README.ru.md).
 
 MO2 injects its filesystem into executables and their children. Launcher
-v3 only starts bundled Python, waits and returns its exit code: one class, two methods.
+v4 only starts bundled Python, waits and returns its exit code: one class, two methods.
 The window, translations, options, settings, discovery, diagnostics, HTTP and server
 ownership are updateable Application code.
 
@@ -30,10 +30,8 @@ WebServer/ServerLink. `morphbench/gui/launcher_window.py` owns stdlib Win32 cont
 a serialized worker/parent watch. Closing stops only the session's in-process server.
 See [protocol and migration](../application/docs/launcher-protocol.md).
 
-Released v1/v2 Runtime files remain immutable; their App adapters remain supported.
-Install Application 0.8.7 or a compatible newer App advertising host protocol 1
-before v3. Application 0.8.6 predates this adapter.
-Future compatible Apps can update window/policy without changing the native host.
+Keep published v1–v3 runtimes unchanged. Install Application 0.14.0 before switching
+to Launcher v4. Application updates can change window behavior and launch policy.
 
 ## Build and source development
 

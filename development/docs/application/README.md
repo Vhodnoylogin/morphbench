@@ -56,11 +56,11 @@ For a new installation, extract the Windows x64 `.7z` from the [latest release](
 Copy `Morphbench` from `root` to a writable directory. Start
 `Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
 executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-With Launcher v3 already installed, download just the Application ZIP.
+[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
+With Launcher v3 or v4 installed, you can update just the Application.
 Application contains the workbench's Python, browser assets, translations and documentation;
-Launcher contains the separately versioned native Runtime (`runtime-3-win64`). Their versions are independent.
-Launcher v3 only starts bundled Python; the window, options, discovery and server lifecycle
+Launcher contains the separately versioned native Runtime (`runtime-4-win64`). Their versions are independent.
+Launcher v4 only starts bundled Python; the window, options, discovery and server lifecycle
 are updateable Application code. This keeps ordinary fixes out of the native package.
 
 Both individual ZIPs start at `root/Morphbench/`. Copy their `Morphbench` folders into one
@@ -100,23 +100,19 @@ supported build format.
 
 | What | Why | Without it |
 |---|---|---|
-| Python 3.12 | the workbench is written in it | nothing runs |
+| Python 3.12 / 3.15 | the workbench is written in it | nothing runs |
 | `numpy` | all the arithmetic over vertices | nothing runs |
 | `pillow` | writing frames to PNG | `render` and `sheet` stop; the browser page still works |
-| **PyNifly** add-on folder | reading and writing NIF and the TRI/TRIP morph files | no file can be opened |
+| **PyNifly** add-on folder | NIF, face TRI and HKX containers | no file can be opened |
 | .NET Framework 4 (`csc.exe`, stock on Windows) | building `morphbench.exe` | the command line still works; MO2 has no entry point |
 
-PyNifly is found on its own in the Blender add-ons folder
-(`%APPDATA%\Blender Foundation\Blender\<version>\scripts\addons\io_scene_nifly`); if it lives
-elsewhere, the `pynifly` key in `morphbench.json` says where. morphbench has no NIF or TRI parser
-of its own and must not have one: PyNifly's modules are the same ones that write these files, so
-a second reading that could drift away from the first never appears.
+For source runs, point `pynifly` in `morphbench.json` at the folder containing PyNifly
+and its matching NiflyDLL. Discovery in the Blender add-on directory is also supported.
+Morphbench reads BodySlide TRIP directly to retain nonzero offsets below 0.0001 units.
 
-Application retains Launcher v1/v2 adapters and minimal host protocol 1 for v3.
-Update Application first, then replace the Launcher folder with v3 while preserving its
-settings. Application 0.8.6 cannot run the v3 host. From 0.8.5, use the NEW extracted
-updater; see [transition steps](docs/install-layout.md). Future compatible hosts do not
-require another Application build.
+Launcher v3 and v4 use host protocol 1. The v1 and v2 adapters remain available.
+Before moving to v4, update the Application using the updater from its new ZIP.
+See [installation and migration](docs/install-layout.md).
 
 ## Starting it
 
@@ -169,7 +165,7 @@ The native EXE only forwards arguments, waits and returns the exit code.
    `--start` raises the server and opens the page. "Start in" is not needed for a release.
    For a source build, stage the pinned Runtime's `python/` and `vendor/` plus the
    Application-owned `development/src/main/launcher/mb.py` beside `target/launcher/morphbench.exe`.
-   Set `MORPHBENCH_APP` to absolute `<checkout>/development/src/main/application`; a bare v3 EXE does not
+   Set `MORPHBENCH_APP` to absolute `<checkout>/development/src/main/application`; a bare v4 EXE does not
    discover system Python. See [building](docs/building.md).
 3. Run that entry from MO2. The window reports whether it is under MO2, and the page will not step
    outside `Data`.

@@ -44,7 +44,8 @@ APP_ROOT_FILES = frozenset(("mb.py", "mb_distribution.py", "update.py", "LICENSE
 NATIVE_SUFFIXES = frozenset((".exe", ".dll", ".pyd", ".so", ".dylib", ".lib", ".a",
                              ".o", ".obj", ".pdb", ".pyc", ".pyi", ".zip", ".7z"))
 APPLICATION_API = 1
-PYTHON_ABI = "cp312-win_amd64"
+PYTHON_ABI = "cp312-win_amd64"  # Also understood by updaters shipped before Launcher v4.
+PYTHON_ABIS = {"3.12": PYTHON_ABI, "3.15": "cp315-win_amd64"}
 LAUNCHER_HOST_PROTOCOL = 1
 # Only this frozen pre-contract release has an implicit compatibility contract.
 # New Runtime releases advertise compatibility independently of their byte inventory.
@@ -242,10 +243,17 @@ def _inventory(files, kind: str, layout=None) -> dict:
     return files
 
 
+def python_abi(version: str) -> str:
+    series, _, patch = str(version).rpartition(".")
+    if series not in PYTHON_ABIS or not re.fullmatch("[0-9]+", patch):
+        raise PackageError("manifest")
+    return PYTHON_ABIS[series]
+
+
 def _api_contract(value) -> bool:
     return (isinstance(value, dict) and set(value) == {"apiVersion", "pythonAbi"}
             and type(value["apiVersion"]) is int and value["apiVersion"] == APPLICATION_API
-            and value["pythonAbi"] == PYTHON_ABI)
+            and value["pythonAbi"] in PYTHON_ABIS.values())
 
 
 def runtime_contract(runtime: dict) -> dict | None:
@@ -271,13 +279,12 @@ def validate_manifest(value: dict, kind: str) -> dict:
         if ("launcherHostProtocol" in value and
                 (type(value["launcherHostProtocol"]) is not int or value["launcherHostProtocol"] <= 0)):
             raise PackageError("manifest")
-        if (any(key in value for key in ("applicationApi", "pythonAbi"))
-                and not _api_contract({"apiVersion": value.get("applicationApi"),
-                                       "pythonAbi": value.get("pythonAbi")})):
-            raise PackageError("manifest")
+        abi = python_abi(value.get("python", ""))
+        if abi != PYTHON_ABI or "applicationApi" in value or "pythonAbi" in value:
+            if value.get("pythonAbi") != abi or not _api_contract(runtime_contract(value)):
+                raise PackageError("manifest")
         if (not re.fullmatch(r"runtime-[A-Za-z0-9._-]+-win64", str(value.get("id", "")))
                 or value.get("platform") != "win-amd64"
-                or not re.fullmatch(r"3\.12\.[0-9]+", str(value.get("python", "")))
                 or value.get("contentHash") != digest(canonical(
                     {k: v for k, v in value.items() if k != "contentHash"}))):
             raise PackageError("manifest")
@@ -291,10 +298,14 @@ def validate_manifest(value: dict, kind: str) -> dict:
                 or len(set(protocols)) != len(protocols)):
             raise PackageError("manifest")
         runtime = value.get("requiresRuntime")
+        other = value.get("additionalPythonAbis", [])
         if schema == 2:
-            compatible = _api_contract(runtime)
+            compatible = (_api_contract(runtime) and isinstance(other, list)
+                          and all(abi in PYTHON_ABIS.values() for abi in other)
+                          and runtime["pythonAbi"] not in other and len(set(other)) == len(other))
         else:
-            compatible = (isinstance(runtime, dict) and set(runtime) == {"id", "contentHash"}
+            compatible = ("additionalPythonAbis" not in value and isinstance(runtime, dict)
+                          and set(runtime) == {"id", "contentHash"}
                           and isinstance(runtime["id"], str)
                           and re.fullmatch("[0-9a-f]{64}", str(runtime["contentHash"])))
         if (not re.fullmatch(r"[0-9][A-Za-z0-9._-]*", str(value.get("version", "")))
@@ -349,6 +360,20 @@ def installation_home(root: Path) -> Path:
     return root
 
 
+def require_compatible(app: dict, runtime: dict) -> None:
+    """Check a validated pair identically at startup, on update and when combining ZIPs."""
+    requirement = app["requiresRuntime"]
+    installed = ({key: runtime[key] for key in ("id", "contentHash")}
+                 if app["schemaVersion"] == 1 else runtime_contract(runtime))
+    accepted = [requirement, *(dict(requirement, pythonAbi=abi)
+                               for abi in app.get("additionalPythonAbis", ()))]
+    if installed not in accepted:
+        raise PackageError("runtimeMismatch", required=requirement, installed=installed)
+    host = runtime.get("launcherHostProtocol")
+    if host is not None and host not in app.get("launcherHostProtocols", []):
+        raise PackageError("runtimeMismatch", launcherHostProtocol=host)
+
+
 def runtime_for(root: Path, app: dict, *, verify=True, launch=False) -> dict:
     base = runtime_home(root, app, launch=launch)
     path = safe_path(base, RUNTIME_MANIFEST)
@@ -356,14 +381,7 @@ def runtime_for(root: Path, app: dict, *, verify=True, launch=False) -> dict:
         runtime = validate_manifest(read_json(path), "runtime")
     except FileNotFoundError as error:
         raise PackageError("runtimeMissing") from error
-    requirement = app["requiresRuntime"]
-    installed = ({key: runtime[key] for key in ("id", "contentHash")}
-                 if app["schemaVersion"] == 1 else runtime_contract(runtime))
-    if requirement != installed:
-        raise PackageError("runtimeMismatch", required=requirement, installed=installed)
-    host = runtime.get("launcherHostProtocol")
-    if host is not None and host not in app.get("launcherHostProtocols", []):
-        raise PackageError("runtimeMismatch", launcherHostProtocol=host)
+    require_compatible(app, runtime)
     if verify:
         verify_files(base, runtime)
     return runtime

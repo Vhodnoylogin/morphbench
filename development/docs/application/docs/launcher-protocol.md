@@ -1,11 +1,11 @@
 # Launcher and Application compatibility
 
-Launcher v3 is a fixed Windows-to-Python handoff: one class and two
+Launcher v4 is a fixed Windows-to-Python handoff: one class and two
 methods (entry point and Windows argument quoting). Application owns the window,
 discovery, settings, translations, diagnostics and server lifetime. Released v1/v2
 adapters remain supported; their native bytes are not changed.
 
-## Minimal native host protocol 1 (Launcher v3)
+## Minimal native host protocol 1 (Launcher v3, v4)
 
 Only `python/python.exe` and `mb.py`, relative to the EXE, are native anchors. The
 host opens these files (MO2-safe), then starts without shell, console or redirected pipes:
@@ -35,12 +35,11 @@ Closing stops only its own server; explicit Stop can stop a separate server.
 and the native-parent watch. Parent creation times reject recycled PIDs. There is no
 native controller subprocess supervision, pipe reader or server PID shutdown policy.
 
-A v3 Runtime declares `launcherHostProtocol: 1`; new Applications declare
-`launcherHostProtocols: [1]`. The updater refuses an App lacking the requested adapter
-before writing files. This capability is separate from native-library API/ABI and is not
-an exact version/hash pin. **Install the new Application before replacing v1/v2 with v3.**
-Application 0.8.7 introduces this adapter; Application 0.8.6 predates it. The new App
-still supports the v1/v2 adapters, so Application can be upgraded before the native host.
+Launcher v3 and v4 declare `launcherHostProtocol: 1`. The updater checks the application's
+`launcherHostProtocols` before writing files. Application 0.14.0 keeps `cp312-win_amd64` as the
+primary requirement in `requiresRuntime` for previous updaters. Only explicit inclusion in
+`additionalPythonAbis` allows `cp315-win_amd64`. The interpreter version must match the
+runtime's ABI. Update the Application first, then install Launcher v4.
 
 Future UI, discovery, HTTP and lifecycle fixes update Application only. A correction to
 the fixed Python ABI/dependencies, handoff or quoting can still require a new native
@@ -50,7 +49,7 @@ package; this boundary cannot guarantee that an EXE will never need replacement.
 
 | Contract | Current value | Changes that require a new native package |
 |---|---|---|
-| Runtime/Application compatibility | API 1, `cp312-win_amd64` | native dependencies or interpreter actually change |
+| Runtime/Application compatibility | API 1, `cp312-win_amd64` / `cp315-win_amd64` | native dependencies or interpreter actually change |
 | Minimal native handoff | host protocol 1 | fixed interpreter/shim invocation actually needs to change |
 | Native bootstrap and server adapter | protocol 1 | the frozen host cannot implement a required new native facility |
 | Browser plugin API | API 1 | none by itself; Application owns it |
@@ -128,5 +127,5 @@ require rebuilding Application. Application updates contain no EXE/DLL/PYD files
 preserve user settings and plugins. This separation avoids reuploading unchanged native
 files for each Application update; every new native upload may still require Nexus review.
 
-Do not promise that v3 will never need replacement: a native defect, interpreter ABI
+Do not promise that v4 will never need replacement: a native defect, interpreter ABI
 upgrade or new native facility can require it. Keep such changes out of routine App work.

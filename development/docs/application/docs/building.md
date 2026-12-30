@@ -1,6 +1,6 @@
 # Building and releasing Morphbench
 
-Build the application against the pinned Launcher v3. VRIF Player Slots ships as a separate plugin.
+Build the application against the pinned Launcher v4. VRIF Player Slots ships as a separate plugin.
 Keep published Runtime inventories unchanged. Exclude test meshes and skeletons
 from user packages. Record browser and package validation separately.
 
@@ -31,24 +31,20 @@ Keep the tag and history.
 
 ## Native host and compatibility
 
-Check the modular package on a fresh Launcher v3 and over an older Application
-using the [new updater](updating.md). Verify the Runtime file hashes, removal of
-retired inventory paths and preservation of user data.
+Check a fresh Launcher v4 and an [Application update](updating.md) on an existing
+official Launcher v3. Verify native hashes, removal of retired Application paths
+and preservation of settings and plugins.
 
-Build with `development\tools\release-build\build.cmd`. It uses the installed .NET Framework compiler;
-Pillow draws the generated icon. Output is `target/launcher/morphbench.exe`.
-Launcher v3 is assembly version 3.0.0.0 and speaks minimal host protocol 1.
-[The native contract](launcher-protocol.md) leaves only fixed bundled Python/shim startup,
-argv quoting and wait/exit code in C#. Source execution requires staging the pinned
-Runtime's python/ and vendor/ plus the App-owned launcher/mb.py beside the built EXE;
-set MORPHBENCH_APP to absolute development/src/main/application. A bare EXE no longer searches system Python.
-Existing App options remain supported by the shim/controller. Released v1/v2 adapters
-remain available. A v3 Runtime also requests launcherHostProtocol 1; update App first.
+`development/tools/release-build/build.cmd` without arguments uses the installed
+.NET Framework compiler for development. See below for the release EXE.
+Launcher v4 (4.0.0.0) starts its own interpreter and `launcher/mb.py`. To run source
+code, stage `python/`, `vendor/` and the shim beside the EXE, then set an absolute
+`MORPHBENCH_APP` pointing at `development/src/main/application`.
+[Protocol 1](launcher-protocol.md) retains the released adapters.
 
-`runtime-lock.json` is an exact **build dependency pin**, not a runtime compatibility rule.
-Application schema 2 declares API/ABI compatibility; a compatible future Runtime can have
-another version and inventory hash without rebuilding Application. Runtime verifies its
-own complete inventory independently. Historical App schema 1 remains exact-pinned.
+`runtime-lock.json` pins a build input. At startup the Application checks ABI support,
+host protocol and the installed Runtime inventory separately. Historical schema 1
+applications require their exact ID and hash.
 
 ## Reuse the pinned native package
 
@@ -56,7 +52,7 @@ Download the exact archive URL in `development/tools/release-build/runtime-lock.
 extract `root/Morphbench/launcher`. Do not modify its inventoried files. Package it with:
 
 ```text
-python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 3 --out <output>
+python development/tools/release-build/release.py --package runtime --runtime-from <extracted-launcher> --runtime-version 4 --out <output>
 python development/tools/release-build/release.py --package application --runtime <extracted-launcher>/runtime-manifest.json --version <version> --out <output>
 ```
 
@@ -78,9 +74,8 @@ when its version stays the same. For separate mod entries, pair the application
 with the original launcher. Users with a compatible Launcher can update only
 the Application.
 
-- [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3)
-  supplies the unchanged native package as `morphbench-launcher-v3-win64.zip`, tagged at the exact native
-  source commit `ac15b242dbe1013d2c46a521fb6fad1f03161b52`.
+For v4 use `morphbench-launcher-v4-win64.zip` with the hash from `runtime-lock.json`.
+Keep the [original v3 archive](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3) for migration tests.
 
 Keep the original URLs and hashes in `runtime-lock.json`. From the repository
 root, set `$app` to the tested Application ZIP, `$launcher` to the pinned Launcher
@@ -126,73 +121,62 @@ Launcher in place.
 
 ## Deliberately create a new Runtime
 
-A different EXE, interpreter or native dependency requires a new identity, qualification
-and moderation upload. Never overwrite a released ID or asset. Prepare a fresh full seed
-with the new EXE, `python/`, `vendor/`, licence/notices/dependency statement and `manifest.json`
-stating its actual Python. Keep the old seed unchanged. Commit the source first, then:
+A change to the EXE, interpreter or native library needs a new ID. To reproduce v4,
+check out `sourceCommit` from `runtime-lock.json`, before that ID was locked.
+The current branch reuses the qualified ZIP and refuses to mint a second v4.
 
-```text
-python development/tools/release-build/release.py --package runtime --new-runtime --runtime-from <fresh-seed> --runtime-version <new-runtime-version> --source-commit <exact-40-hex-commit> --out <output>
+Run PowerShell at the repository root. Set `$work` to a new empty directory, `$csc` to
+Roslyn from Visual Studio 2026 and `$iconPython` to Python with Pillow 13. Place the three
+`artifact` files from `development/tools/release-build/dependencies.json` in `$archives`.
+Omit `--dependencies-from` to fetch them from the pinned URLs. Both paths check SHA-256
+before unpacking. Nifly requires Git, MSVC 14.51.36231 x64 and Windows SDK 10.0.26100.0.
+
+```powershell
+$tools = "development/tools/release-build"
+$native = Join-Path $work "native"
+$seed = Join-Path $work "seed"
+$pack = Join-Path $work "packages"
+$tag = "0.14.0"
+$rev = git rev-parse HEAD
+$env:MORPHBENCH_LANG = "en"
+python -IB "$tools/build-nifly.py" --out "$native"
+if ($LASTEXITCODE) { throw "Nifly build failed" }
+python -IB -m zipfile -e "$native/morphbench-nifly-corresponding-source.zip" "$work/source"
+if ($LASTEXITCODE) { throw "Source extraction failed" }
+$pyn = "$work/source/PyNifly/io_scene_nifly"
+Copy-Item -LiteralPath "$native/NiflyDLL.dll" -Destination "$pyn/NiflyDLL.dll"
+& "$tools/build.cmd" "$csc" "$iconPython"
+if ($LASTEXITCODE) { throw "Host build failed" }
+python -IB "$tools/release.py" --package full --stage-only --pynifly "$pyn" --dependencies-from "$archives" --version $tag --out "$seed" --source-commit $rev
+if ($LASTEXITCODE) { throw "Native staging failed" }
+python -IB "$tools/release.py" --package runtime --new-runtime --runtime-version 4 --runtime-from "$seed/morphbench-$tag" --out "$pack" --source-commit $rev
+if ($LASTEXITCODE) { throw "Packaging failed" }
 ```
 
-`--new-runtime` refuses the frozen v1 ID and the current source lock's identity. It is
-only for a fresh seed with no Runtime manifest. It emits new contract metadata, removes
-known developer-only contents, checks native provenance before asserting upstream identity,
-and checks finished ZIP entries/hashes against the exact inventory plus App-owned overlay.
-After qualification, record the new inventory/archive hashes, Python, archive URL and
-native source commit in `runtime-lock.json`. Commit this pin and build Application from
-that exact committed source. Reused Runtime builds must then match the new lock.
-
-`--source-commit` defaults to verified Git HEAD. Source and build links in package notices
-refer to that immutable revision. Application requires the production tree and selected
-inputs to match that commit. Do not claim a later source revision built an older EXE.
-Do not edit package bytes after qualification; changed bytes are a new candidate.
+Use the Python modules from the corresponding source archive. This preserves the
+upstream bytes across Git checkout line-ending settings. To check an offline rebuild,
+extract that ZIP into a clean directory, run `python -IB build-nifly.py --out .` there
+and compare the DLL hash. Qualify the exact ZIPs and their installation. Pin the new
+hashes, URLs, commits and identity in `runtime-lock.json` and keep the earlier ID in
+`priorIds`. Attach the matching Nifly source ZIP beside the Launcher on GitHub.
 
 ## Runtime-only user archives
 
-Keep executable/runtime dependencies, interpreted Python/JS, required assets, manifests,
-licence/copyright notices and brief installation/source-availability instructions.
-Packaged README files are short installation instructions, separate from the full source
-guides. `SOURCE.md` identifies exact App source. Extra C#/C++ sources, compilers, build
-recipes, tests, type stubs, caches and standalone embedded icon inputs stay on GitHub.
-Developer-only `building` and `launcher-protocol` guides are not selected into App.
+| Component | Source and API | Use |
+| --- | --- | --- |
+| CPython 3.15.3 | [Embeddable Windows x64](https://www.python.org/downloads/release/python-3153/) | `python/python.exe` starts `launcher/mb.py`. Python 3.12 remains supported for existing Launcher v3. |
+| NumPy 2.6.0 | [Windows wheel](https://pypi.org/project/numpy/2.6.0/) | Geometry, skinning and contact analysis, including OpenBLAS libraries shipped in the wheel. |
+| Pillow 13.0.0 | [Windows wheel](https://pypi.org/project/pillow/13.0.0/) | `PIL.Image` for PNG exports and `PIL.ImageDraw` for the generated host icon. |
+| PyNifly V30.4.0 | [Python and native wrapper](https://github.com/BadDogSkyrim/PyNifly/tree/17b9b88ae788944b032c497a8113b7666865f79f), [Nifly](https://github.com/BadDogSkyrim/nifly/tree/8b43aaa022c4dec8edd0985630cb101ea9785d92) | `pyn.pynifly.NifFile` for NIF, `pyn.havok_packfile` for HKX, `tri/trifile.py` for face TRI. The app decodes sparse TRIP to preserve small displacements. |
+| BodySlide 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Optional local installation. See [field editing](fields.md) for verified preset builds. |
+| Skyrim Autotest | [SDK and test runner](https://github.com/Vhodnoylogin/skyrim-autotest) | External game checks only. No SteamVR driver, game observer or test mesh is bundled. |
 
-Required stdlib bytecode, native extensions and wheel licence/SBOM files remain. Do not
-remove imports merely because a filename contains "test". New Runtime pruning is tested
-against actual dependency imports and file operations; a manifest alone proves neither
-minimality nor functionality. A legacy full seed can be prepared with `--package full`;
-its dependencies come from `dependencies.json`. Full builds still require matching Windows
-x64 Python major/minor, a built EXE and the stated external PyNifly folder.
-
-Python, NumPy, Pillow and PyNifly licences/provenance remain in Runtime notices.
-PyNifly Python files use V28.1.0 source `934fbbfbb41b63ed636d44afa957ec98d7fb0803`.
-The new DLL builds that wrapper against Nifly `8a57cdef83aa97a976b4e317aa5cc2a1fa7fd88d`,
-with compiler/static CRT settings in `dependencies.json`. This is a new source-accounted
-build, not a reproduction of Runtime v1's historical DLL. Build and generate matching source:
-
-```text
-python development/tools/release-build/build-nifly.py --out <native-build>
-```
-
-The recipe fetches exact commits, generates a static CRT project and records the actual
-output hash. Separate `morphbench-nifly-corresponding-source.zip` includes both native
-source inputs, licences, metadata and recipe; it can build without fetching their Git
-repositories. This developer asset stays on GitHub, never inside Runtime. Required
-half/Miniball notices ship with the DLL. Minimality does not waive source obligations.
-
-These are the dependency's C/C++ sources, not duplicate Morphbench sources. Morphbench
-Git tracks the pins and build recipe, not those upstream source trees. Users only need
-both Application and Launcher packages from GitHub or Nexus; this source asset is for rebuilding and
-auditing the bundled DLL and preserves access to its matching source separately.
-
-Upstream source and licence: [PyNifly at the wrapper commit](https://github.com/BadDogSkyrim/PyNifly/tree/934fbbfbb41b63ed636d44afa957ec98d7fb0803)
-and [Nifly at the library commit](https://github.com/BadDogSkyrim/nifly/tree/8a57cdef83aa97a976b4e317aa5cc2a1fa7fd88d).
-Both are GPLv3; preserve licences and author notices. A third-party source link is an
-allowed distribution route when it supplies equivalent access to the corresponding
-source and remains available while binaries are distributed; see the
-[GNU FAQ](https://www.gnu.org/licenses/gpl-faq.en.html#SourceAndBinaryOnDifferentSites).
-Our optional snapshot also includes the build recipe used for this DLL and keeps the
-pinned inputs available without depending solely on upstream repository availability.
+Keep all licences, SBOMs, runtime modules and standard library bytecode.
+`runtime_archives.py` narrows wheel records after filtering and checks the complete
+`python/` and `vendor/` partitions. The host and DLL are checked independently.
+Keep fixtures, compilers and BodySlide projects outside the user archives.
+The corresponding source includes both upstream licences and source trees.
+See [GNU FAQ](https://www.gnu.org/licenses/gpl-faq.en.html#SourceAndBinaryOnDifferentSites).
 
 ## Qualification and publication
 
@@ -201,7 +185,7 @@ exercise argv/cwd/environment, fixed interpreter, startup failures, waiting and 
 codes without showing windows. Python session/hidden Win32 tests cover ownership,
 close races, parent death/PID reuse and controls without desktop interaction. Also verify the
 assembled archives using their bundled interpreter: imports, CLI/HTTP, native window,
-NIF/TRI/PNG, legacy v1/v2 adapters, App-first migration to v3, repeated updates and
+NIF/TRI/PNG, legacy v1/v2 adapters, App-first migration to v4, repeated updates and
 preserved settings/plugins. Qualify Morphs and the three Physics tabs.
 Load a skeleton, CBPC TXT and FSMP XML, edit geometry and check all eight layer combinations.
 Check point placement after orbiting. Download and reopen each file, then restore the combined

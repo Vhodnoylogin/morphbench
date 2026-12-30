@@ -17,13 +17,13 @@ For a new installation, extract the Windows x64 `.7z` from the [latest release](
 Copy `Morphbench` from `root` to a writable directory. Start
 `Morphbench/launcher/morphbench.exe`. To access virtual Data, register that
 executable in MO2 and start it there. For a split installation, combine
-[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and [Launcher v3](https://github.com/Vhodnoylogin/morphbench/releases/tag/launcher-v3).
-With Launcher v3 already installed, download just the Application ZIP.
+[Application ZIP](https://github.com/Vhodnoylogin/morphbench/releases/latest) and the Launcher v4 ZIP from the same release.
+With Launcher v3 or v4 installed, you can update just the Application.
 
 ### Split installation
 
-Launcher provides the pinned Runtime (`runtime-3-win64`), including Python 3.12, numpy,
-pillow and PyNifly; no separate Python or Blender is needed. Application provides the
+Launcher provides the pinned Runtime (`runtime-4-win64`), including Python 3.15, NumPy,
+Pillow and PyNifly; no separate Python or Blender is needed. Application provides the
 workbench, browser, documentation and updater. Launcher and Application versions are independent.
 
 Both ZIPs start at `root/Morphbench/`. For manual installation, merge their `Morphbench`
@@ -47,7 +47,7 @@ deployment and update those sources before rebuilding. The updater preserves set
 and native Runtime. Existing flat installations remain supported but cannot accept a structured
 update in place. See [installation, migration and recovery](updating.md).
 
-For a source checkout, install Python 3.12, numpy and PyNifly yourself; pillow is needed for
+For a source checkout, install Python 3.12 or 3.15, NumPy and PyNifly yourself; pillow is needed for
 PNG output (`render`, `sheet`). Production source is in `development/src/main/application/`. From the checkout
 root, build the optional launcher with `development/tools/release-build/build.cmd`; output is
 `target/launcher/morphbench.exe`.
@@ -215,11 +215,11 @@ Use `--root <folder>` to choose the browse root for one run. With a separate lau
 pass the path to the `app` directory as an argument or set `MORPHBENCH_HOME` to that path.
 The standard installation finds `app` next to `launcher` automatically.
 
-With Launcher v3, `.\launcher\morphbench.exe --diag` writes protocol versions, environment
+With Launcher v4, `.\launcher\morphbench.exe --diag` writes protocol versions, environment
 and server status to `launcher/morphbench.diag.json` without opening a window.
 For a PNG, choose the mesh explicitly with [render](cli.md).
 
-The v3 window watches the native host process. Closing the window stops a server
+The v4 window watches the native host process. Closing the window stops a server
 it started. A separately started server stays running.
 
 ## Outside MO2: name the browse root yourself

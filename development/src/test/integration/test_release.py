@@ -1,6 +1,7 @@
 """Release preflight and the truth of package manifests, without downloads or pip."""
 import base64
 import contextlib
+import csv
 import hashlib
 import io
 import json
@@ -373,7 +374,7 @@ class TestRuntimeContents(unittest.TestCase):
         self.addCleanup(self.box.cleanup)
         self.stage = Path(self.box.name)
 
-    def test_pip_bundle_omits_developer_files_and_preserves_licences(self):
+    def test_wheel_bundle_omits_developer_files_and_preserves_licences(self):
         into = self.stage / "vendor"
         files = {
             "numpy/__init__.py": "runtime",
@@ -408,18 +409,16 @@ class TestRuntimeContents(unittest.TestCase):
             for name, body in files.items()
         }
 
-        def install(_argv):
+        wheel = self.stage / "numpy.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
             for name, body in files.items():
-                target = into / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(body)
-            (into / "numpy-1.dist-info/RECORD").write_text(
+                archive.writestr(name, body)
+            archive.writestr("numpy-1.dist-info/RECORD",
                 "".join(",".join([name, *recorded[name]]) + "\n" for name in files)
                 + "numpy-1.dist-info/RECORD,,\n")
-            return 0
-
-        with mock.patch.object(release.subprocess, "call", side_effect=install):
-            release.vendor_packages([{"name": "numpy", "into": "vendor"}], self.stage)
+        dep = {"into": "vendor", "artifact": {"filename": wheel.name,
+                                               "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}}
+        release.vendor_packages([dep], self.stage, self.stage)
         retained = {p.relative_to(into).as_posix() for p in into.rglob("*") if p.is_file()}
         expected = {
             "numpy/__init__.py", "numpy/testing/__init__.py",
@@ -432,7 +431,7 @@ class TestRuntimeContents(unittest.TestCase):
         }
         self.assertEqual(retained, expected)
         with (into / "numpy-1.dist-info/RECORD").open(newline="") as stream:
-            rows = list(release.csv.reader(stream))
+            rows = list(csv.reader(stream))
         self.assertEqual({row[0] for row in rows}, expected)
         for row in rows:
             self.assertEqual(row[1:], ["", ""] if row[0].endswith("/RECORD")
@@ -472,6 +471,19 @@ class TestRuntimeContents(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.find_folder(dep, self.stage, str(source))
 
+    def test_rejects_a_substituted_wheel_and_an_unsafe_zip_before_writing(self):
+        wheel = self.stage / "substituted.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("numpy/__init__.py", b"content")
+            archive.writestr("../other.py", b"untrusted")
+        for checksum, reason in (("0" * 64, "changedFile"),
+                                 (hashlib.sha256(wheel.read_bytes()).hexdigest(), "unsafePath")):
+            dep = {"into": "vendor", "artifact": {"filename": wheel.name, "sha256": checksum}}
+            with self.assertRaises(release.distribution.PackageError) as failure:
+                release.vendor_packages([dep], self.stage, self.stage)
+            self.assertEqual(failure.exception.code, reason)
+            self.assertEqual(list(self.stage.iterdir()), [wheel])
+
     def test_embedded_stdlib_is_unpacked_and_import_path_is_updated(self):
         library = io.BytesIO()
         with zipfile.ZipFile(library, "w") as archive:
@@ -482,8 +494,10 @@ class TestRuntimeContents(unittest.TestCase):
             archive.writestr("python312._pth", "python312.zip\n.\n#import site\n")
             archive.writestr("LICENSE.txt", "PSF licence")
         embed.seek(0)
-        dep = {"into": "python", "embeddable": "https://example.invalid/%(version)s.zip"}
-        with mock.patch.object(release.urllib.request, "urlopen", return_value=embed):
+        dep = {"into": "python", "version": "3.12.8", "artifact": {
+            "url": "https://example.invalid/3.12.8.zip", "filename": "3.12.8.zip",
+            "sha256": hashlib.sha256(embed.getvalue()).hexdigest()}}
+        with mock.patch("urllib.request.urlopen", return_value=embed):
             release.vendor_python(dep, self.stage, "3.12.8")
         into = self.stage / "python"
         self.assertEqual(list(into.rglob("*.zip")), [])

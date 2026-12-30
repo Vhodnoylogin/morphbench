@@ -39,6 +39,7 @@ import zlib
 from ..config import DEFAULTS
 from ..common.documents import unique_keys
 from ..common.numbers import is_number
+from ..common.environment import valid_component
 from ..common.i18n import t
 from .error import AddonError
 from .state import decode_state, state_limits, validate_state
@@ -58,9 +59,6 @@ _MIME = {
 }
 _ID = re.compile(r"[a-z][a-z0-9-]{0,63}\Z", re.ASCII)
 _GENERATION = re.compile(r"[0-9a-f]{32}\Z", re.ASCII)
-_RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
-_RESERVED |= {prefix + number for prefix in ("COM", "LPT")
-              for number in "123456789¹²³"}
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -95,15 +93,8 @@ def _registry_io(identifier=None):
 
 def _path(value: str) -> str:
     """Accept a canonical relative POSIX path with unambiguous Windows semantics."""
-    if (not isinstance(value, str) or not value or "\\" in value or ":" in value
-            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+    if not isinstance(value, str) or not all(valid_component(part) for part in value.split("/")):
         raise AddonError("unsafePath", t("err.addonPath", path=value))
-    parts = value.split("/")
-    for part in parts:
-        if (not part or part in (".", "..") or part[-1:] in (".", " ")
-                or any(char in '<>"|?*' for char in part)
-                or part.split(".", 1)[0].rstrip(" .").upper() in _RESERVED):
-            raise AddonError("unsafePath", t("err.addonPath", path=value))
     return value
 
 
@@ -422,8 +413,13 @@ class AddonRegistry:
                 return data
             if not stat.S_ISDIR(info.st_mode):
                 raise AddonError("unsafePath", t("err.addonPath", path=source_path.name))
-            manifest, entries = self._directory(source_path)
+            manifest, entries, size = self._directory(source_path)
             self._compatible(manifest)
+            # The temporary ZIP never leaves this process. Skip DEFLATE when
+            # both headers per name and the complete payload already fit.
+            overhead = 22 + sum(76 + 2 * (len(name.encode()) + is_dir)
+                                for name, is_dir, _ in entries.values())
+            compress = size + overhead > self.limits["maxArchiveBytes"]
             buffer = io.BytesIO()
             total = 0
             with zipfile.ZipFile(buffer, "w") as archive:
@@ -439,14 +435,12 @@ class AddonRegistry:
                     self._limit("maxFileBytes", len(data))
                     total += len(data)
                     self._limit("maxTotalBytes", total)
-                    # Use ZIP's raw DEFLATE encoding for the size probe. This
-                    # snapshot must pass the same ratio check as incoming ZIPs.
-                    compressed_size = len(zlib.compress(data, wbits=-zlib.MAX_WBITS))
-                    ratio = len(data) / max(1, compressed_size)
-                    compression = zipfile.ZIP_DEFLATED
-                    if ratio > self.limits["maxCompressionRatio"]:
-                        compression = zipfile.ZIP_STORED
-                    archive.writestr(name, data, compress_type=compression)
+                    method = zipfile.ZIP_STORED
+                    if compress:
+                        packed = len(zlib.compress(data, wbits=-zlib.MAX_WBITS))
+                        if len(data) <= packed * self.limits["maxCompressionRatio"]:
+                            method = zipfile.ZIP_DEFLATED
+                    archive.writestr(name, data, compress_type=method)
                     self._limit("maxArchiveBytes", buffer.tell())
             self._limit("maxArchiveBytes", buffer.tell())
             return buffer.getvalue()
@@ -618,12 +612,12 @@ class AddonRegistry:
     def _installed(self, identifier: str, state: dict) -> tuple[dict, dict]:
         identifier = _identifier(identifier)
         folder = self._package_folder(identifier, state)
-        manifest, entries = self._directory(folder)
+        manifest, entries, _ = self._directory(folder)
         if manifest["id"] != identifier:
             raise AddonError("invalidManifest", t("err.addonManifest"))
         return manifest, entries
 
-    def _directory(self, folder: Path) -> tuple[dict, dict]:
+    def _directory(self, folder: Path) -> tuple[dict, dict, int]:
         """Validate one directory; shared by installed reads and immutable imports."""
         if not stat.S_ISDIR(_no_link(folder).st_mode):
             raise AddonError("invalidManifest", t("err.addonManifest"))
@@ -643,7 +637,7 @@ class AddonRegistry:
                 self._limit("maxTotalBytes", total)
                 records.append((path.relative_to(folder).as_posix(), is_dir, size, path))
                 self._limit("maxFiles", len(records))
-        return self._package(records)
+        return (*self._package(records), total)
 
     def _entry(self, identifier: str, state: dict) -> dict:
         generation = self._generation(identifier, state)

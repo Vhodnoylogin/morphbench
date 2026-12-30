@@ -64,6 +64,69 @@ class TestBodySlide(unittest.TestCase):
     def project(self):
         return bs.Library([self.lib, self.second]).open("Body.osp", "NeverNude")
 
+    def preset(self, sliders, *, root=None):
+        path = (root or self.lib) / "SliderPresets/Control.xml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('<SliderPresets><Preset name="Test" set="Family">' + sliders
+                        + '</Preset></SliderPresets>', encoding="utf-8")
+        return path
+
+    def test_preset_two_weights_share_big_zap_and_keep_original_recipe(self):
+        path = self.preset('<SetSlider name="Width" size="small" value="-25"/>'
+                           '<SetSlider name="Width" size="big" value="45"/>'
+                           '<SetSlider name="Crop" size="big" value="0"/>'
+                           '<SetSlider name="Added" size="both" value="50"/>', root=self.second)
+        lib = bs.Library([self.lib, self.second])
+        item, = lib.presets()
+        self.assertEqual(item["sha256"], sha256(path.read_bytes()).hexdigest())
+        project = lib.open("Body.osp", "NeverNude")
+        chosen = project.with_preset(item["file"], item["name"], sha256=item["sha256"])
+        self.assertEqual(chosen.preset["sha256"], item["sha256"])
+        self.assertIsNone(project.preset)
+        self.assertEqual(len(project.visible_rows("Body", 0)), 8)
+        for weight, delta in ((0, -.5), (100, .9)):
+            self.assertEqual(len(chosen.visible_rows("Body", weight)), 9)
+            diff = chosen.default_points("Body", weight) - self.mesh.shapes["Body"].verts
+            self.assertAlmostEqual(diff[4, 1], delta, places=5)
+        project.editor.apply(dict(op="gain", shape="Body", morph="Width", target="Added", amount=1))
+        self.assertEqual(project.editor.recipe(), chosen.editor.recipe())
+        diff = chosen.default_points("Body", 0) - self.mesh.shapes["Body"].verts
+        self.assertAlmostEqual(diff[4, 1], 1.5, places=5)
+        chosen.check_sources()
+        self.preset("")
+        self.assertEqual(len(lib.presets()), 1)
+        with self.assertRaises(ValueError):
+            chosen.check_sources()
+        with self.assertRaises(ValueError):
+            project.with_preset(item["file"], item["name"], sha256=item["sha256"])
+        project.check_sources()
+
+    def test_batch_toggles_precede_inversion_and_linked_zaps_only_change_defaults(self):
+        self.osp.write_text(SOURCE.replace('name="Width"', 'name="Width" invert="true"')
+                            .replace('name="Crop"', 'name="Crop" zaptoggles="Second;"')
+                            .replace('</SliderSet>', '<Slider name="Second" zap="true"/>'
+                                     '<Slider name="Hold" toggle="true" small="0" big="100">'
+                                     '<Sets slider="Width" value="60"/></Slider></SliderSet>'), encoding="utf-8")
+        project = self.project()
+        self.preset('<SetSlider name="Crop" size="both" value="0"/>'
+                    '<SetSlider name="Width" size="both" value="30"/>'
+                    '<SetSlider name="Second" size="small" value="0"/>')
+        chosen = project.with_preset("Control.xml", "Test")
+        np.testing.assert_allclose(chosen.defaults["Width"], [.7, .4])
+        self.assertEqual(chosen.defaults["Second"], (0., 1.))
+
+    def test_presets_reject_ambiguous_invalid_and_escaping_selectors(self):
+        project = self.project()
+        entry = '<SetSlider name="Width" size="both" value="25"/>'
+        for invalid in [entry * 2, entry.replace("25", "NaN"), entry.replace("both", "low")]:
+            self.preset(invalid)
+            with self.assertRaises(ValueError):
+                project.with_preset("Control.xml", "Test")
+        self.preset(entry)
+        for file, title in (("../Control.xml", "Test"), ("Control.xml", "Tes")):
+            with self.assertRaises(ValueError):
+                project.with_preset(file, title)
+
     def test_cli_replay_split_and_output_preflight(self):
         import mb
         cfg = common.config(self.root)

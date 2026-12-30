@@ -6,7 +6,7 @@ set "BUILD_OUT=%~dp0..\..\..\target\launcher"
 if not exist "%BUILD_OUT%" mkdir "%BUILD_OUT%"
 set "PY=%~2"
 if not defined PY set "PY=python"
-"%PY%" -B "%~dp0make-icon.py" --out "%BUILD_OUT%\morphbench.ico" || exit /b 3
+"%PY%" -B "%~dp0make-icon.py" --manifest --out "%BUILD_OUT%\morphbench.ico" || exit /b 3
 set "FLAGS="
 set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
@@ -20,7 +20,7 @@ if not exist "%CSC%" (
 )
 "%CSC%" %FLAGS% /nologo /optimize+ /codepage:65001 /target:winexe /platform:anycpu ^
     /r:System.Windows.Forms.dll ^
-    /win32manifest:"%~dp0..\..\..\development\src\main\launcher\morphbench.manifest" ^
+    /win32manifest:"%BUILD_OUT%\morphbench.manifest" ^
     /win32icon:"%BUILD_OUT%\morphbench.ico" ^
     /out:"%BUILD_OUT%\morphbench.exe" "%~dp0..\..\..\development\src\main\launcher\morphbench.cs"
 if errorlevel 1 exit /b %errorlevel%

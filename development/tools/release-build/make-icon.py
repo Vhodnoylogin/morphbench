@@ -97,6 +97,10 @@ def main(argv: list[str]) -> int:
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else root / "target/launcher/morphbench.ico"
     layers = [graph(s) for s in SIZES]
     out.parent.mkdir(parents=True, exist_ok=True)
+    if "--manifest" in argv:
+        # Roslyn embeds the XML verbatim, including any local Git line ending conversion.
+        source = root / "development/src/main/launcher/morphbench.manifest"
+        out.with_suffix(".manifest").write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
     # append_images is required: without it Pillow takes ONE picture and squeezes it down to
     # every size itself, quietly throwing away the layers drawn separately - the simplified
     # small variant then never reaches the file at all.

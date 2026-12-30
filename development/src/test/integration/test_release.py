@@ -23,6 +23,18 @@ class Output(io.StringIO):
 
 
 class TestApplicationSource(unittest.TestCase):
+    def test_text_inputs_ignore_checkout_endings_and_binary_inputs_remain_exact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("script.py", "launcher.json", "help.md", "terms.js", "page.html", "style.css", "LICENSE"):
+                path = Path(tmp) / name
+                for ending in (b"\n", b"\r\n"):
+                    path.write_bytes(b"a" + ending + b"b")
+                    self.assertEqual(release.source_bytes(path), b"a\r\nb" if name == "LICENSE" else b"a\nb")
+                    self.assertEqual(release.source_bytes(path, launcher=True), b"a\r\nb")
+            binary = Path(tmp) / "morphbench.exe"
+            binary.write_bytes(b"MZ\r\n\x00\n")
+            self.assertEqual(release.source_bytes(binary), binary.read_bytes())
+
     def test_package_inputs_must_correspond_to_the_named_git_tree(self):
         # The new repository needs no inherited connector Git configuration.
         with (tempfile.TemporaryDirectory() as folder,

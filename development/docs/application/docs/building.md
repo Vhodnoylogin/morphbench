@@ -168,7 +168,7 @@ hashes, URLs, commits and identity in `runtime-lock.json` and keep the earlier I
 | NumPy 2.6.0 | [Windows wheel](https://pypi.org/project/numpy/2.6.0/) | Geometry, skinning and contact analysis, including OpenBLAS libraries shipped in the wheel. |
 | Pillow 13.0.0 | [Windows wheel](https://pypi.org/project/pillow/13.0.0/) | `PIL.Image` for PNG exports and `PIL.ImageDraw` for the generated host icon. |
 | PyNifly V30.4.0 | [Python and native wrapper](https://github.com/BadDogSkyrim/PyNifly/tree/17b9b88ae788944b032c497a8113b7666865f79f), [Nifly](https://github.com/BadDogSkyrim/nifly/tree/8b43aaa022c4dec8edd0985630cb101ea9785d92) | `pyn.pynifly.NifFile` for NIF, `pyn.havok_packfile` for HKX, `tri/trifile.py` for face TRI. The app decodes sparse TRIP to preserve small displacements. |
-| BodySlide 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Optional local installation. See [field editing](fields.md) for verified preset builds. |
+| BodySlide + Outfit Studio 6.2.0 | [Upstream CLI](https://github.com/ousnius/BodySlide-and-Outfit-Studio/releases/tag/v6.2.0) | Optional local tools. Outfit Studio writes projects with XML automation. BodySlide builds NIF and TRI pairs using the [selected preset](fields.md). |
 | Skyrim Autotest | [SDK and test runner](https://github.com/Vhodnoylogin/skyrim-autotest) | External game checks only. No SteamVR driver, game observer or test mesh is bundled. |
 
 Keep all licences, SBOMs, runtime modules and standard library bytecode.

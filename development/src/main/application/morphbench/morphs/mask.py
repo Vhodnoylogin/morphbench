@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 from math import isfinite
-from sys import float_info
 
 import numpy as np
 
 from ..common.i18n import t
+from ..common.numbers import is_number
 
 
 def number(value, *, low=-np.inf, high=np.inf):
-    if (type(value) not in (int, float) or abs(value) > float_info.max
-            or not isfinite(value) or not low <= value <= high):
+    if type(value) not in (int, float) or not is_number(value) or not low <= value <= high:
         raise ValueError(t("fields.number"))
     return float(value)
 

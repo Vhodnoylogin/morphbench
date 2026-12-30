@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .environment import file_exists, same_file, write_new_file
 from .i18n import t
+from .numbers import is_number
 
 
 MAX_BYTES = 1024 * 1024
@@ -13,6 +14,39 @@ MAX_BYTES = 1024 * 1024
 
 class DuplicateKey(ValueError):
     """An object member appeared twice, including in a nested object."""
+
+
+def copy_json(value, *, max_depth=None, plain_containers=True):
+    """Detach a JSON tree in one pass. Reject cycles but copy repeated siblings independently."""
+    parents = set()
+
+    def text(s):
+        if type(s) is not str:
+            raise ValueError("JSON key")
+        s.encode("utf-8")
+        return s
+
+    def visit(item, depth):
+        if max_depth is not None and depth > max_depth:
+            raise OverflowError("JSON depth")
+        if item is None or type(item) is bool:
+            return item
+        if type(item) is str:
+            return text(item)
+        if type(item) in (int, float) and is_number(item):
+            return item
+        container = type(item) in (list, dict) if plain_containers else isinstance(item, (list, dict))
+        if not container or id(item) in parents:
+            raise ValueError("JSON value")
+        parents.add(id(item))
+        if isinstance(item, dict):
+            result = {text(k): visit(v, depth + 1) for k, v in item.items()}
+        else:
+            result = [visit(v, depth + 1) for v in item]
+        parents.remove(id(item))
+        return result
+
+    return visit(value, 0)
 
 
 def unique_keys(pairs):

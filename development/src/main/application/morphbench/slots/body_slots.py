@@ -10,6 +10,7 @@ import struct
 from ..common import documents
 from ..common.documents import MAX_BYTES, write_new
 from ..common.i18n import t
+from ..common.numbers import float32
 
 RIG = "skyrimvr-humanoid-v1"
 UNITS = "skyrim-engine-unit"
@@ -47,10 +48,7 @@ def categories(values, choices, field):
 def number(value, field):
     if type(value) not in (int, float) or not -1000000 <= value <= 1000000:
         refuse(field)
-    try:
-        return struct.unpack("<f", struct.pack("<f", value))[0]
-    except (OverflowError, struct.error):
-        refuse(field)
+    return float32(value)
 
 
 def vector(value, count, field):

@@ -23,7 +23,6 @@ from __future__ import annotations
 import io
 import errno
 import json
-import math
 import os
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -38,6 +37,7 @@ import zipfile
 import zlib
 
 from ..common.documents import unique_keys
+from ..common.numbers import is_number
 from ..common.i18n import t
 from .error import AddonError
 from .state import decode_state, state_limits, validate_state
@@ -142,13 +142,8 @@ class AddonRegistry:
             except (TypeError, ValueError):
                 raise AddonError("invalidLimits", t("err.addonLimits")) from None
         for key, value in self.limits.items():
-            try:
-                valid = (not isinstance(value, bool) and isinstance(value, (int, float))
-                         and math.isfinite(value) and value > 0
-                         and (key == "maxCompressionRatio" or isinstance(value, int)))
-            except OverflowError:
-                valid = False
-            if not valid:
+            if (not is_number(value) or value <= 0 or
+                    key != "maxCompressionRatio" and not isinstance(value, int)):
                 raise AddonError("invalidLimits", t("err.addonLimits"))
         try:
             self.folder = Path(folder).resolve()

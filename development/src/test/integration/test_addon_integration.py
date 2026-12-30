@@ -75,7 +75,8 @@ class TestAddonSession(unittest.TestCase):
     def test_view_batch_validation_is_atomic_and_uses_existing_methods(self):
         bench = self.bench
         previous = bench.addon_view()
-        for changes in ({"yaw": 20, "visibleShapes": ["missing"]}, {"preset": []}, {"zoom": 0}, {"pan": [1]}, {"pitch": False}, {"pan": [1e308, 0]}):
+        for changes in ({"yaw": 20, "visibleShapes": ["missing"]}, {"preset": []}, {"zoom": 0},
+                        {"pan": [1]}, {"pitch": False}, {"pan": [1e308, 0]}, {"yaw": 10**512}):
             with self.subTest(changes=changes):
                 with self.assertRaises(ValueError):
                     bench.addon_set_view(changes)

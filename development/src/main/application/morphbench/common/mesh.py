@@ -63,3 +63,31 @@ def triangle_edges(tris: np.ndarray, *, counts=False):
     keep = change[:-1] & (lo != hi)
     edges = np.column_stack((lo[keep], hi[keep]))
     return (edges, uses) if counts else edges
+
+
+def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
+    """The normal at every vertex: the sum of the normals of the adjoining triangles, each
+    weighted by its area, brought to unit length. A vertex with no triangles points up."""
+    v = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
+    out = np.zeros_like(v)
+    if tris is not None and len(tris):
+        faces = np.asarray(tris, dtype=np.int32).reshape(-1, 3)
+        a, b, c = v[faces[:, 0]], v[faces[:, 1]], v[faces[:, 2]]
+        face = np.cross(b - a, c - a)          # length is twice the area: the weight comes free
+        for k in range(3):
+            np.add.at(out, faces[:, k], face)
+    n = np.linalg.norm(out, axis=1, keepdims=True)
+    flat = n[:, 0] < 1e-12
+    out = out / np.maximum(n, 1e-12)
+    out[flat] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    return out.astype(np.float32)
+
+
+def sphere_of(points: np.ndarray) -> tuple[np.ndarray, float]:
+    """The centre and the radius of a sphere around a cloud of points: the middle of the
+    extent and the greatest distance to it. An empty cloud gives zero at the origin."""
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+    if pts.shape[0] == 0:
+        return np.zeros(3, dtype=np.float32), 0.0
+    centre = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
+    return centre, float(vector_lengths(pts - centre).max())

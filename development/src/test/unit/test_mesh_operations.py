@@ -9,6 +9,28 @@ from morphbench.common.mesh import indexed_rows, triangle_edges, triangle_key
 from morphbench.morphs.field_geometry import FieldMesh
 
 
+class TestSkinWeights(unittest.TestCase):
+    def test_after_an_in_place_edit_weights_are_read_again(self):
+        weights = {0: 0., 1: .25, 2: 1., 4: .25}
+        bone = common.Bone("joint", weights)
+        np.testing.assert_array_equal(bone.mask(3), [0, .25, 1])
+        weights[1] = .5
+        del weights[2]
+        self.assertEqual(bone.mask(5).tolist(), [0, .5, 0, 0, .25])
+        bone.add_weights([(1, .25), (2, .75)])
+        self.assertEqual(bone.mask(3).tolist(), [0, .75, .75])
+
+    def test_sparse_ownership_preserves_ties_order_and_small_weights(self):
+        mesh = common.grid("body", 3, 2)
+        mesh.bones = {"A": common.Bone("A", {3: .1, 1: .5, 4: .5, 7: 1., -1: 1.}),
+                      "B": common.Bone("B", {4: .75, 1: .5, 3: 0., 2: 1e-12})}
+        np.testing.assert_array_equal(mesh.dominant_bone(), [-1, 0, 1, 0, 1, -1])
+        np.testing.assert_array_equal(mesh.owned_vertices("A"), [1, 3])
+        np.testing.assert_array_equal(mesh.owned_vertices("A", .5, dominant=False), [1, 4])
+        np.testing.assert_array_equal(mesh.bone_vertices("A", True), [1, 3, 4])
+        self.assertEqual(mesh.held_bones(2), ["A", "B"])
+
+
 class TestTopology(unittest.TestCase):
     def test_counts_match_all_non_loop_occurrences(self):
         rng = np.random.default_rng(790)

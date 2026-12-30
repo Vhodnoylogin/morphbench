@@ -124,58 +124,41 @@ class Analyzer(StrainAnalysis):
         """How many vertices each bone holds. This is how it shows that the palm and the
         fingers have different owners, and by how much the fingers outweigh them."""
         shape = self.model.shape(shape_name)
-        rows = [(b.name, b.vertex_count) for b in shape.bones.values()
-                if needle is None or needle.lower() in b.name.lower()]
-        rows.sort(key=lambda r: -r[1])
-        return rows
+        bones = shape.bones.values() if needle is None else shape.bones_containing(needle)
+        return sorted(((b.name, b.vertex_count) for b in bones), key=lambda r: -r[1])
 
-    def _bone_coverage(self, shape_name, morph_name):
-        """Yield the intersection size and both denominators for each bone."""
+    def _bone_shares(self, shape_name, morph_name, threshold, *, left=False):
         shape = self.model.shape(shape_name)
         morph = self.morphs.get(shape_name, morph_name)
         if morph is None or morph.is_empty:
-            return
+            return []
         count = shape.vertex_count
         touched = np.zeros(count, dtype=bool)
         touched[morph.indices[_offset_rows(morph.indices, count)]] = True
         moved = int(np.count_nonzero(touched))
+        rows = []
         for bone in shape.bones.values():
-            held = bone.mask(count) > 0.0
-            hit = int(np.count_nonzero(held & touched))
-            yield bone.name, hit, moved, int(np.count_nonzero(held))
+            indices, weights = bone.rows(count)
+            active = indices[weights > 0]
+            hit = int(np.count_nonzero(touched[active]))
+            if left:
+                if not hit or len(active) < self.bone_min_vertices:
+                    continue
+                share = 1.0 - hit / len(active)
+            else:
+                share = hit / moved if moved else 0.0
+            if share >= threshold:
+                rows.append((bone.name, share))
+        return sorted(rows, key=lambda r: -r[1])
 
     def morph_bones(self, shape_name: str, morph_name: str,
                     min_share: float | None = None) -> list[tuple[str, float]]:
-        """Which bones own the vertices the morph moves.
-
-        Answers the question "what exactly does this slider take for a paw": if the list holds
-        the hand bone and none of the finger bones, the slider moves the palm apart from the
-        fingers. Share None - the threshold from the settings.
-        """
-        min_share = self.bone_share_min if min_share is None else float(min_share)
-        rows = []
-        for name, hit, moved, _ in self._bone_coverage(shape_name, morph_name):
-            share = hit / moved if moved else 0.0
-            if share >= min_share:
-                rows.append((name, share))
-        rows.sort(key=lambda r: -r[1])
-        return rows
+        """Fraction of all moved vertices covered by each bone."""
+        limit = self.bone_share_min if min_share is None else float(min_share)
+        return self._bone_shares(shape_name, morph_name, limit)
 
     def bones_left_behind(self, shape_name: str, morph_name: str,
                           min_share: float | None = None) -> list[tuple[str, float]]:
-        """Bones whose vertices the morph moves only in part.
-
-        This is precisely the "glove": part of the bone's geometry drove off, part stayed
-        behind. The share is how much of the bone's vertices did NOT move; None - the
-        threshold from the settings.
-        """
-        min_share = self.left_behind_min if min_share is None else float(min_share)
-        rows = []
-        for name, hit, _, held in self._bone_coverage(shape_name, morph_name):
-            if held < self.bone_min_vertices or not hit:
-                continue
-            left = 1.0 - hit / held
-            if left >= min_share:
-                rows.append((name, left))
-        rows.sort(key=lambda r: -r[1])
-        return rows
+        """Fraction of each affected bone’s vertices left unmoved."""
+        limit = self.left_behind_min if min_share is None else float(min_share)
+        return self._bone_shares(shape_name, morph_name, limit, left=True)

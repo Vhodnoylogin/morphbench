@@ -3,19 +3,16 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
-import os
 
 from ..common.i18n import t
+from ..common.windows_api import WindowsAPI
 
 
-class _Windows:
+class _Windows(WindowsAPI):
     """Typed OS calls and structures; this object borrows its stock font/brush."""
 
     def __init__(self):
-        if os.name != "nt":
-            raise OSError(os.name)
-        self.user = ctypes.WinDLL("user32", use_last_error=True)
-        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        super().__init__()
         self.gdi = ctypes.WinDLL("gdi32", use_last_error=True)
         self.shell = ctypes.WinDLL("shell32", use_last_error=True)
         self.LRESULT = ctypes.c_ssize_t
@@ -41,11 +38,7 @@ class _Windows:
 
         self.WindowClass, self.Message = WindowClass, Message
 
-        def bind(library, name, result, *arguments):
-            function = getattr(library, name)
-            function.restype, function.argtypes = result, list(arguments)
-            setattr(self, name, function)
-
+        bind = self.bind
         bind(self.kernel, "GetModuleHandleW", wintypes.HMODULE, wintypes.LPCWSTR)
         bind(self.kernel, "GetCurrentProcess", wintypes.HANDLE)
         bind(self.kernel, "OpenProcess", wintypes.HANDLE,
@@ -53,8 +46,6 @@ class _Windows:
         bind(self.kernel, "GetProcessTimes", wintypes.BOOL, wintypes.HANDLE,
              ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
              ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME))
-        bind(self.kernel, "WaitForSingleObject", wintypes.DWORD, wintypes.HANDLE, wintypes.DWORD)
-        bind(self.kernel, "CloseHandle", wintypes.BOOL, wintypes.HANDLE)
         bind(self.user, "RegisterClassExW", wintypes.WORD, ctypes.POINTER(WindowClass))
         bind(self.user, "UnregisterClassW", wintypes.BOOL, wintypes.LPCWSTR, wintypes.HINSTANCE)
         bind(self.user, "CreateWindowExW", wintypes.HWND, wintypes.DWORD,
@@ -124,7 +115,6 @@ class _Windows:
         allocator and is freed before releasing this thread's COM initialization.
         No callback is installed, so no callback lifetime crosses the modal call.
         """
-        shell = ctypes.WinDLL("shell32", use_last_error=True)
         ole = ctypes.WinDLL("ole32", use_last_error=True)
 
         class BrowseInfo(ctypes.Structure):
@@ -133,16 +123,13 @@ class _Windows:
                         ("ulFlags", wintypes.UINT), ("lpfn", ctypes.c_void_p),
                         ("lParam", ctypes.c_ssize_t), ("iImage", ctypes.c_int)]
 
-        ole.CoInitializeEx.restype = ctypes.c_int32
-        ole.CoInitializeEx.argtypes = [wintypes.LPVOID, wintypes.DWORD]
-        ole.CoUninitialize.restype, ole.CoUninitialize.argtypes = None, []
-        ole.CoTaskMemFree.restype, ole.CoTaskMemFree.argtypes = None, [ctypes.c_void_p]
-        shell.SHBrowseForFolderW.restype = ctypes.c_void_p
-        shell.SHBrowseForFolderW.argtypes = [ctypes.POINTER(BrowseInfo)]
-        shell.SHGetPathFromIDListEx.restype = wintypes.BOOL
-        shell.SHGetPathFromIDListEx.argtypes = [ctypes.c_void_p, wintypes.LPWSTR,
-                                              wintypes.DWORD, wintypes.DWORD]
-        initialized = ole.CoInitializeEx(None, 0x0002)  # COINIT_APARTMENTTHREADED
+        self.bind(ole, "CoInitializeEx", ctypes.c_int32, wintypes.LPVOID, wintypes.DWORD)
+        self.bind(ole, "CoUninitialize", None)
+        self.bind(ole, "CoTaskMemFree", None, ctypes.c_void_p)
+        self.bind(self.shell, "SHBrowseForFolderW", ctypes.c_void_p, ctypes.POINTER(BrowseInfo))
+        self.bind(self.shell, "SHGetPathFromIDListEx", wintypes.BOOL, ctypes.c_void_p, wintypes.LPWSTR,
+                  wintypes.DWORD, wintypes.DWORD)
+        initialized = self.CoInitializeEx(None, 0x0002)  # COINIT_APARTMENTTHREADED
         if initialized < 0:
             raise ctypes.WinError(initialized)
         item = None
@@ -154,15 +141,15 @@ class _Windows:
             info.lpszTitle = t("launcher.browseHint")
             # File-system directories, edit field/new shell style, no New Folder action.
             info.ulFlags = 0x0001 | 0x0050 | 0x0200
-            item = shell.SHBrowseForFolderW(ctypes.byref(info))
+            item = self.SHBrowseForFolderW(ctypes.byref(info))
             if not item:
                 return None
             path = ctypes.create_unicode_buffer(32768)
-            if not shell.SHGetPathFromIDListEx(item, path, len(path), 0):
+            if not self.SHGetPathFromIDListEx(item, path, len(path), 0):
                 raise ctypes.WinError(ctypes.get_last_error())
             return path.value
         finally:
             if item:
-                ole.CoTaskMemFree(item)
+                self.CoTaskMemFree(item)
             # Both S_OK and S_FALSE increment this thread's COM initialization count.
-            ole.CoUninitialize()
+            self.CoUninitialize()

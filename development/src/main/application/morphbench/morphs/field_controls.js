@@ -14,6 +14,7 @@ class FieldControls {
       this.group(cmd("undo",T.fsUndo,()=>studio.navigate(-1)),cmd("redo",T.fsRedo,()=>studio.navigate(1))),
       cmd("load",T.fsLoad,()=>u.file.click()),cmd("save",T.fsSave,()=>studio.save()),
       cmd("verify",T.fsVerify,()=>studio.files.show()),
+      cmd("tri",T.fsTriCopy,()=>studio.saveTri(),"primary"),
       cmd("package",T.fsExport,()=>this.exporter.showModal(),"primary"),
       cmd("close","×",()=>this.dialog.close(),"fs-close")]);
     u.close.title=T.fsClose;

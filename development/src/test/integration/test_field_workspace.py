@@ -57,6 +57,21 @@ class TestFieldWorkspace(unittest.TestCase):
         response = self.post(dict(self.preview, id=first["id"], recipe=first["recipe"], weight=100))
         self.assertEqual(response["shapes"][0]["metrics"]["maxShift"], 0)
 
+    def test_tri_response_is_bound_to_the_loaded_source(self):
+        from struct import pack
+        fields = self.bench.morph_set
+        prefix = b"PIRT\1\0\4Body\1\0\5Width" + pack("<fHH", .25, 1, 4)
+        fields.path.write_bytes(prefix + pack("<3h", 4, 0, 0))
+        fields.source_sha256 = sha256(fields.path.read_bytes()).hexdigest()
+        ws = self.post(dict(self.load, source=self.bench.morph_source()))
+        recipe = ws["recipe"]
+        recipe["operations"] = [dict(op="gain", shape="Body", morph="Width", amount=-.5, mask={"protect":"none"})]
+        request = dict(op="tri", id=ws["id"], recipe=recipe)
+        self.assertEqual(b64decode(self.post(request)["file"]), prefix + pack("<3h", 2, 0, 0))
+        fields.path.write_bytes(b"changed")
+        with self.assertRaises(HTTPError):
+            self.post(request)
+
     def test_comparison_and_isolation(self):
         actions = self.preview["recipe"]["operations"]
         actions.append(dict(op="gain", shape="Body", morph="Width", amount=-.5))

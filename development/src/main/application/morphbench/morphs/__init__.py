@@ -10,7 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .tri import _face_shape_name, _module, _read_tri, _triangle_key, _TriStream, _trip_xyz
+from . import trip
+from .tri import _face_shape_name, _module, _read_tri, _triangle_key, _TriStream
 from .morph import Morph, _offset_rows
 from .slider_state import SliderState, select_preset_state
 from ..config import Config
@@ -39,7 +40,7 @@ class MorphSet:
             digest = file_digest(f, "sha256").hexdigest()
             if head[:4] in (b"PIRT", b"\0IRT"):
                 kind = "TRIP"
-                by_shape = _trip_xyz(f, path)
+                by_shape = trip.xyz(f, path)
             elif head == b"FRTRI003":
                 kind = "FRTRI"
                 reader = _module("_mb_trifile", cfg.pynifly_root() / "tri/trifile.py").TriFile
@@ -53,7 +54,7 @@ class MorphSet:
             # under the name Basis. The offset is the difference against that base; Basis
             # is not a slider.
             base = np.asarray(tri.morphs.get("Basis", tri.vertices),
-                              dtype=np.float32).reshape(-1, 3)
+                              dtype=np.float64).reshape(-1, 3)
             shape_name = _face_shape_name(path.stem, model, len(base), getattr(tri, "faces", None))
             if shape_name is not None:
                 slot = by_shape.setdefault(shape_name, {})
@@ -67,9 +68,11 @@ class MorphSet:
                 for morph_name, verts in morphs.items():
                     if morph_name == "Basis":
                         continue
-                    arr = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
+                    arr = np.asarray(verts, dtype=np.float64).reshape(-1, 3)
                     n = min(arr.shape[0], base.shape[0])
-                    delta = arr[:n] - base[:n]
+                    # Subtract first. Rounding two absolute coordinates to float32
+                    # can erase a small face movement on a large base coordinate.
+                    delta = (arr[:n] - base[:n]).astype(np.float32)
                     keep = np.linalg.norm(delta, axis=1) > epsilon
                     idx = np.nonzero(keep)[0].astype(np.int32)
                     slot[morph_name] = Morph(morph_name, shape_name, idx, delta[keep])

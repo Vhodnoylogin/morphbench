@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import importlib.util
-import math
 from pathlib import Path
-from struct import error as StructError, unpack
+from struct import error as StructError
 
 import numpy as np
 
 from ..common.i18n import t
 from ..common.mesh import triangle_key as _triangle_key
-from .morph import Morph
 
 
 def _module(name: str, path: Path):
@@ -67,42 +65,3 @@ def _face_shape_name(stem, model, vertex_count, faces):
     if stem in matches:
         return stem
     return matches[0] if len(matches) == 1 else None
-
-
-def _trip_xyz(file, path):
-    """Read exactly the XYZ block. The following UV block is an independent stream."""
-    stream = _TriStream(file)
-    row = np.dtype([("index", "<u2"), ("xyz", "<i2", (3,))])
-
-    def key(owner):
-        raw = stream.read(stream.read(1)[0])
-        # BodySlide 6 writes the UTF-8 bytes of the OSP name. Older exporters
-        # also produced single-byte names. TRIP has no per-file encoding flag.
-        try:
-            value = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            value = raw.decode("iso-8859-15")
-        if value in owner or not value or "\0" in value:
-            raise ValueError
-        return value
-
-    result = {}
-    try:
-        if stream.read(4) not in (b"PIRT", b"\0IRT"):
-            raise ValueError
-        for _ in range(int.from_bytes(stream.read(2), "little")):
-            shape = key(result)
-            result[shape] = fields = {}
-            for _ in range(int.from_bytes(stream.read(2), "little")):
-                name = key(fields)
-                scale, size = unpack("<fH", stream.read(6))
-                rows = np.frombuffer(stream.read(size * row.itemsize), row)
-                with np.errstate(over="raise", invalid="raise", under="ignore"):
-                    delta = rows["xyz"].astype(np.float32) * np.float32(scale)
-                if not math.isfinite(scale) or not np.isfinite(delta).all():
-                    raise ValueError
-                keep = delta.any(axis=1)
-                fields[name] = Morph(name, shape, rows["index"][keep].astype(np.int32), delta[keep])
-    except (ValueError, EOFError, StructError, FloatingPointError) as error:
-        raise ValueError(t("model.unreadableTri", path=path)) from error
-    return result

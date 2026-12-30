@@ -195,5 +195,6 @@
   "cli.opt.fields.preset": "точные ФАЙЛ.xml?ИМЯ из SliderPresets для просмотра и сборки",
   "cli.opt.fields.presets": "показать пресеты в выбранных каталогах BodySlide",
   "cli.opt.fields.buildzip": "собрать в фоне через BodySlide 6.2.0 и записать два проверенных NIF и общий TRI в новый локальный ZIP",
-  "cli.opt.fields.fieldprecision": "проверить поле OSD в исходной точности, после загрузки BodySlide или после округления в TRI"
+  "cli.opt.fields.fieldprecision": "проверить поле OSD в исходной точности, после загрузки BodySlide или после округления в TRI",
+  "cli.opt.fields.triout": "записать новый TRI с исходной точностью без изменений соседних полей"
 }

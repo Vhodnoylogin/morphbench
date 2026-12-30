@@ -40,7 +40,8 @@ class FieldStudio {
     u.save.disabled=this.busy||this.pending||!this.cursor;
     u.verify.hidden=u.package.hidden=!this.project;
     u.verify.disabled=this.busy||this.pending;
-    u.package.disabled=u.save.disabled;
+    u.tri.hidden=!available||this.project;
+    u.tri.disabled=u.package.disabled=u.save.disabled;
     u.discard.disabled=!this.pending;
     u.apply.disabled=!available||!u.morph.value;
     u.combine.disabled=this.pending;
@@ -390,6 +391,14 @@ class FieldStudio {
       this.accept(result,selection,true);
       this.saved=JSON.stringify(ops);
       this.status(T.fsReady);
+    });
+  }
+  saveTri() {
+    if(this.pending||this.project||!this.cursor)return;
+    return this.exclusive(async()=>{
+      const {file,report}=await this.request({op:"tri",id:this.ws.id,recipe:this.recipe()});
+      downloadDocument("morphbench-edited.tri",Codec.bytes(file),"application/octet-stream");
+      this.status(say(T.fsTriReady,{fields:report.fields,error:report.maxEncodingError.toPrecision(3)}));
     });
   }
   coefficient(value) {

@@ -1,6 +1,7 @@
 """Isolated field workspaces for the local viewer. The browser owns the edit history."""
 from __future__ import annotations
 
+from base64 import b64encode
 from copy import copy
 import json
 from pathlib import Path
@@ -105,6 +106,11 @@ class FieldWorkspace:
 
     def handle(self, body):
         common = ("op", "id", "recipe")
+        if body["op"] == "tri":
+            keys(body, common)
+            editor = self._editor(body["recipe"])
+            data, report = editor.tri_patch()
+            return {"file": b64encode(data).decode("ascii"), "report": report}
         if body["op"] in ("package", "verify", "build"):
             if not self.project:
                 raise ValueError(t("fields.openProject"))

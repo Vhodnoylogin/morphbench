@@ -109,7 +109,7 @@
   "page.fsSwitch": "Source",
   "page.fsTitle": "Field editor",
   "page.fsTool": "Operation",
-  "page.fsTrial": "Trial edit on the built NIF and TRI. Save a recipe here. Open a BodySlide project to export OSD.",
+  "page.fsTrial": "Edits apply to this built TRI. Save a new copy or keep a recipe. A BodySlide rebuild can replace the TRI.",
   "page.fsUndo": "Undo",
   "page.fsUseAxis": "Restrict mask to this axis",
   "page.fsVectorHint": "Arrows show sampled offsets at +1. Pink marks flipped or collapsed triangles and shifted body joins.",
@@ -272,5 +272,7 @@
   "page.fsPrecision": "Field precision",
   "page.fsRaw": "Original OSD",
   "page.fsOSD": "Loaded by BodySlide",
-  "page.fsTrip": "Encoded in TRI"
+  "page.fsTrip": "Encoded in TRI",
+  "page.fsTriCopy": "Save TRI copy",
+  "page.fsTriReady": "TRI ready. Fields: %(fields)s. Maximum component rounding error: %(error)s."
 }

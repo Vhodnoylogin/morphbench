@@ -195,5 +195,6 @@
   "cli.opt.fields.preset": "exact FILE.xml?NAME under SliderPresets for both preview and build",
   "cli.opt.fields.presets": "list SliderPresets in active BodySlide roots",
   "cli.opt.fields.buildzip": "run BodySlide 6.2.0 privately and write both verified NIFs and their TRI to a new local ZIP",
-  "cli.opt.fields.fieldprecision": "test the selected OSD field at source, after BodySlide loading or after TRI quantization"
+  "cli.opt.fields.fieldprecision": "test the selected OSD field at source, after BodySlide loading or after TRI quantization",
+  "cli.opt.fields.triout": "write a new TRI, preserving unrelated records and the original precision"
 }

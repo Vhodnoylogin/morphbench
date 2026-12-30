@@ -101,14 +101,29 @@ class FieldEditor:
         self.identity = identity(basis, sources, {
             s: {**m.identity, "block": model.shapes[s].block} for s, m in self.meshes.items()})
         self._paths = dict(paths or {})
+        self._tri_path = None
         self._edits = {}
         self._history = []
         self._redo = []
 
     @classmethod
     def built(cls, model, morphs):
-        return cls(model, morphs.by_shape, source_id(model, morphs),
-                   paths={model.path: model.source_sha256, morphs.path: morphs.source_sha256})
+        editor = cls(model, morphs.by_shape, source_id(model, morphs),
+                     paths={model.path: model.source_sha256, morphs.path: morphs.source_sha256})
+        editor._tri_path = morphs.path
+        return editor
+
+    def tri_patch(self):
+        """Encode existing fields on their original integer grid. Return bytes and a report."""
+        from .tri_patch import patch
+        return patch(self)
+
+    def export_tri(self, path):
+        """Save a new TRI, refusing existing files. Return the encoding report."""
+        from ..common.environment import write_new_file
+        data, report = self.tri_patch()
+        write_new_file(path, data)
+        return report
 
     def check_files(self):
         for path, digest in self._paths.items():

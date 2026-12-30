@@ -194,7 +194,7 @@ def cmd_fields(args) -> int:
     uses_project = any((args.osp, args.project, args.preset, args.package, args.build_zip, args.field_precision,
                         args.check_build, args.weight is not None))
     if args.body_slide:
-        if args.nif or args.tri or args.skeleton or args.hkx:
+        if args.nif or args.tri or args.skeleton or args.hkx or args.tri_out:
             raise ValueError(t("cli.err.fieldsSource"))
         bench = MorphBench()
         if not (uses_project or args.action or args.recipe or args.recipe_out or measurement):
@@ -236,7 +236,9 @@ def cmd_fields(args) -> int:
     if args.check_build:
         bench.open(args.check_build, skeleton="")
         report["build"] = project.compare_trip(bench, weight)
-    files.preflight((args.package, args.recipe_out, args.build_zip), existing_parents=True)
+    files.preflight((args.package, args.recipe_out, args.build_zip, args.tri_out), existing_parents=True)
+    if args.tri_out:
+        report["triPatch"] = editor.export_tri(args.tri_out)
     if args.package or args.build_zip:
         from morphbench.morphs.bodyslide_library import export_zip, zip_target
         for path in (args.package, args.build_zip):
@@ -923,7 +925,7 @@ COMMANDS = (
     _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
     _command("fields", cmd_fields, mesh=MESH_OPTIONAL, args=(
         Arg("--body-slide", action="append", default=[], help_key="cli.opt.fields.bodyslide"),
-        *_options("fields", "osp", "project", "preset", "package", "title", "check-build", "build-zip"),
+        *_options("fields", "tri-out", "osp", "project", "preset", "package", "title", "check-build", "build-zip"),
         Arg("--presets", action="store_true", help_key="cli.opt.fields.presets"),
         Arg("--field-precision", choices=("source", "bodyslide", "trip"), help_key="cli.opt.fields.fieldprecision"),
         Arg("--weight", type=int, choices=(0, 100), help_key="cli.opt.fields.weight"),

@@ -1,4 +1,6 @@
 #include "scene.hpp"
+#include "files.hpp"
+#include <sstream>
 #include <NifFile.hpp>
 #include <ExtraData.hpp>
 #include <Skin.hpp>
@@ -91,7 +93,9 @@ json palette(NifFile& file, NiShape* shape, bool weights) {
 
 json inspect_scene(const std::filesystem::path& path, bool weights) {
     NifFile file;
-    if (file.Load(path) != 0) throw std::runtime_error("Unable to load NIF");
+    auto input = read_input(path);
+    std::istringstream stream(std::move(input.bytes), std::ios::binary);
+    if (file.Load(stream) != 0) throw std::runtime_error("Unable to load NIF");
     Graph graph(file);
     auto nodes = json::array(), shapes = json::array();
     for (auto* node : file.GetNodes()) nodes.push_back(graph.describe(node));
@@ -114,7 +118,7 @@ json inspect_scene(const std::filesystem::path& path, bool weights) {
         info["bones"] = palette(file, shape, weights);
         shapes.push_back(std::move(info));
     }
-    json result;
+    json result{{"insideMo2", inside_mo2()}, {"nifSha256", input.sha256}};
     result["nodes"] = std::move(nodes);
     result["shapes"] = std::move(shapes);
     return result;

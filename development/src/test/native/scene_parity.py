@@ -15,6 +15,7 @@ from morphbench.common.model import BodyModel
 def compare(exe, path):
     old = BodyModel.from_nif(path)
     scene = json.loads(subprocess.check_output([exe, "scene", path, "--weights"], timeout=30))
+    assert scene["nifSha256"] == old.source_sha256 and scene["insideMo2"] is False
     objects = scene["nodes"] + scene["shapes"]
     assert set(old.rest_nodes) == {obj["block"] for obj in objects}, path
     for node in objects:
@@ -57,6 +58,13 @@ def run(exe, mo2):
             assert result.returncode == status
             if status == 0:
                 assert result.stdout == subprocess.check_output([exe, "scene", path], timeout=30)
+        output = Path(work) / "сцена.json"
+        command = [exe, "scene", copy, "--out", output]
+        subprocess.run(command, check=True, timeout=30)
+        original = output.read_bytes()
+        assert json.loads(original) == json.loads(subprocess.check_output([exe, "scene", copy]))
+        assert subprocess.run(command, capture_output=True, timeout=30).returncode == 1
+        assert output.read_bytes() == original
     for edition in ("se", "vr"):
         folder = mo2 / f"mo2 {edition} test/mods/XP32 Maximum Skeleton Special Extended" / assets.parent
         for tail in ("character assets/skeleton.nif", "character assets female/skeleton_female.nif"):

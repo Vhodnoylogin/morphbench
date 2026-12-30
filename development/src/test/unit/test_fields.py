@@ -132,6 +132,33 @@ class TestFieldEditor(unittest.TestCase):
         with self.assertRaises(ValueError):
             edit.fork(shorter)
 
+    def test_recipe_reuses_only_equal_typed_json_and_preserves_undo(self):
+        model = editor().apply(op("patch", indices=[1], deltas=[1, 2, 3]))
+        recipe = model.recipe()
+        first = recipe["operations"][0]
+        recipe["operations"][0] = dict(reversed(first.items()))
+        self.assertIs(model.fork(recipe, reuse_unchanged=True), model)
+        other = model.fork(recipe)
+        self.assertIsNot(other, model)
+        self.assertTrue(other.undo())
+        self.assertTrue(model.changed)
+        for key, bad in (("indices", [True]), ("indices", [1.]), ("deltas", [True, 2, 3])):
+            changed = dict(recipe, operations=[{**first, key: bad}])
+            with self.assertRaises(ValueError):
+                model.fork(changed, reuse_unchanged=True)
+            self.assertEqual(model.recipe(), recipe)
+        recipe["operations"].append(op("gain", amount=.1))
+        model.replay(recipe)
+        self.assertTrue(model.undo())
+        self.assertEqual(model.recipe()["operations"], [first])
+        self.assertTrue(model.redo())
+
+    def test_recipe_rejects_constants_and_nested_duplicate_keys(self):
+        for data in ('{"amount": NaN}', '[Infinity]', '[-Infinity]', '{"mask":{"a":0,"a":1}}'):
+            with self.assertRaises(ValueError):
+                read_recipe(data)
+        self.assertEqual(read_recipe(b"\xef\xbb\xbf[]"), [])
+
     def test_cross_section_endpoints_and_signed_pair(self):
         edit = editor().apply(op("split", inside="In", outside="Out"))
         lines = []

@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import copy
-import json
 from pathlib import Path
 
 import numpy as np
 
-from ..common.documents import DuplicateKey, unique_keys
+from ..common.documents import DuplicateKey, same_json, strict_json
 from ..common.environment import verify_source
 from ..common.i18n import t
 from . import Morph
@@ -59,7 +58,7 @@ def dense(morph, count):
 
 def read_recipe(text):
     try:
-        return json.loads(text, object_pairs_hook=unique_keys)
+        return strict_json(text)
     except DuplicateKey:
         raise ValueError(t("fields.recipeKey")) from None
 
@@ -262,26 +261,25 @@ class FieldEditor:
     def recipe(self):
         return copy.deepcopy({**self.identity, "operations": [op for _, batch in self._history for op in batch]})
 
-    def _validate(self, recipe):
+    def fork(self, recipe, *, reuse_unchanged=False):
+        """Branch at the last matching step. A read-only preview may reuse an identical snapshot."""
         keys(recipe, (*self.identity, "operations"))
         identity = {k: recipe[k] for k in self.identity}
-        if (json.dumps(identity, sort_keys=True) != json.dumps(self.identity, sort_keys=True)
+        if (not same_json(identity, self.identity)
                 or not isinstance(recipe["operations"], list)
                 or any(not isinstance(step, dict) for step in recipe["operations"])):
             raise ValueError(t("fields.recipeMismatch"))
-        self.check_files()
-
-    def fork(self, recipe):
-        """Replay for a transient preview, sharing only previously validated operations."""
-        self._validate(recipe)
         operations = recipe["operations"]
         # Each HTTP recipe has a flat history. Do not confuse True with 1 or a
         # floating-point vertex index with a previously checked integer.
         same = 0
         for (_, batch), step in zip(self._history, operations):
-            if len(batch) != 1 or json.dumps(batch[0]) != json.dumps(step):
+            if len(batch) != 1 or not same_json(batch[0], step):
                 break
             same += 1
+        if reuse_unchanged and same == len(operations) == len(self._history):
+            return self
+        self.check_files()
         out = copy.copy(self)
         out._history = self._history[:same]
         out._redo = []
@@ -291,15 +289,8 @@ class FieldEditor:
         return out
 
     def replay(self, recipe):
-        self._validate(recipe)
-        prior = self._edits, self._history, self._redo
-        self._edits, self._history, self._redo = {}, [], []
-        try:
-            for op in recipe["operations"]:
-                self.apply(op)
-        except Exception:
-            self._edits, self._history, self._redo = prior
-            raise
+        branch = self.fork(recipe)
+        self._edits, self._history, self._redo = branch._edits, branch._history, []
         return self
 
     def preview(self, shape, morph, **options):

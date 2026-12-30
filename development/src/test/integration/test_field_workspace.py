@@ -72,6 +72,17 @@ class TestFieldWorkspace(unittest.TestCase):
         with self.assertRaises(HTTPError):
             self.post(request)
 
+    def test_cached_preview_cannot_mask_a_changed_index_type(self):
+        edit = dict(op="patch", shape="Body", morph="Width", indices=[1], deltas=[1, 2, 3])
+        self.preview["recipe"]["operations"] = [edit]
+        accepted = self.post(self.preview)
+        for index in (True, 1.0):
+            edit["indices"] = [index]
+            with self.assertRaises(HTTPError):
+                self.post(self.preview)
+        edit["indices"] = [1]
+        self.assertEqual(accepted, self.post(self.preview))
+
     def test_comparison_and_isolation(self):
         actions = self.preview["recipe"]["operations"]
         actions.append(dict(op="gain", shape="Body", morph="Width", amount=-.5))

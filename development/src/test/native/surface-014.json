@@ -1,0 +1,1407 @@
+{
+  "cli": {
+    "addons": {
+      "options": [
+        "--disable",
+        "--enable",
+        "--help",
+        "--install",
+        "--json",
+        "--load",
+        "--update"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": []
+    },
+    "summary": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb summary: error: the following arguments are required: nif",
+      "keys": [
+        "bones",
+        "bounds",
+        "colliders",
+        "morphs",
+        "nif",
+        "ragdoll",
+        "shapes",
+        "skeleton",
+        "tri",
+        "triKind",
+        "vertices"
+      ]
+    },
+    "visibility": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb visibility: error: the following arguments are required: nif",
+      "keys": []
+    },
+    "shapes": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb shapes: error: the following arguments are required: nif",
+      "keys": [
+        "bones",
+        "bounds",
+        "morphs",
+        "name",
+        "triangles",
+        "vertices"
+      ]
+    },
+    "bones": {
+      "options": [
+        "--find",
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--shape",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb bones: error: the following arguments are required: nif",
+      "keys": [
+        "bone",
+        "vertices"
+      ]
+    },
+    "morphs": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--respect-file-visibility",
+        "--shape",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb morphs: error: the following arguments are required: nif",
+      "keys": [
+        "bounds",
+        "maxShift",
+        "meanShift",
+        "morph",
+        "shape",
+        "vertices"
+      ]
+    },
+    "fields": {
+      "options": [
+        "--action",
+        "--amount",
+        "--body-slide",
+        "--build-zip",
+        "--check-build",
+        "--combine",
+        "--field-precision",
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--osp",
+        "--package",
+        "--preset",
+        "--presets",
+        "--project",
+        "--recipe",
+        "--recipe-out",
+        "--reference",
+        "--respect-file-visibility",
+        "--section",
+        "--shape",
+        "--show-file-hidden",
+        "--skeleton",
+        "--sparse",
+        "--title",
+        "--tri",
+        "--tri-out",
+        "--weight"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": []
+    },
+    "empty": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb empty: error: the following arguments are required: nif",
+      "keys": [
+        "bounds",
+        "maxShift",
+        "meanShift",
+        "morph",
+        "shape",
+        "vertices"
+      ]
+    },
+    "missing": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb missing: error: the following arguments are required: nif, names",
+      "keys": []
+    },
+    "strain": {
+      "options": [
+        "--amount",
+        "--by",
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--only",
+        "--pairs",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--slider",
+        "--threshold",
+        "--top",
+        "--tri"
+      ],
+      "error": "mb strain: error: the following arguments are required: nif",
+      "keys": [
+        "edges",
+        "maxStrain",
+        "morph",
+        "overThreshold",
+        "p99Strain",
+        "shape",
+        "threshold",
+        "worstBounds"
+      ]
+    },
+    "budget": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--only",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--threshold",
+        "--tri"
+      ],
+      "error": "mb budget: error: the following arguments are required: nif",
+      "keys": [
+        "high",
+        "limit",
+        "maxAt",
+        "morph",
+        "shape",
+        "threshold"
+      ]
+    },
+    "layers": {
+      "options": [
+        "--adjacent",
+        "--base",
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb layers: error: the following arguments are required: nif, --morph",
+      "keys": [
+        "adjacent",
+        "base",
+        "baseMax",
+        "contact",
+        "expectedMax",
+        "follower",
+        "followerMax",
+        "missing",
+        "morph",
+        "ratio"
+      ]
+    },
+    "binding": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--respect-file-visibility",
+        "--shape",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb binding: error: the following arguments are required: nif, --morph",
+      "keys": [
+        "leftBehind",
+        "touched"
+      ]
+    },
+    "bounds": {
+      "options": [
+        "--help",
+        "--hkx",
+        "--json",
+        "--margin",
+        "--out",
+        "--respect-file-visibility",
+        "--shape",
+        "--show-file-hidden",
+        "--shrink",
+        "--skeleton",
+        "--tri",
+        "--write"
+      ],
+      "error": "mb bounds: error: the following arguments are required: nif",
+      "keys": [
+        "block",
+        "excess",
+        "file",
+        "morphs",
+        "needed",
+        "ok",
+        "overCap",
+        "reach",
+        "shape",
+        "single",
+        "singleReach",
+        "state",
+        "vertices"
+      ]
+    },
+    "nodes": {
+      "options": [
+        "--find",
+        "--help",
+        "--json",
+        "--out",
+        "--recipe"
+      ],
+      "error": "mb nodes: error: the following arguments are required: skeleton",
+      "keys": []
+    },
+    "colliders": {
+      "options": [
+        "--clearance",
+        "--find",
+        "--help",
+        "--hkx",
+        "--json",
+        "--respect-file-visibility",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": [
+        "bone",
+        "capsules",
+        "kind",
+        "physics",
+        "ragdoll"
+      ]
+    },
+    "focus": {
+      "options": [
+        "--bone",
+        "--help",
+        "--hkx",
+        "--json",
+        "--morph",
+        "--respect-file-visibility",
+        "--shape",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb focus: error: the following arguments are required: nif",
+      "keys": [
+        "bones",
+        "morphs",
+        "shapes"
+      ]
+    },
+    "fit": {
+      "options": [
+        "--bundle",
+        "--entry",
+        "--find",
+        "--help",
+        "--hkx",
+        "--json",
+        "--only",
+        "--out",
+        "--percentile",
+        "--ppb",
+        "--respect-file-visibility",
+        "--root",
+        "--save",
+        "--show-file-hidden",
+        "--skeleton",
+        "--slider",
+        "--split",
+        "--tri"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": [
+        "fitted",
+        "ragdoll"
+      ]
+    },
+    "render": {
+      "options": [
+        "--bumper",
+        "--colliders",
+        "--color",
+        "--colour",
+        "--entry",
+        "--focus-",
+        "--focus-bone",
+        "--focus-morph",
+        "--focus-shape",
+        "--focus-sphere",
+        "--help",
+        "--hkx",
+        "--json",
+        "--light",
+        "--light-",
+        "--light-dir",
+        "--light-power",
+        "--look",
+        "--morph",
+        "--only",
+        "--out",
+        "--pan",
+        "--respect-file-visibility",
+        "--root",
+        "--show-file-hidden",
+        "--size",
+        "--skeleton",
+        "--slider",
+        "--tri",
+        "--view",
+        "--zoom",
+        "--zoom-at"
+      ],
+      "error": "mb render: error: the following arguments are required: --out",
+      "keys": [
+        "saved",
+        "sliders",
+        "view"
+      ]
+    },
+    "sheet": {
+      "options": [
+        "--bumper",
+        "--colliders",
+        "--color",
+        "--colour",
+        "--entry",
+        "--focus-",
+        "--focus-bone",
+        "--focus-morph",
+        "--focus-shape",
+        "--focus-sphere",
+        "--help",
+        "--hkx",
+        "--json",
+        "--light",
+        "--light-",
+        "--light-dir",
+        "--light-power",
+        "--look",
+        "--morph",
+        "--only",
+        "--out",
+        "--pan",
+        "--prefix",
+        "--respect-file-visibility",
+        "--root",
+        "--show-file-hidden",
+        "--size",
+        "--skeleton",
+        "--slider",
+        "--tri",
+        "--view",
+        "--views",
+        "--zoom",
+        "--zoom-at"
+      ],
+      "error": "mb sheet: error: the following arguments are required: --out",
+      "keys": [
+        "saved"
+      ]
+    },
+    "web": {
+      "options": [
+        "--bumper",
+        "--colliders",
+        "--color",
+        "--colour",
+        "--entry",
+        "--focus-",
+        "--focus-bone",
+        "--focus-morph",
+        "--focus-shape",
+        "--focus-sphere",
+        "--help",
+        "--hkx",
+        "--json",
+        "--light",
+        "--light-",
+        "--light-dir",
+        "--light-power",
+        "--look",
+        "--mode",
+        "--morph",
+        "--only",
+        "--out",
+        "--pan",
+        "--respect-file-visibility",
+        "--root",
+        "--show-file-hidden",
+        "--size",
+        "--skeleton",
+        "--slider",
+        "--slots-project",
+        "--tri",
+        "--view",
+        "--zoom",
+        "--zoom-at"
+      ],
+      "error": "mb web: error: the following arguments are required: --out",
+      "keys": [
+        "saved",
+        "sliders",
+        "view"
+      ]
+    },
+    "workspace": {
+      "options": [
+        "--action",
+        "--config-out",
+        "--help",
+        "--hkx",
+        "--json",
+        "--kind",
+        "--mode",
+        "--parity-out",
+        "--physics-config",
+        "--ppb-config",
+        "--ppb-out",
+        "--recipe",
+        "--respect-file-visibility",
+        "--runtime-animation",
+        "--runtime-evidence",
+        "--runtime-stage",
+        "--session-out",
+        "--show-file-hidden",
+        "--skeleton",
+        "--skeleton-out",
+        "--slider",
+        "--tri"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": []
+    },
+    "slots": {
+      "options": [
+        "--action",
+        "--editor",
+        "--help",
+        "--hkx",
+        "--json",
+        "--out",
+        "--package",
+        "--preset-out",
+        "--project",
+        "--provider",
+        "--recipe",
+        "--respect-file-visibility",
+        "--session-out",
+        "--show-file-hidden",
+        "--skeleton",
+        "--tri"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": []
+    },
+    "env": {
+      "options": [
+        "--help",
+        "--json"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": [
+        "candidates",
+        "catalogRoot",
+        "dataRoot",
+        "games",
+        "insideMo2"
+      ]
+    },
+    "catalog": {
+      "options": [
+        "--all",
+        "--find",
+        "--help",
+        "--json"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": [
+        "file",
+        "folder",
+        "index",
+        "kind",
+        "name",
+        "nif",
+        "tri"
+      ]
+    },
+    "serve": {
+      "options": [
+        "--all",
+        "--help",
+        "--host",
+        "--json",
+        "--mode",
+        "--nif",
+        "--no-browser",
+        "--parent",
+        "--port",
+        "--root",
+        "--skeleton",
+        "--slots-project",
+        "--status",
+        "--stop",
+        "--tri"
+      ],
+      "error": "mb: error: unrecognized arguments: --mb-invalid-option",
+      "keys": []
+    }
+  },
+  "http": {
+    "GET /api/addons foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/catalog foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/environment foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/launcher/v1/environment foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/launcher/v1/root foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/launcher/v1/shutdown foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/payload foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/preview-payload foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/root foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/shutdown foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/workspace foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/addons/enabled foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/addons/install foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/addons/load foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/addons/update foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/fields foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/physics/import foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/workspace foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/workspace/nodes foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/workspace/nodes/nif foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/workspace/ppb foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "POST /api/workspace/skeleton foreign": [
+      403,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /": [
+      200,
+      "text/html; charset=utf-8",
+      "NoneType"
+    ],
+    "GET /api/environment": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "candidates",
+        "catalogRoot",
+        "dataRoot",
+        "games",
+        "insideMo2",
+        "root"
+      ]
+    ],
+    "GET /api/launcher/v1/environment": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "candidates",
+        "catalogRoot",
+        "dataRoot",
+        "games",
+        "insideMo2",
+        "root"
+      ]
+    ],
+    "GET /api/root": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "meshes",
+        "root"
+      ]
+    ],
+    "GET /api/launcher/v1/root": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "meshes",
+        "root"
+      ]
+    ],
+    "GET /api/catalog": [
+      200,
+      "application/json; charset=utf-8",
+      "list"
+    ],
+    "GET /api/payload?index=0": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "colliderEditor",
+        "colliders",
+        "deltas",
+        "fileVisibility",
+        "fsmpMeshSource",
+        "fsmpReference",
+        "morphBinding",
+        "morphSource",
+        "morphs",
+        "names",
+        "otherPhysics",
+        "physics",
+        "physicsTexts",
+        "ppb",
+        "presets",
+        "server",
+        "settings",
+        "shapes",
+        "skeletonNodes",
+        "sliders",
+        "slots",
+        "source",
+        "strain",
+        "summary",
+        "targets",
+        "texts",
+        "view",
+        "workspace",
+        "workspaceModes"
+      ]
+    ],
+    "GET /api/workspace": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "colliders",
+        "envelopes",
+        "fileVisibility",
+        "physics",
+        "ppb",
+        "ppbText",
+        "text",
+        "workspace"
+      ]
+    ],
+    "GET /api/addons": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "addons",
+        "apiVersion",
+        "directory",
+        "discoveryErrors"
+      ]
+    ],
+    "GET /api/preview-payload?index=0": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "colliderEditor",
+        "colliders",
+        "deltas",
+        "fieldSource",
+        "fileVisibility",
+        "fsmpMeshSource",
+        "fsmpReference",
+        "morphBinding",
+        "morphSource",
+        "morphs",
+        "names",
+        "otherPhysics",
+        "physics",
+        "physicsTexts",
+        "ppb",
+        "presets",
+        "server",
+        "settings",
+        "shapes",
+        "skeletonNodes",
+        "sliders",
+        "slots",
+        "source",
+        "strain",
+        "summary",
+        "targets",
+        "texts",
+        "view",
+        "workspace",
+        "workspaceModes"
+      ]
+    ],
+    "GET /api/payload?index=bad": [
+      400,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/payload?index=99": [
+      404,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/launcher/v1/shutdown?pid=0": [
+      409,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/unknown": [
+      404,
+      "application/json; charset=utf-8",
+      [
+        "error"
+      ]
+    ],
+    "GET /api/shutdown": [
+      200,
+      "application/json; charset=utf-8",
+      [
+        "stopping",
+        "url"
+      ]
+    ]
+  },
+  "sdk": [
+    "exports.cancel",
+    "exports.prepare",
+    "exports.prepareZip",
+    "host.info",
+    "models.list",
+    "models.open",
+    "models.selection.subscribe",
+    "morphs.get",
+    "morphs.reset",
+    "morphs.set",
+    "preview.clear",
+    "preview.set",
+    "previews.capture",
+    "previews.close",
+    "previews.create",
+    "previews.fields.apply",
+    "previews.fields.get",
+    "previews.fields.getMany",
+    "previews.fields.recipe",
+    "previews.fields.reset",
+    "previews.geometry",
+    "previews.link",
+    "previews.list",
+    "previews.morphs.batch",
+    "previews.morphs.get",
+    "previews.morphs.reset",
+    "previews.morphs.set",
+    "previews.scene.get",
+    "previews.snapshot",
+    "previews.unlink",
+    "previews.view.get",
+    "previews.view.set",
+    "scene.geometry",
+    "scene.get",
+    "scene.skeleton",
+    "state.get",
+    "state.reset",
+    "state.set",
+    "view.get",
+    "view.set"
+  ],
+  "shortcuts": [
+    "host.info",
+    "morphs.get",
+    "morphs.reset",
+    "morphs.set",
+    "preview.clear",
+    "preview.set",
+    "previews.capture",
+    "previews.close",
+    "previews.create",
+    "previews.fields.apply",
+    "previews.fields.get",
+    "previews.fields.getMany",
+    "previews.fields.recipe",
+    "previews.fields.reset",
+    "previews.geometry",
+    "previews.link",
+    "previews.list",
+    "previews.morphs.batch",
+    "previews.morphs.get",
+    "previews.morphs.reset",
+    "previews.morphs.set",
+    "previews.scene.get",
+    "previews.snapshot",
+    "previews.unlink",
+    "previews.view.get",
+    "previews.view.set",
+    "scene.geometry",
+    "scene.get",
+    "scene.skeleton"
+  ],
+  "settings": {
+    "addonDirectory": "",
+    "addonFrameLoadTimeoutMs": 10000,
+    "addonStateMaxBytes": 65536,
+    "addonStateMaxDepth": 32,
+    "addonExportMaxBytes": 1048576,
+    "addonExportAuthorizeTimeoutMs": 8000,
+    "addonExportPendingTtlMs": 300000,
+    "addonExportUrlTtlMs": 60000,
+    "addonMaxPreviews": 4,
+    "addonPreviewLoadTimeoutMs": 8000,
+    "addonLimits": {
+      "maxArchiveBytes": 16777216,
+      "maxFiles": 256,
+      "maxFileBytes": 4194304,
+      "maxTotalBytes": 16777216,
+      "maxCompressionRatio": 200,
+      "maxManifestBytes": 65536
+    },
+    "visibilityGraphLimit": 100000,
+    "workspaceActionLimit": 4096,
+    "physicsMaxChars": 2000000,
+    "physicsMaxFields": 20000,
+    "workspaceRequestLimit": 12000000,
+    "editorStep": 0.1,
+    "editorHandleRadius": 2.0,
+    "editorPickPixels": 18,
+    "editorTempDirectory": "",
+    "language": "auto",
+    "pynifly": "",
+    "imageWidth": 900,
+    "imageHeight": 900,
+    "background": [
+      26,
+      28,
+      32
+    ],
+    "views": {
+      "front": [
+        0.0,
+        0.0
+      ],
+      "side": [
+        90.0,
+        0.0
+      ],
+      "back": [
+        180.0,
+        0.0
+      ],
+      "top": [
+        0.0,
+        80.0
+      ],
+      "below": [
+        0.0,
+        -60.0
+      ],
+      "quarter": [
+        40.0,
+        15.0
+      ]
+    },
+    "lightFollowCamera": true,
+    "lightCameraDirection": [
+      0.35,
+      0.45,
+      0.82
+    ],
+    "lightDirection": [
+      -0.4,
+      -0.7,
+      0.6
+    ],
+    "ambient": 0.35,
+    "diffuse": 0.65,
+    "fill": 0.15,
+    "shading": "smooth",
+    "catalogRoot": "",
+    "catalogSubdirs": [
+      "meshes"
+    ],
+    "serveHost": "127.0.0.1",
+    "servePort": 8767,
+    "launcherCliTimeoutMs": 30000,
+    "launcherHttpTimeoutMs": 30000,
+    "launcherStopWaitMs": 5000,
+    "launcherLogMaxChars": 200000,
+    "launcherWindowWidth": 760,
+    "launcherWindowHeight": 480,
+    "launcherWindowPollMs": 100,
+    "logLevel": "info",
+    "logFile": "morphbench.log",
+    "logFileLevel": "debug",
+    "contactRadius": 6.0,
+    "minContact": 0.02,
+    "focusPadding": 1.25,
+    "baseShape": "body",
+    "strainThreshold": 0.25,
+    "boneShareMin": 0.02,
+    "leftBehindMin": 0.35,
+    "boneMinVertices": 8,
+    "budgetResolution": 0.005,
+    "frtriEpsilon": 0.0,
+    "colliderSegments": 14,
+    "collidersFollowParts": true,
+    "chainEngines": {},
+    "smpMass": 0.5,
+    "smpMassTaper": 0.7,
+    "smpInertia": 200.0,
+    "smpLinearDamping": 0.6,
+    "smpAngularDamping": 0.6,
+    "smpFriction": 0.0,
+    "smpRollingFriction": 0.0,
+    "smpRestitution": 0.8,
+    "smpGravityFactor": 0.0,
+    "smpMarginMultiplier": 0.1,
+    "smpStaticLinks": 0,
+    "smpLinearLowerLimit": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "smpLinearUpperLimit": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "smpAngularLowerLimit": [
+      -0.1,
+      -0.15,
+      -0.1
+    ],
+    "smpAngularUpperLimit": [
+      0.1,
+      0.2,
+      0.2
+    ],
+    "smpLinearStiffness": [
+      250.0,
+      150.0,
+      150.0
+    ],
+    "smpAngularStiffness": [
+      250.0,
+      50.0,
+      50.0
+    ],
+    "smpConstraintLinearDamping": [
+      15.0,
+      15.0,
+      15.0
+    ],
+    "smpConstraintAngularDamping": [
+      15.0,
+      15.0,
+      15.0
+    ],
+    "smpAngularEquilibrium": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "smpMargin": 0.1,
+    "cbpcStiffness": 0.03,
+    "cbpcStiffness2": 0.01,
+    "cbpcDamping": 0.05,
+    "cbpcMaxOffset": 3.0,
+    "cbpcTimeTick": 15,
+    "cbpcTimeStep": 0.4,
+    "cbpcLinear": [
+      1.6,
+      1.0,
+      0.7
+    ],
+    "cbpcRotational": [
+      0.15,
+      0.0,
+      0.0
+    ],
+    "cbpcLinearRotation": [
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "cbpcSpreadForce": 0.0,
+    "cbpcCollisionFriction": 0.8,
+    "cbpcCollisionPenetration": 0.0,
+    "cbpcCollisionMultiplier": 1.0,
+    "cbpcCollisionMultiplierRot": 1.0,
+    "cbpcCollisionElastic": 1,
+    "cbpcCollisionOffset": 100.0,
+    "boundsMargin": 1.01,
+    "boundsTolerance": 0.01,
+    "boundsCornerCap": 12,
+    "skeletonFile": "skeleton.nif",
+    "colliderMinWeight": 0.5,
+    "colliderFitPercentile": 90.0,
+    "bundleSplit": "kmeans",
+    "bundleMinPoints": 12,
+    "colliderColour": [
+      90,
+      200,
+      255
+    ],
+    "colliderOpacity": 0.45,
+    "frameFill": 0.92,
+    "sliderRange": [
+      0.0,
+      1.0
+    ],
+    "sliderStep": 0.01,
+    "sliderPageSize": 64,
+    "orbitSensitivity": 0.4,
+    "wheelZoomRate": 0.0015,
+    "placementLimit": 256,
+    "placementVariantLimit": 256,
+    "placementRecipeLimit": 4096,
+    "placementRadius": 10.0,
+    "placementCoordinateLimit": 1000000.0,
+    "placementRotationTolerance": 0.0001,
+    "placementStep": 0.1,
+    "placementColour": [
+      255,
+      180,
+      70
+    ],
+    "placementAxisColours": {
+      "x": [
+        255,
+        80,
+        80
+      ],
+      "y": [
+        80,
+        230,
+        110
+      ],
+      "z": [
+        90,
+        140,
+        255
+      ],
+      "origin": [
+        255,
+        255,
+        255
+      ]
+    },
+    "placementOpacity": 0.4,
+    "placementMarkerFraction": 0.12
+  },
+  "tabs": {
+    "morphs": [
+      "sliders",
+      "display"
+    ],
+    "colliders": [
+      "edit",
+      "display"
+    ],
+    "physics": [
+      "configuration",
+      "ranges"
+    ],
+    "slots": [
+      "author",
+      "display"
+    ]
+  },
+  "available": [
+    "morphs",
+    "colliders",
+    "physics"
+  ],
+  "actions": {
+    "workspace_mode": [
+      1,
+      1
+    ],
+    "workspace_tab": [
+      1,
+      1
+    ],
+    "morph_restore": [
+      2,
+      2
+    ],
+    "respect_file_visibility": [
+      1,
+      2
+    ],
+    "physics_replace": [
+      1,
+      1
+    ],
+    "physics_set": [
+      2,
+      2
+    ],
+    "physics_weight": [
+      1,
+      1
+    ],
+    "ppb_replace": [
+      1,
+      1
+    ],
+    "ppb_set": [
+      2,
+      2
+    ],
+    "ppb_to_collider": [
+      3,
+      3
+    ],
+    "ppb_from_collider": [
+      3,
+      3
+    ],
+    "ppb_link": [
+      3,
+      3
+    ],
+    "ppb_unlink": [
+      0,
+      0
+    ],
+    "collider_select": [
+      1,
+      2
+    ],
+    "collider_set": [
+      3,
+      3
+    ],
+    "collider_translate": [
+      3,
+      3
+    ],
+    "collider_add": [
+      4,
+      4
+    ],
+    "collider_remove": [
+      1,
+      2
+    ],
+    "collider_reset": [
+      0,
+      0
+    ]
+  },
+  "invalidTabs": {
+    "morphs/sliders": "Invalid workspace tab.",
+    "morphs/display": "Invalid workspace tab.",
+    "colliders/edit": "Invalid workspace tab.",
+    "colliders/display": "Invalid workspace tab.",
+    "physics/configuration": "Invalid workspace tab.",
+    "physics/ranges": "Invalid workspace tab.",
+    "slots/author": "Invalid workspace tab.",
+    "slots/display": "Invalid workspace tab."
+  }
+}

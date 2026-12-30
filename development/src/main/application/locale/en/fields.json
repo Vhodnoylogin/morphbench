@@ -103,5 +103,7 @@
   "fields.buildExit": "BodySlide exited with code %(code)s",
   "fields.unexpectedFields": "Unexpected XYZ fields in the generated TRI",
   "fields.buildType": "Use a paired Skyrim mesh project with Build Morphs, without clamps, add-ons or inherited sliders",
-  "fields.buildOutputs": "Expected exactly the two weight NIFs and their shared TRI under the project output path"
+  "fields.buildOutputs": "Expected exactly the two weight NIFs and their shared TRI under the project output path",
+  "fields.buildBusy": "A BodySlide build is already running",
+  "fields.precision": "Choose source, bodyslide or trip precision in a BodySlide project"
 }

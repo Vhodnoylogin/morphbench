@@ -188,5 +188,10 @@
   "cli.warn.ragdollAbsent": "нет файла %(file)s: тела стоят на своих узлах, а игра ставит их на кости рэгдолла из такого файла - в игре капсулы могут сесть иначе; назовите файл ключом --hkx",
   "cli.warn.ragdollUnmatched": "в %(file)s нет кости рэгдолла для %(bones)s: они стоят на своих узлах",
   "cli.warn.ragdollUnreadable": "%(reason)s - тела стоят на своих узлах, а в игре могут сесть иначе",
-  "cli.yes": "да"
+  "cli.yes": "да",
+  "cli.err.fieldPreset": "Укажите пресет в виде ФАЙЛ.xml?ИМЯ. Для просмотра списка используйте --presets.",
+  "cli.opt.fields.preset": "точные ФАЙЛ.xml?ИМЯ из SliderPresets для просмотра и сборки",
+  "cli.opt.fields.presets": "показать пресеты в выбранных каталогах BodySlide",
+  "cli.opt.fields.buildzip": "собрать в фоне через BodySlide 6.2.0 и записать два проверенных NIF и общий TRI в новый локальный ZIP",
+  "cli.opt.fields.fieldprecision": "проверить поле OSD в исходной точности, после загрузки BodySlide или после округления в TRI"
 }

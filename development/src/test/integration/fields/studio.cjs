@@ -46,6 +46,9 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     await loc("roots").fill(test.library);
     await loc("scan").click();
     await page.waitForFunction(()=>document.querySelector("#fs-project").options.length>0);
+    if(test.builds){
+      await loc("preset").selectOption({label:test.preset});
+    }
     await loc("filter").fill(test.project);
     await loc("open").click();
     await wait();
@@ -92,6 +95,13 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
       await openProject();
       await loc("file").setInputFiles(path.join(test.output,"source.json"));await wait();
       await click("verify");
+      assert(await loc("download").isHidden());
+      await click("build");
+      assert(await loc("download").isVisible(),await loc("buildMsg").innerText());
+      assert.match(await loc("buildMsg").innerText(),/XYZ/);
+      await picture("body-slide");
+      await download("download","meshes.zip");
+      await loc("manual").locator("summary").click();
       for(const [i,nif] of test.builds.entries()) {
         await loc("nif").fill(nif);
         await loc("endpoint").selectOption(String(i*100));
@@ -157,6 +167,10 @@ const test = JSON.parse(fs.readFileSync(0,"utf8"));
     await click("apply");
     await click("combine");
     assert(await max()<.000002,"split did not reconstruct");
+    for(const mode of ["bodyslide","trip","source"]) {
+      await select("precision",mode);
+      assert(await max()<(mode==="source"?.000002:.0003),"unexpected split error "+mode);
+    }
     await loc("measureGroup").locator("summary").click();
     await click("cross");assert((await loc("cut").innerText()).includes("→"));
     await picture("split");

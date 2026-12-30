@@ -147,9 +147,17 @@ class TestBodySlide(unittest.TestCase):
                 return json.loads(output.getvalue())
 
         self.assertEqual(call(), [{"project": "NeverNude", "osp": "Body.osp"}])
+        self.preset('<SetSlider name="Width" size="both" value="25"/>')
+        self.assertEqual(call("--presets")[0]["file"], "Control.xml")
         call("--project", "NeverNude", fail=True)
         call("--recipe-out", "unused", fail=True)
         base.extend(["--osp", "Body.osp", "--project", "NeverNude"])
+        self.assertEqual(call("--preset", "Control.xml?Test")["preset"]["name"], "Test")
+        call("--presets", fail=True)
+        call("--preset", "Test", fail=True)
+        call("--field-precision", "trip", fail=True)
+        self.assertEqual(call("--field-precision", "trip", "--shape", "Cloth", "--morph", "Width")
+                         ["fieldPrecision"], "trip")
         edit = json.dumps(dict(op="split", shape="Cloth", morph="Width", inside="Near", outside="Far",
                                mask={"strokes": [{"points": [[0, 0, 0]], "radius": 2}]}))
         recipe, archive = self.root / "edit.json", self.root / "project.zip"
@@ -158,6 +166,8 @@ class TestBodySlide(unittest.TestCase):
         self.assertEqual(report["sources"]["targets"]["Cloth"], "Bra")
         self.assertEqual(report["changed"], [["Cloth", "Near"], ["Cloth", "Far"]])
         base.extend(["--recipe", str(recipe)])
+        call("--title", "Trial", "--package", str(archive), "--build-zip", str(archive), fail=True)
+        call("--title", "Trial", "--package", str(archive), "--build-zip", str(self.lib/"out.zip"), fail=True)
         call("--title", "Trial", "--package", str(archive), "--recipe-out", str(recipe), fail=True)
         call("--title", "Trial", "--package", str(archive), "--recipe-out", str(archive), fail=True)
         call("--combine", "Far", fail=True)
@@ -170,6 +180,60 @@ class TestBodySlide(unittest.TestCase):
         self.assertEqual(second["field"]["vertexCount"], 9)
         self.assertTrue(archive.is_file())
         self.assertEqual(second["sources"], report["sources"])
+
+    def test_field_precision_keeps_recipe_and_raw_delta_separate_from_compiler(self):
+        p = self.project()
+        delta = np.zeros((9, 3), dtype=np.float32)
+        delta[2] = [.00009, .0001, 2.]
+        p.editor.apply(dict(op="replace", shape="Cloth", morph="Width", indices=[2], deltas=delta[2].tolist()))
+        recipe = p.editor.recipe()
+        raw = p.preview("Cloth", "Width")["effective"]
+        np.testing.assert_array_equal(raw, delta)
+        loaded = p.preview("Cloth", "Width", precision="bodyslide")["effective"]
+        np.testing.assert_array_equal(loaded, osd.build_offsets(raw))
+        trip = p.preview("Cloth", "Width", precision="trip")["effective"]
+        np.testing.assert_array_equal(trip, osd.trip_offsets(loaded.astype("f")))
+        self.assertEqual(recipe, p.editor.recipe())
+        with self.assertRaises(ValueError):
+            p.preview("Cloth", "Width", precision="invalid")
+
+    def test_build_releases_viewer_lock_and_rejects_foreign_parameters(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from morphbench.gui.field_service import FieldService
+        service = FieldService(common.MorphBench(common.config(self.root)))
+        roots = [str(self.lib), str(self.second)]
+        self.preset('<SetSlider name="Width" size="big" value="45"/>')
+        listing = service.request(dict(op="catalog", roots=roots, presets=True))
+        request = dict(op="project", roots=roots, preset=listing["presets"][0], **listing["projects"][0])
+        with self.assertRaises(ValueError):
+            service.request({**request, "preset": {**request["preset"], "sha256": None}})
+        ws = service.request(request)
+        self.assertEqual(ws["preset"]["name"], "Test")
+        build = dict(op="build", id=ws["id"], recipe=ws["recipe"])
+        with self.assertRaises(ValueError):
+            service.request(dict(build, executable="other.exe"))
+        waiting, finish = Event(), Event()
+
+        def fake(project, *, read_guard):
+            self.assertFalse(read_guard.locked())
+            waiting.set()
+            self.assertTrue(finish.wait(5))
+            self.assertEqual(project.editor.recipe(), ws["recipe"])
+            return batch.BodySlideBuild({}, b"zip", ())
+
+        with (patch("morphbench.gui.field_service.build_project", fake),
+              ThreadPoolExecutor(max_workers=1) as worker):
+            result = worker.submit(service.request, build)
+            try:
+                self.assertTrue(waiting.wait(5))
+                with self.assertRaisesRegex(ValueError, "already running"):
+                    service.request(build)
+                self.assertEqual(service.request({"op": "close", "id": ws["id"]}), {})
+            finally:
+                finish.set()
+            self.assertEqual(result.result()["zip"], "emlw")
+        service.close()
 
     def test_field_workspace_zip_and_preview_keep_original_indices(self):
         from base64 import b64decode

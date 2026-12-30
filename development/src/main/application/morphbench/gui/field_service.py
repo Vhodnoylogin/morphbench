@@ -8,12 +8,14 @@ import json
 from pathlib import Path
 import re
 from secrets import token_urlsafe
+from threading import Lock
 
 import numpy as np
 
 from ..common.i18n import t
 from .. import MorphBench
 from ..morphs.bodyslide import Library
+from ..morphs.bodyslide_build import build_project
 from ..morphs.comparison import FieldComparison
 from ..morphs.field_geometry import keys
 from ..morphs.fields import name
@@ -117,11 +119,14 @@ class FieldWorkspace:
 
     def handle(self, body):
         common = ("op", "id", "recipe")
-        if body["op"] in ("package", "verify"):
+        if body["op"] in ("package", "verify", "build"):
             if not self.project:
                 raise ValueError(t("fields.openProject"))
             project = copy(self.project)
             project.editor = self._editor(body["recipe"])
+            if body["op"] == "build":
+                keys(body, common)
+                return project
             if body["op"] == "verify":
                 keys(body, (*common, "weight", "nif"))
                 path = Path(body["nif"]) if isinstance(body["nif"], str) else None
@@ -138,7 +143,7 @@ class FieldWorkspace:
         if body["op"] != "preview":
             raise ValueError(t("fields.request"))
         keys(body, (*common, "shape", "morph", "weight", "amount", "mask"),
-             ("section", "reference", "combine"))
+             ("section", "reference", "combine", "precision"))
         editor = self._editor(body["recipe"])
         weight = body["weight"]
         shape, key = name(body["shape"]), name(body["morph"])
@@ -152,6 +157,7 @@ class FieldWorkspace:
             pair = self.compare.preview(
                 s, key, weight=weight, editor=editor, amount=body["amount"], reference=body.get("reference"),
                 combine=body.get("combine"), related=s != shape, protection="joins",
+                precision=body.get("precision", "source"),
                 section=body.get("section"), contours=contours)
             before, after = pair["before"], pair["after"]
             part.update(before=_float(before), after=_float(after))
@@ -166,17 +172,52 @@ class FieldWorkspace:
 class FieldService:
     """Bound the number of native model snapshots retained by abandoned browser tabs."""
 
-    def __init__(self, bench):
+    def __init__(self, bench, lock=None):
         self.bench = bench
         self.sessions = OrderedDict()
+        self.lock = lock or Lock()
+        self._building = Lock()
+        self._closed = False
 
     def request(self, body):
+        with self.lock:
+            if self._closed:
+                raise ValueError(t("fields.expired"))
+            result = self._request(body)
+            if body["op"] != "build":
+                return result
+            if not self._building.acquire(blocking=False):
+                raise ValueError(t("fields.buildBusy"))
+        # The request owns an immutable editor fork. Reacquire the viewer lock
+        # only for native readback. Other tabs can work during the external build.
+        try:
+            job = build_project(result, read_guard=self.lock)
+            return {"report": job.report, "zip": b64encode(job.archive).decode("ascii")}
+        finally:
+            self._building.release()
+
+    def close(self):
+        with self.lock:
+            self._closed = True
+            self.sessions.clear()
+        # Never abandon a private build directory when the launcher closes.
+        with self._building:
+            pass
+
+    def _request(self, body):
         if not isinstance(body, dict):
             raise ValueError(t("fields.expected"))
         op = body.get("op")
         if op == "catalog":
-            keys(body, ("op", "roots"))
-            return {"projects": Library(_roots(body), self.bench.env).catalog()}
+            keys(body, ("op", "roots"), ("presets",))
+            library = Library(_roots(body), self.bench.env)
+            result = {"projects": library.catalog()}
+            if body.get("presets") is True:
+                try:
+                    result["presets"] = library.presets()
+                except (OSError, ValueError) as error:
+                    result["presetWarning"] = str(error)
+            return result
         if op in ("built", "project"):
             project = None
             if op == "built":
@@ -184,10 +225,17 @@ class FieldService:
                 if not body["source"] or body["source"] != self.bench.morph_source():
                     raise ValueError(t("fields.selection"))
             else:
-                keys(body, ("op", "roots", "osp", "project"))
-                project = self.bench.bodyslide(_roots(body), body["osp"], body["project"])
+                keys(body, ("op", "roots", "osp", "project"), ("preset",))
+                preset = body.get("preset")
+                if preset is not None:
+                    keys(preset, ("file", "name", "sha256"), ("set",))
+                    if not isinstance(preset["sha256"], str):
+                        raise ValueError(t("fields.presetFile"))
+                project = self.bench.bodyslide(_roots(body), body["osp"], body["project"], preset=preset)
             item = FieldWorkspace(self.bench, project)
             answer = item.describe()
+            if project:
+                answer["preset"] = project.preset
             token = token_urlsafe(24)
             self.sessions[token] = item
             if len(self.sessions) > 4:

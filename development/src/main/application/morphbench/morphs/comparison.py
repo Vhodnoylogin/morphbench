@@ -6,7 +6,7 @@ from copy import copy
 import numpy as np
 
 from ..common.i18n import t
-from .osd import build_offsets
+from .osd import build_offsets, trip_offsets
 from .field_geometry import FieldMesh, number
 from .fields import dense, name
 
@@ -39,7 +39,23 @@ class FieldComparison:
             self._meshes[slot] = mesh
         return self._meshes[slot]
 
-    def preview(self, shape, morph, *, weight=None, amount=1., reference=None, combine=None,
+    def _offsets(self, field, shape, weight, precision):
+        """Model precision loss separately per slider, before combining a pair."""
+        if precision == "source":
+            return field
+        if not self.project or precision not in ("bodyslide", "trip"):
+            raise ValueError(t("fields.precision"))
+        values = build_offsets(field)
+        if precision == "bodyslide":
+            return values
+        kept = self._visible.get((shape, weight))
+        if kept is None:
+            return trip_offsets(values)
+        output = np.zeros_like(values)
+        output[kept] = trip_offsets(values[kept])
+        return output
+
+    def preview(self, shape, morph, *, weight=None, amount=1., reference=None, combine=None, precision="source",
                 protection="boundary", section=None, editor=None, related=False, contours=None):
         """Evaluate a selected shape or one of its clothing layers with the same settings."""
         editor = editor or self.original
@@ -60,13 +76,12 @@ class FieldComparison:
         mesh = self.mesh(shape, weight)
         source = editor.base[shape].get(ref)
         before_field = dense(source, len(mesh.points)) if source is not None else np.zeros_like(mesh.points)
-        if self.project:
-            before_field = build_offsets(before_field)
+        before_field = self._offsets(before_field, shape, weight, precision)
         after_field = np.zeros_like(mesh.points)
         for key in selected:
             if editor._lookup(shape, key) is not None:
                 field = editor.delta(shape, key)
-                after_field += build_offsets(field) if self.project else field
+                after_field += self._offsets(field, shape, weight, precision)
         left = right = mesh.points
         if self.project:
             working = copy(self.project)

@@ -188,5 +188,10 @@
   "cli.warn.ragdollAbsent": "there is no %(file)s: the bodies stand on their nodes, while the game stands them on the bones of the ragdoll such a file holds - in the game the capsules may sit differently; name the file with --hkx",
   "cli.warn.ragdollUnmatched": "%(file)s has no ragdoll bone for %(bones)s: these stand on their nodes",
   "cli.warn.ragdollUnreadable": "%(reason)s - the bodies stand on their nodes, and in the game they may sit differently",
-  "cli.yes": "yes"
+  "cli.yes": "yes",
+  "cli.err.fieldPreset": "Select a preset as FILE.xml?NAME. List choices with --presets.",
+  "cli.opt.fields.preset": "exact FILE.xml?NAME under SliderPresets for both preview and build",
+  "cli.opt.fields.presets": "list SliderPresets in active BodySlide roots",
+  "cli.opt.fields.buildzip": "run BodySlide 6.2.0 privately and write both verified NIFs and their TRI to a new local ZIP",
+  "cli.opt.fields.fieldprecision": "test the selected OSD field at source, after BodySlide loading or after TRI quantization"
 }

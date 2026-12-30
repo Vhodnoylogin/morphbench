@@ -103,5 +103,7 @@
   "fields.buildExit": "BodySlide завершился с кодом %(code)s",
   "fields.unexpectedFields": "В собранном TRI обнаружены непредусмотренные поля XYZ",
   "fields.buildType": "Выберите парный проект Skyrim с поддержкой Build Morphs без ограничителей, дополнений и унаследованных ползунков",
-  "fields.buildOutputs": "В папке вывода проекта должны быть ровно два NIF для весов 0 и 100 и общий TRI"
+  "fields.buildOutputs": "В папке вывода проекта должны быть ровно два NIF для весов 0 и 100 и общий TRI",
+  "fields.buildBusy": "Сборка BodySlide уже выполняется",
+  "fields.precision": "Выберите точность source, bodyslide или trip в проекте BodySlide"
 }

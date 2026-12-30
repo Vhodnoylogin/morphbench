@@ -1,6 +1,7 @@
 """Private BodySlide 6.2 builds for local use. Only publish files after readback."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -103,7 +104,7 @@ def _readback(project, root, expected):
     return BodySlideBuild(report, zip_files(files), project.roots)
 
 
-def build_project(project):
+def build_project(project, *, read_guard=None):
     expected = _outputs(project)
     project.check_sources()
     parent = project.cfg["editorTempDirectory"] if project.cfg else None
@@ -111,4 +112,5 @@ def build_project(project):
         folder, output = tool.stage_tool(project._library, Path(temp).resolve())
         _stage_project(project, folder)
         tool.run(folder, output, project.preset)
-        return _readback(project, output, expected)
+        with read_guard if read_guard is not None else nullcontext():
+            return _readback(project, output, expected)

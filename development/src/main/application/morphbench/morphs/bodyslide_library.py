@@ -49,10 +49,15 @@ def zip_files(files, prefix=""):
     return stream.getvalue()
 
 
-def export_zip(roots, path, data):
+def zip_target(roots, path):
     target = Path(path).resolve()
     if target.suffix.lower() != ".zip" or any(target.is_relative_to(root) for root in roots):
         raise ValueError(t("fields.outside"))
+    return target
+
+
+def export_zip(roots, path, data):
+    target = zip_target(roots, path)
     with target.open("xb") as stream:
         stream.write(data)
     return target

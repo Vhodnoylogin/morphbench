@@ -183,26 +183,33 @@ def cmd_fields(args) -> int:
     from morphbench.morphs.fields import read_recipe
     project = None
     measurement = any((args.shape, args.morph, args.reference, args.combine, args.section, args.sparse,
-                       args.amount is not None))
+                       args.amount is not None, args.field_precision))
     if measurement and not (args.shape and args.morph):
         raise ValueError(t("cli.err.fieldsSelection"))
     if bool(args.package) != bool(args.title):
         raise ValueError(t("cli.err.fieldsOutputs"))
     weight = 100 if args.weight is None else args.weight
+    uses_project = any((args.osp, args.project, args.preset, args.package, args.build_zip, args.field_precision,
+                        args.check_build, args.weight is not None))
     if args.body_slide:
         if args.nif or args.tri or args.skeleton or args.hkx:
             raise ValueError(t("cli.err.fieldsSource"))
         bench = MorphBench()
-        if not (args.osp or args.project or args.action or args.recipe or args.package or args.check_build
-                or args.recipe_out or measurement or args.weight is not None):
+        if not (uses_project or args.action or args.recipe or args.recipe_out or measurement):
             from morphbench.morphs.bodyslide import Library
-            return _out(args, Library(args.body_slide, bench.env).catalog())
-        if not (args.osp and args.project):
+            library = Library(args.body_slide, bench.env)
+            return _out(args, library.presets() if args.presets else library.catalog())
+        if args.presets or not (args.osp and args.project):
             raise ValueError(t("cli.err.fieldsSource"))
         project = bench.bodyslide(args.body_slide, args.osp, args.project)
+        if args.preset:
+            filename, sep, title = args.preset.partition("?")
+            if not sep:
+                raise ValueError(t("cli.err.fieldPreset"))
+            project = project.with_preset(filename, title)
         editor = project.editor
     else:
-        if args.osp or args.project or args.package or args.title or args.check_build or args.weight is not None:
+        if uses_project or args.presets:
             raise ValueError(t("cli.err.fieldsSource"))
         editor = _bench(args).field_editor()
     if args.recipe:
@@ -211,25 +218,38 @@ def cmd_fields(args) -> int:
         editor.apply(read_recipe(action))
     report = {**editor.identity, "fields": {s: editor.names(s) for s in editor.meshes},
               "changed": list(editor.changed)}
+    if args.preset:
+        report["preset"] = project.preset
     if measurement:
         preview = project.preview if project else editor.preview
+        options = {"precision": args.field_precision} if args.field_precision else {}
         report["metrics"] = preview(
             args.shape, args.morph, amount=1. if args.amount is None else args.amount,
             reference=args.reference, combine=args.combine, weight=weight if project else None, protection="joins",
-            section=read_recipe(args.section) if args.section else None)["metrics"]
+            section=read_recipe(args.section) if args.section else None, **options)["metrics"]
+        if options:
+            report["fieldPrecision"] = args.field_precision
         if args.sparse:
             report["field"] = editor.get(args.shape, args.morph)
     if args.check_build:
         bench.open(args.check_build, skeleton="")
         report["build"] = project.compare_trip(bench, weight)
-    # Preflight both outputs before creating either one. Keep exclusive writes
-    # as well, since a different process can still create a file after this check.
-    outputs = [Path(p) for p in (args.package, args.recipe_out) if p]
+    outputs = [Path(p) for p in (args.package, args.recipe_out, args.build_zip) if p]
     if len({p.resolve() for p in outputs}) != len(outputs) or any(
             os.path.lexists(p) or not p.parent.is_dir() for p in outputs):
         raise ValueError(t("cli.err.fieldsOutputs"))
-    if args.package:
-        report["package"] = str(project.export(args.title, args.package))
+    if args.package or args.build_zip:
+        from morphbench.morphs.bodyslide_library import export_zip, zip_target
+        for path in (args.package, args.build_zip):
+            if path:
+                zip_target(project.roots, path)
+        overlay = project.archive(args.title) if args.package else None
+        if args.build_zip:
+            build = project.build()
+            report["batch"] = build.report
+            report["buildZip"] = str(build.export(args.build_zip))
+        if overlay:
+            report["package"] = str(export_zip(project.roots, args.package, overlay))
     if args.recipe_out:
         editor.check_files()
         content = _json_document(editor.recipe())
@@ -970,7 +990,9 @@ COMMANDS = (
     _command("morphs", cmd_morphs, args=(Arg("--morph"), Arg("--shape"))),
     _command("fields", cmd_fields, mesh=MESH_OPTIONAL, args=(
         Arg("--body-slide", action="append", default=[], help_key="cli.opt.fields.bodyslide"),
-        *_options("fields", "osp", "project", "package", "title", "check-build"),
+        *_options("fields", "osp", "project", "preset", "package", "title", "check-build", "build-zip"),
+        Arg("--presets", action="store_true", help_key="cli.opt.fields.presets"),
+        Arg("--field-precision", choices=("source", "bodyslide", "trip"), help_key="cli.opt.fields.fieldprecision"),
         Arg("--weight", type=int, choices=(0, 100), help_key="cli.opt.fields.weight"),
         Arg("--shape"), Arg("--morph"), *_options("fields", "reference", "combine", "recipe", "recipe-out", "section"),
         Arg("--amount", type=float, help_key="cli.opt.fields.amount"),

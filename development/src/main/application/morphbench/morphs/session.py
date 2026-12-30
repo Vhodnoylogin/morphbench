@@ -12,10 +12,13 @@ from . import SliderState, _unordered_names
 
 
 class MorphSession:
-    def bodyslide(self, roots, osp, project):
+    def bodyslide(self, roots, osp, project, *, preset=None):
         """Read a named OSP set from the supplied roots in priority order."""
         from .bodyslide import Library
-        return Library(roots, self.env).open(osp, project, self.cfg)
+        opened = Library(roots, self.env).open(osp, project, self.cfg)
+        if preset is not None:
+            opened = opened.with_preset(preset["file"], preset["name"], sha256=preset.get("sha256"))
+        return opened
 
     def field_editor(self):
         """Start an isolated edit on the built NIF/TRI, never an OSD project."""

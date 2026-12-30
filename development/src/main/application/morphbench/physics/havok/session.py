@@ -6,6 +6,7 @@ import copy
 import numpy as np
 
 from . import CapsuleIndexError, ColliderSet
+from .capsule import project_capsules
 from ...common.i18n import t
 from .ragdoll import RagdollMap
 from ...workspace import workspace_edit
@@ -77,7 +78,7 @@ class HavokSession:
         for bone in self.collider_bones(needle):
             body = self.rig.body(bone)
             frame = self.rig.projection_frame(bone)
-            caps = [] if frame is None else [c.transformed(frame) for c in body.capsules]
+            caps = () if frame is None else project_capsules(body.capsules, frame)
             out.append({"bone": bone, "kind": body.kind, "physics": body.physics,
                         "ragdoll": self.rig.departure(bone),
                         "capsules": [c.as_dict() for c in caps]})

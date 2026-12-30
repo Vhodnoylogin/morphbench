@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 import common
-from morphbench.common.mesh import indexed_rows, triangle_edges, triangle_key
+from morphbench.common.mesh import indexed_rows, nearest_batches, triangle_edges, triangle_key
 from morphbench.morphs.field_geometry import FieldMesh
 
 
@@ -32,6 +32,21 @@ class TestSkinWeights(unittest.TestCase):
 
 
 class TestTopology(unittest.TestCase):
+    def test_batches_keep_first_nearest_even_for_float32_ties(self):
+        rng = np.random.default_rng(413)
+        points = rng.normal(size=(2407, 3)).astype(np.float32)
+        centres = rng.normal(size=(73, 3)).astype(np.float32)
+        centres[0] = centres[1]
+        points[::25] = centres[1]
+        reference = np.sum((points[:, None] - centres) ** 2, axis=2)
+        for squared in (False, True):
+            expected = reference if squared else np.sqrt(reference)
+            batches = list(nearest_batches(points, centres, squared=squared))
+            self.assertGreater(len(batches), 1)
+            for rows, indices, best in batches:
+                np.testing.assert_array_equal(indices, expected[rows].argmin(axis=1))
+                np.testing.assert_array_equal(best, expected[rows].min(axis=1))
+
     def test_counts_match_all_non_loop_occurrences(self):
         rng = np.random.default_rng(790)
         for dtype in (np.int16, np.uint16, np.int64, np.uint64):

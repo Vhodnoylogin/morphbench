@@ -4,6 +4,29 @@ from __future__ import annotations
 import numpy as np
 
 
+def xyz_rows(points, dtype=np.float32):
+    """Interpret a flat or grouped stream of numeric triples."""
+    return np.asarray(points, dtype=dtype).reshape(-1, 3)
+
+
+def nearest_batches(points, targets, *, squared=False):
+    """Yield nearest rows in order with a bounded scratch matrix.
+
+    K-means compares squared distances. Skin contact rounds to float32 lengths
+    before tie breaking. Both prefer the first equally close target.
+    """
+    x, y, z = np.ascontiguousarray(targets.T)
+    batch = max(1, 65536 // len(targets))
+    for start in range(0, len(points), batch):
+        rows = slice(start, start + batch)
+        u, v, w = points[rows].T[:, :, None]
+        d = (u - x)**2 + (v - y)**2 + (w - z)**2
+        if not squared:
+            np.sqrt(d, out=d)
+        ids = d.argmin(axis=1)
+        yield rows, ids, d[np.arange(len(ids)), ids]
+
+
 def vertex_rows(vertices: np.ndarray, indices: np.ndarray) -> np.ndarray:
     """Gather signed file indices quickly and preserve NumPy indexing for other inputs."""
     return vertices.take(indices, axis=0) if indices.dtype.kind == "i" else vertices[indices]
@@ -36,7 +59,7 @@ def indexed_rows(rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def triangle_key(triangles, *, oriented=False):
     """Ignore face order. Only the FRTRI association also ignores winding."""
-    faces = np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
+    faces = xyz_rows(triangles, np.int64)
     if oriented:
         order = (faces.argmin(axis=1)[:, None] + np.arange(3)) % 3
         ordered = np.take_along_axis(faces, order, axis=1)
@@ -68,10 +91,10 @@ def triangle_edges(tris: np.ndarray, *, counts=False):
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
     """The normal at every vertex: the sum of the normals of the adjoining triangles, each
     weighted by its area, brought to unit length. A vertex with no triangles points up."""
-    v = np.asarray(verts, dtype=np.float32).reshape(-1, 3)
+    v = xyz_rows(verts)
     out = np.zeros_like(v)
     if tris is not None and len(tris):
-        faces = np.asarray(tris, dtype=np.int32).reshape(-1, 3)
+        faces = xyz_rows(tris, np.int32)
         a, b, c = v[faces[:, 0]], v[faces[:, 1]], v[faces[:, 2]]
         face = np.cross(b - a, c - a)          # length is twice the area: the weight comes free
         for k in range(3):
@@ -86,7 +109,7 @@ def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
 def sphere_of(points: np.ndarray) -> tuple[np.ndarray, float]:
     """The centre and the radius of a sphere around a cloud of points: the middle of the
     extent and the greatest distance to it. An empty cloud gives zero at the origin."""
-    pts = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+    pts = xyz_rows(points)
     if pts.shape[0] == 0:
         return np.zeros(3, dtype=np.float32), 0.0
     centre = 0.5 * (pts.min(axis=0) + pts.max(axis=0))

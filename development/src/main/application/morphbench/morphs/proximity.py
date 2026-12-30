@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..common.mesh import vertex_groups
+from ..common.mesh import nearest_batches, vertex_groups, xyz_rows
 
 
 class Proximity:
@@ -18,15 +18,12 @@ class Proximity:
 
     _OFFSETS = np.array([(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
                          for dz in (-1, 0, 1)], dtype=np.int64)
-    # Limit temporary arrays for the 27 neighbouring cells and for dense distance tables.
+    # Limit temporary arrays for the 27 neighbouring cells.
     _CELL_BATCH = 16
-    _PAIR_BATCH = 65536
 
     def __init__(self, follower_verts: np.ndarray, base_verts: np.ndarray, radius: float):
         self.radius = float(radius)
-        self.nearest, self.distance = self._build(
-            np.asarray(follower_verts, dtype=np.float32).reshape(-1, 3),
-            np.asarray(base_verts, dtype=np.float32).reshape(-1, 3), self.radius)
+        self.nearest, self.distance = self._build(xyz_rows(follower_verts), xyz_rows(base_verts), self.radius)
 
     @staticmethod
     def _keys(cells: np.ndarray) -> np.ndarray:
@@ -65,15 +62,9 @@ class Proximity:
         for a, b, cand in zip(bounds[:-1], bounds[1:], candidates):
             if cand is None:
                 continue
-            x, y, z = np.ascontiguousarray(bv[cand].T)
-            batch = max(1, cls._PAIR_BATCH // len(cand))
-            for start in range(a, b, batch):
-                members = order[start:min(start + batch, b)]
-                u, v, w = fv[members].T[:, :, None]
-                # Round to Float32 distances before choosing the first tied candidate.
-                d = np.sqrt((u - x)**2 + (v - y)**2 + (w - z)**2)
-                j = d.argmin(axis=1)
-                best = d[np.arange(len(members)), j]
+            rows = order[a:b]
+            for chunk, j, best in nearest_batches(fv[rows], bv[cand]):
+                members = rows[chunk]
                 ok = best <= radius
                 nearest[members[ok]] = cand[j[ok]]
                 dist[members[ok]] = best[ok]

@@ -11,7 +11,7 @@ import numpy as np
 
 from .bounds import Sphere
 from .bone import Bone
-from .mesh import sphere_of, vertex_normals
+from .mesh import sphere_of, vertex_normals, xyz_rows
 from .rest_node import MeshRestNode, _mesh_rest_nodes
 from .shape import Shape
 from ..config import Config
@@ -279,10 +279,9 @@ class BodyModel:
             fsmp_bindings = _read_fsmp_bindings(nif, pynifly, graph, graph_limit)
             body_tri_bindings = _read_string_bindings(nif, pynifly, graph, graph_limit, BODY_TRI_KEY)
             for s in nif.shapes:
-                verts = np.asarray(s.verts, dtype=np.float32).reshape(-1, 3)
-                tris = np.asarray(s.tris, dtype=np.int32).reshape(-1, 3)
-                normals = (np.asarray(s.normals, dtype=np.float32).reshape(-1, 3)
-                           if s.normals else None)
+                verts = xyz_rows(s.verts)
+                tris = xyz_rows(s.tris, np.int32)
+                normals = xyz_rows(s.normals) if s.normals else None
                 uvs = texture_coordinates(s)
                 skin_bones = _skin_bones(s, graph)
                 if skin_bones:

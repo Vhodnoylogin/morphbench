@@ -112,6 +112,15 @@
           "targetVersion": "0.15.0",
           "targetGameVersions": ["Skyrim VR 1.4.15.0"],
           "completedOn": ""
+        },
+        {
+          "id": "MB-014",
+          "goal": "Подготовить MorphBench к Opt In в Nexus Mods Donation Points. Сверить права и условия распространения всех компонентов и материалов страницы, устранить пробелы в разрешениях, атрибуции и поставке исходников. Зафиксировать результат для точных архивов Nexus отдельно от включения участия владельцем.",
+          "createdOn": "2026-12-31",
+          "targetVersion": "0.15.0",
+          "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+          "completedOn": "",
+          "evidence": "development/docs/nexus-opt-in.ru.md — предварительная проверка трёх архивов 0.14.0. Сверка окончательной поставки 0.15.0 и текущей страницы открыта."
         }
       ]
     }

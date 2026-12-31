@@ -172,3 +172,9 @@ Repeat `--addon plugin.zip` on `serve` to load local packages in memory for
 one session. Each browser frame uses a generation-bound URL derived from
 the ZIP digest. Only declared browser asset types are accepted. Files are
 served from memory with a per-package sandbox policy.
+
+The browser installs ZIPs disabled and activates them in a separate request.
+Disable a plugin before updating it. Restart to reload the stored selection.
+The default store is plugins next to the executable. Use --addon-store DIR
+on serve for an isolated registry. native-state.json pins full ZIP hashes.
+Updates retain previous packages and do not import Python registry settings.

@@ -25,7 +25,7 @@ if(miniz_changes OR NOT miniz_rev STREQUAL "77d0dce8627735138c51770d1799a1ef48f2
   message(FATAL_ERROR "Expected clean miniz 3.1.2")
 endif()
 add_subdirectory("${MB_DEPS}/miniz" miniz EXCLUDE_FROM_ALL)
-add_library(mb_scene scene.cpp addon.cpp viewer.cpp png.cpp loopback.cpp workspace.cpp document.cpp catalog.cpp slots.cpp body_view.cpp havok.cpp files.cpp commands.cpp export_cbpc.cpp export_fsmp.cpp fsmp_xml.cpp config_fields.cpp limits.cpp cbpc.cpp physics_frames.cpp nif_edit.cpp pack.cpp rig.cpp trip.cpp tri_patch.cpp deform.cpp analysis.cpp)
+add_library(mb_scene scene.cpp addon.cpp addon_store.cpp viewer.cpp png.cpp loopback.cpp workspace.cpp document.cpp catalog.cpp slots.cpp body_view.cpp havok.cpp files.cpp commands.cpp export_cbpc.cpp export_fsmp.cpp fsmp_xml.cpp config_fields.cpp limits.cpp cbpc.cpp physics_frames.cpp nif_edit.cpp pack.cpp rig.cpp trip.cpp tri_patch.cpp deform.cpp analysis.cpp)
 target_link_libraries(mb_scene PUBLIC nifly miniz bcrypt crypt32 xmllite shlwapi windowscodecs ole32 ws2_32)
 target_compile_features(mb_scene PUBLIC cxx_std_20)
 target_include_directories(mb_scene PUBLIC "${MB_DEPS}")

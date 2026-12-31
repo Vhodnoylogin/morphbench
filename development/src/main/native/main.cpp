@@ -14,6 +14,7 @@ int usage() {
                  "       Morphbench fsmp-frames skeleton.nif skeleton.hkx joints.json|source.xml [--mesh body.nif] [--out new.json]\n"
                  "       Morphbench havok skeleton.nif [--hkx skeleton.hkx] [--out new.json]\n"
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
+                 "       Morphbench export-ppb skeleton.nif --bone name --out new.txt\n"
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
@@ -84,6 +85,13 @@ int wmain(int argc, wchar_t** argv) {
             auto data=mb::payload(assets,mb::Model{"",argv[2],tri,skeleton,slots,mapping});
             if(out.empty()) return (std::cout<<data.dump()<<std::endl)?0:1;
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
+            return 0;
+        }
+        if(cmd==L"export-ppb") {
+            if(argc!=7 || std::wstring_view(argv[3])!=L"--bone" || std::wstring_view(argv[5])!=L"--out") return usage();
+            auto name=std::filesystem::path(argv[4]).u8string();
+            mb::write_new(argv[6],mb::ppb_source(mb::inspect_scene(argv[2],false,true),
+                std::string(name.begin(),name.end())));
             return 0;
         }
         if (cmd==L"export-fsmp" || cmd==L"export-cbpc") {

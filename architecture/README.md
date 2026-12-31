@@ -1,5 +1,8 @@
 # Morphbench architecture and provenance
 
+See the [native module plan](native-modules.md) for the C++ package layout,
+responsibilities and dependency direction.
+
 The [product graph](graph/graph-snapshot.json) and [change fragments](graph/fragments/)
 are the original JSON from Morphbench commit `64307d637ba13598a3d4b8009132aca754f83a90`,
 formerly `docs/development/graph-snapshot.json` and `docs/development/graph/`.

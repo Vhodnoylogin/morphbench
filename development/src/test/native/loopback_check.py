@@ -38,16 +38,52 @@ with TemporaryDirectory(dir=exe.parent) as tmp:
         page = json.loads(html.split('id="mb-data"', 1)[1].split(">", 1)[1].split("</script>", 1)[0])
         assert page == json.loads(request("/api/payload"))
         assert "ArmsFore" in page["morphs"] and len(page["morphs"]) == 124
-        def export(recipe, status=200, origin=None):
+        def export(recipe, status=200, origin=None, path="/api/workspace/skeleton"):
             conn = http.client.HTTPConnection(url.netloc, timeout=8)
             try:
-                conn.request("POST", "/api/workspace/skeleton", body=json.dumps(recipe),
+                conn.request("POST", path, body=json.dumps(recipe),
                              headers={"Origin": origin or "http://"+url.netloc, "Content-Type": "application/json"})
                 res = conn.getresponse()
                 assert res.status == status, res.status
                 return res.read()
             finally:
                 conn.close()
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"main/application"))
+        from morphbench.physics.document import parse_document
+        endpoint = "/api/physics/import"
+        for kind, source_text in [
+            ("cbpc", "# \u0416\U0001f40d\r\n[NPC Pelvis [Pelv]]\n1,2,3,4 & 2,3,4,5 | 1,2,3,5 & 2,3,4,6\n"),
+            ("fsmp", "<system><!-- \u0416\U0001f40d --><bone name='A'><mass>2.15</mass></bone></system>"),
+        ]:
+            doc = json.loads(export(dict(kind=kind, text=source_text), path=endpoint))["document"]
+            ref = parse_document(kind, source_text)
+            assert doc["text"] == source_text and len(doc["fields"]) == len(ref["fields"]) > 0
+            for f, g in zip(doc["fields"], ref["fields"]):
+                for key in ("start","end","value","line","id"):
+                    assert f[key] == g[key], (key,f,g)
+            if kind == "cbpc":
+                assert doc["records"][0]["geometry"] == ref["records"][0]["geometry"]
+        paths = list((mo/"mo2 se test/mods/CLAW Physics - FSMP Motion").rglob("*.xml"))
+        for edition in ("se","vr"):
+            paths.extend((mo/f"mo2 {edition} test/mods/CBPC - Physics with Collisions").rglob("*CollisionConfig*.txt"))
+        assert len(paths) >= 7
+        for path in paths:
+            kind = "fsmp" if path.suffix == ".xml" else "cbpc"
+            text = path.read_bytes().decode("utf8")
+            doc = json.loads(export(dict(kind=kind, text=text), path=endpoint))["document"]
+            ref = parse_document(kind, text)
+            expected = [r for r in ref["records"] if r["type"] in ("contact","limits")]
+            assert len(expected) == len(doc["records"]), (path.name,len(expected),len(doc["records"]))
+            for left,right in zip(expected,doc["records"]):
+                keys = ("node","shape","geometry","contact_context") if kind=="cbpc" else (
+                    "body_a","body_b","linear","angular","frame","frame_supported","range_supported",
+                    "linear_stiffness_fields","angular_equilibrium_fields")
+                for key in keys:
+                    assert left[key]==right[key], (path.name,key,left[key],right[key])
+            print(path.name,len(expected))
+        export(dict(kind="fsmp", text="<!DOCTYPE system><system/>"), 422, path=endpoint)
+        export(dict(kind="cbpc", text="", sourceName="../bad"), 422, path=endpoint)
 
         recipe = dict(format="morphbench-workspace", version=1, source=page["source"], actions=[])
         assert export(recipe) == skel.read_bytes()

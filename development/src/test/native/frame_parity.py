@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory(dir=exe.parent) as tmp:
 
 # Conditional attachment requires the real mesh binding and a direct root-parent-child path.
 
-from morphbench.common.model import BodyModel
+from morphbench import MorphBench
 fixture=mo/"mo2 se test/mods/test_CLAW_0130_RC4_Stock_FSMP_NoAVX"
 wolf=mods/"XP32 Maximum Skeleton Special Extended/meshes/actors/werewolfbeast/character assets"
 nif=wolf/"skeleton.nif"
@@ -146,7 +146,25 @@ for sex,file,expected in (("female","CLAWAnatomyFemale.xml",4),("male","CLAWAbdo
     result=run("fsmp-frames",nif,hkx,path,"--mesh",mesh)
     baseline=run("fsmp-frames",nif,hkx,path)
     assert result["frames"]==baseline["frames"]
-    model=BodyModel.from_nif(mesh)
+    bench=MorphBench()
+    bench.open(mesh,skeleton=nif)
+    model=bench.model
+    payload=run("payload",mesh,"--skeleton",nif)
+    guide=payload["fsmpMeshSource"]
+    reference=bench.fsmp_mesh_source(bench.fsmp_reference_source())
+    for k in ("bindings","identity","sha256"):
+        assert guide[k]==reference[k], (k,guide[k],reference[k])
+    assert guide["frames"].keys()==reference["frames"].keys()
+    for bone,ref_frame in reference["frames"].items():
+        actual=guide["frames"][bone]
+        assert actual.keys()==ref_frame.keys()
+        np.testing.assert_allclose(actual["matrix"],ref_frame["matrix"],rtol=0,atol=2e-4)
+        if "attachment" in actual:
+            mount=actual["attachment"]
+            parent=ref_frame["attachment"]
+            assert mount["parent"]==parent["parent"]
+            np.testing.assert_allclose(mount["rest"],parent["rest"],rtol=0,atol=2e-4)
+            np.testing.assert_allclose(mount["setup"]["matrix"],parent["setup"]["matrix"],rtol=0,atol=2e-4)
     total=0
     for row,base,req in zip(result["joints"],baseline["joints"],result["requests"],strict=True):
         attachment=row.pop("attachment_setup",None)

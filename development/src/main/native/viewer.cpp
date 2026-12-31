@@ -95,7 +95,9 @@ void field_data(json& data,const string& shape,const Field& f,const std::vector<
         {"count",indices.size()},{"max",top},{"values",encode(values)}};
 }
 }
-json payload(const std::filesystem::path& assets,const std::filesystem::path& nif,const std::filesystem::path& tri) {
+json payload(const std::filesystem::path& assets,const Model& model) {
+    const auto& nif=model.nif;
+    const auto& tri=model.tri;
     auto data=json::parse(read_input(assets).bytes);
     if(nif.empty()) return data;
     auto src=read_input(nif);
@@ -187,6 +189,18 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
     data["summary"]={{"nif",filename(nif)},{"tri",triName},{"triKind",kind},{"shapes",names.size()},
         {"vertices",count},{"bones",bones.size()},{"morphs",morphs.size()},{"skeleton",nullptr},
         {"ragdoll",nullptr},{"colliders",0}};
+    attach_slots(data,model.skeleton,model.slots,model.hkx);
+    auto canonical=std::filesystem::absolute(nif).lexically_normal().make_preferred().wstring();
+    int size=LCMapStringEx(LOCALE_NAME_INVARIANT,LCMAP_LOWERCASE,canonical.c_str(),-1,nullptr,0,nullptr,nullptr,0);
+    std::wstring lower(size,L'\0');
+    if(!size || !LCMapStringEx(LOCALE_NAME_INVARIANT,LCMAP_LOWERCASE,canonical.c_str(),-1,lower.data(),size,nullptr,nullptr,0))
+        throw std::runtime_error("invalid NIF path");
+    lower.pop_back();
+    auto bytes=std::filesystem::path(lower).u8string();
+    data["physics"]["nifIdentity"]={{"id",sha256(std::as_bytes(std::span(bytes)))},{"name",filename(nif)}};
+    data["morphBinding"]=data.at("morphSource");
+    data["morphBinding"]["status"]=tri.empty()?"none":"explicit";
+    mesh_guides(data,describe_graph(file));
     return data;
 }
 string viewer_html(const std::filesystem::path& assets,const json& data) {

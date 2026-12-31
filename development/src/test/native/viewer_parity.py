@@ -36,6 +36,8 @@ for mod,stem in (("NeverNude","femalebody"),("NeverNude","malebody"),("CLAW Neve
             data=json.loads(html.split('id="mb-data"',1)[1].split(">",1)[1].split("</script>",1)[0])
         assert data["fieldSource"] == preview_source(bench.model,bench.morph_set)
         assert data["morphSource"]==ref["morphSource"]
+        assert data["morphBinding"]==ref["morphBinding"]
+        assert data["physics"]["nifIdentity"]==ref["physics"]["nifIdentity"]
         assert data["fileVisibility"]["counts"]==ref["fileVisibility"]["counts"]
         assert data["fileVisibility"]["shapes"]==ref["fileVisibility"]["shapes"]
         assert set(data["morphs"])==set(ref["morphs"])

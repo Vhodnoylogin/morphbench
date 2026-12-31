@@ -1,3 +1,4 @@
+#include <charconv>
 #define NOMINMAX
 #include <winsock2.h>
 #include <windows.h>
@@ -35,13 +36,20 @@ struct Socket {
             <<"\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff"
               "\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n";
         if(send_all(head.str())) send_all(body);
+        shutdown(fd,SD_SEND);
+        if(status=="403 Forbidden") {
+            DWORD wait=100;
+            setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&wait),sizeof wait);
+            char discard[4096];
+            for(int i=0;i<4 && recv(fd,discard,sizeof discard,0)>0;++i) {}
+        }
     }
 };
 string lower(string s) {
     for(char& c:s) if(c>='A' && c<='Z') c=char(c+'a'-'A');
     return s;
 }
-string route(const Socket& peer,const string& host) {
+string route(const Socket& peer,const string& host,string& body) {
     string buffer;
     auto start=GetTickCount64();
     while(buffer.size()<16384 && GetTickCount64()-start<5000) {
@@ -51,12 +59,15 @@ string route(const Socket& peer,const string& host) {
         buffer.append(chunk,n);
         if(buffer.find("\r\n\r\n")!=string::npos) break;
     }
-    if(buffer.size()>16384 || !buffer.ends_with("\r\n\r\n")) return {};
-    std::istringstream input(buffer);
+    auto boundary=buffer.find("\r\n\r\n");
+    if(boundary==string::npos || boundary>16380) return {};
+    std::istringstream input(buffer.substr(0,boundary+4));
     string line;
     std::getline(input,line);
-    if(!line.starts_with("GET ") || !line.ends_with(" HTTP/1.1\r") || line.size()<15) return {};
-    string path=line.substr(4,line.size()-14);
+    bool post=line.starts_with("POST ");
+    size_t prefix=post?5:4;
+    if((!post && !line.starts_with("GET ")) || !line.ends_with(" HTTP/1.1\r") || line.size()<prefix+11) return {};
+    string path=line.substr(prefix,line.size()-prefix-10);
     std::map<string,string> headers;
     while(std::getline(input,line) && line!="\r") {
         auto i=line.find(':');
@@ -66,11 +77,26 @@ string route(const Socket& peer,const string& host) {
         v.erase(0,v.find_first_not_of(" \t"));
         if(!headers.emplace(lower(line.substr(0,i)),v).second) return {};
     }
-    if(headers["host"]!=host || headers.contains("transfer-encoding") || headers.contains("content-length")
+    if(headers["host"]!=host || headers.contains("transfer-encoding")
         || (headers.contains("origin") && headers["origin"]!="http://"+host)
         || lower(headers["sec-fetch-dest"])=="iframe"
         || (headers.contains("sec-fetch-site") && headers["sec-fetch-site"]!="none" && headers["sec-fetch-site"]!="same-origin"))
         return {};
+    body=buffer.substr(boundary+4);
+    if(!post) return body.empty() && !headers.contains("content-length")?path:string{};
+    if(headers["origin"]!="http://"+host || lower(headers["content-type"])!="application/json") return {};
+    const auto& length=headers["content-length"];
+    size_t size=0;
+    auto end=length.data()+length.size();
+    auto parsed=std::from_chars(length.data(),end,size);
+    if(parsed.ec!=std::errc() || parsed.ptr!=end || !size || size>8388608 || body.size()>size) return {};
+    while(body.size()<size) {
+        if(GetTickCount64()-start>=10000) return {};
+        char chunk[8192];
+        int n=recv(peer.fd,chunk,int(std::min(sizeof chunk,size-body.size())),0);
+        if(n<=0) return {};
+        body.append(chunk,n);
+    }
     return path;
 }
 }
@@ -121,12 +147,23 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
         DWORD timeout=3000;
         if(setsockopt(peer.fd,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&timeout),sizeof timeout)
            || setsockopt(peer.fd,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<char*>(&timeout),sizeof timeout)) continue;
-        auto path=route(peer,host);
+        string body;
+        auto path=route(peer,host,body);
         constexpr auto mime="application/json; charset=utf-8";
         string name;
         try { name=selected_name(path); }
         catch(const std::invalid_argument&) {peer.reply("400 Bad Request",mime,"{}"); continue;}
         if(path.empty()) peer.reply("403 Forbidden",mime,"{}");
+        else if(!body.empty()) {
+            if(path!="/api/workspace/skeleton") {peer.reply("404 Not Found",mime,"{}");continue;}
+            try {
+                auto model=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==current;});
+                auto bytes=skeleton_export(*model,data,json::parse(body));
+                peer.reply("200 OK","application/octet-stream",bytes);
+            } catch(const std::exception&) {
+                peer.reply("422 Unprocessable Content",mime,R"({"error":"Invalid edits or stale skeleton"})");
+            }
+        }
         else if(path=="/" || path=="/api/payload" || path=="/api/preview-payload") {
             if(name.empty()) name=current;
             auto model=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==name;});

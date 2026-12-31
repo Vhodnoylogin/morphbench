@@ -24,6 +24,7 @@ void project_bodies(json& data,json scene,const std::filesystem::path& mapping) 
     }
     if(result.is_null()) result=havok(std::move(scene),nullptr);
     const auto& nodes=data.at("skeletonNodes").at("nodeMatrices");
+    data["source"]={{"skeleton",data.at("names").at("skeleton")},{"sha256",result.at("nifSha256")}};
     auto& editor=data["colliderEditor"];
     editor={{"available",true},{"source",data.at("names").at("skeleton")},{"frame","body-local"},
         {"units","game"},{"selected",nullptr},{"capsules",json::array()},{"bodies",json::array()},
@@ -60,6 +61,8 @@ void project_bodies(json& data,json scene,const std::filesystem::path& mapping) 
             row["radius"]=cap.at("radius");
             row["material"]=cap.at("material");
             row["sourceBlock"]=cap.at("leaf");
+            row["bodyBlock"]=body.at("body");
+            row["childBlocks"]=body.at("children");
             row["length"]=std::round(length*1000)/1000;
             row["total"]=std::round((length+2*cap.at("radius").get<double>())*1000)/1000;
             editor["capsules"].push_back(row);

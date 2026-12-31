@@ -175,6 +175,7 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
             else field_data<uint32_t>(data,name,f,base,topology);
         }
     }
+    for(const auto& group:fields) if(!names.contains(group.name)) data["unmatchedShapes"].push_back(group.name);
     if(!tri.empty() && morphs.empty()) throw std::invalid_argument("no matching morph shapes");
     auto& shapes=data.at("shapes");
     std::sort(shapes.begin(),shapes.end(),[](const json& a,const json& b){return a.at("name")<b.at("name");});

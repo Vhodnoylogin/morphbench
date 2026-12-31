@@ -66,7 +66,7 @@ int wmain(int argc, wchar_t** argv) {
                 else if(arg==L"--ru" && !ru) ru=true;
                 else return usage();
             }
-            if(out.empty()!=(cmd==L"serve")) return usage();
+            if(cmd!=L"payload" && out.empty()!=(cmd==L"serve")) return usage();
             if(cmd==L"png") {
                 auto cfg=options.empty()?nlohmann::json::object():nlohmann::json::parse(mb::read_input(options).bytes);
                 mb::write_new(out,mb::render_png(argv[2],tri,cfg));
@@ -83,6 +83,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             auto data=mb::payload(assets,argv[2],tri);
             mb::attach_slots(data,skeleton,slots,mapping);
+            if(out.empty()) return (std::cout<<data.dump()<<std::endl)?0:1;
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
             return 0;
         }

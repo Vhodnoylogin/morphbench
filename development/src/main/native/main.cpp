@@ -16,6 +16,7 @@ int usage() {
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench export-ppb skeleton.nif --bone name --out new.txt\n"
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
+                 "       Morphbench ppb-fields tuning.txt | edit-ppb tuning.txt changes.json --out new.txt\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
                  "       Morphbench serve model.nif [--tri body.tri] [--ru] [--port number]\n"
@@ -34,7 +35,7 @@ int wmain(int argc, wchar_t** argv) {
         return mb::window(std::filesystem::path(path).parent_path()/"viewer",argc==4?argv[3]:L"");
     }
     if(argc < 3) return usage();
-    const std::wstring_view cmd(argv[1]);
+    std::wstring_view cmd(argv[1]);
     try {
         if(cmd==L"addon" && argc==3) {
             std::cout<<mb::read_addon(mb::read_input(argv[2])).meta.dump()<<std::endl;
@@ -104,16 +105,18 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         bool xml=false;
+        bool ppb=cmd==L"ppb-fields" || cmd==L"edit-ppb";
+        if(ppb) cmd=cmd==L"ppb-fields"?L"config-fields":L"edit-config";
         if(cmd==L"edit-config" || cmd==L"config-fields") {
             auto ext=std::filesystem::path(argv[2]).extension();
-            xml=_wcsicmp(ext.c_str(),L".xml")==0;
+            xml=!ppb && _wcsicmp(ext.c_str(),L".xml")==0;
             if(!xml && _wcsicmp(ext.c_str(),L".txt")!=0) return usage();
         }
         if (cmd == L"edit-nif" || cmd == L"edit-tri" || cmd==L"edit-config") {
             if (argc!=6 || std::wstring_view(argv[4])!=L"--out" || !*argv[5]) return usage();
             auto request=nlohmann::json::parse(mb::read_input(argv[3]).bytes);
             auto input=mb::read_input(argv[2]);
-            auto result=cmd==L"edit-config"?mb::edit_config(input,xml,request):
+            auto result=cmd==L"edit-config"?mb::edit_config(input,xml,request,ppb):
                 mb::apply_edits(std::move(input),request,cmd==L"edit-nif");
             mb::write_new(argv[5],result);
             return 0;
@@ -132,7 +135,7 @@ int wmain(int argc, wchar_t** argv) {
             else return usage();
         }
         nlohmann::json result;
-        if(cmd==L"config-fields") result=mb::config_fields(mb::read_input(argv[2]),xml);
+        if(cmd==L"config-fields") result=mb::config_fields(mb::read_input(argv[2]),xml,ppb);
         else if (cmd==L"havok") {
             mb::Input source;
             if (!hkx.empty()) source=mb::read_input(hkx);

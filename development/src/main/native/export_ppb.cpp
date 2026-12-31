@@ -24,6 +24,26 @@ std::string decimal(double value,bool radius=false) {
     return {buf,result.ptr};
 }
 }
+bool ppb_key(std::string_view key) {
+    if(!key.starts_with("cap")) return false;
+    key.remove_prefix(3);
+    for(auto& b:banks) {
+        std::string_view name=b.name;
+        if(!key.starts_with(name)) continue;
+        auto param=key.substr(name.size());
+        if(param.starts_with('C')) {
+            param.remove_prefix(1);
+            if(param.starts_with('0')) return false;
+            size_t index=0;
+            auto [p,ec]=std::from_chars(param.data(),param.data()+param.size(),index);
+            if(ec!=std::errc{} || index>b.last) return false;
+            param.remove_prefix(p-param.data());
+        }
+        return param=="Enable" || param=="R" || (param.size()==2 &&
+            (param[0]=='A' || param[0]=='B') && param[1]>='X' && param[1]<='Z');
+    }
+    return false;
+}
 std::string ppb_source(const nlohmann::json& scene,std::string_view node) {
     const Bank* bank=nullptr;
     for(auto& b:banks) if(node==b.node) bank=&b;

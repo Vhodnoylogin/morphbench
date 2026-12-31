@@ -1,5 +1,6 @@
 #include "config_fields.hpp"
 #include "cbpc.hpp"
+#include "export.hpp"
 #include <charconv>
 #include <cmath>
 #include <map>
@@ -134,24 +135,56 @@ Fields txt_fields(const Input& input) {
     std::sort(fields.begin(),fields.end(),[](auto& a,auto& b){return a.begin<b.begin;});
     return fields;
 }
+Fields ppb_fields(View text) {
+    Fields fields;
+    constexpr View space=" \t\v\f\r";
+    for(size_t pos=0;pos<text.size();) {
+        auto end=std::min(text.size(),text.find('\n',pos));
+        auto line=text.substr(pos,end-pos);
+        auto base=pos;
+        pos=end+1;
+        auto start=line.find_first_not_of(space);
+        if(start==View::npos) continue;
+        auto split=line.find_first_of(space,start);
+        if(split==View::npos) continue;
+        auto key=line.substr(start,split-start);
+        if(!ppb_key(key)) continue;
+        auto begin=line.find_first_not_of(space,split);
+        if(begin==View::npos) continue;
+        auto last=std::min(line.size(),line.find_first_of(" \t\v\f\r#;",begin));
+        auto token=line.substr(begin,last-begin);
+        if(token.starts_with('+')) {
+            token.remove_prefix(1);
+            if(token.starts_with('-')) continue;
+        }
+        if(token.empty()) continue;
+        double v=0;
+        auto [p,ec]=std::from_chars(token.data(),token.data()+token.size(),v);
+        if(ec!=std::errc{} || p!=token.data()+token.size() || !std::isfinite(v) ||
+           std::abs(v)>std::numeric_limits<float>::max() || (v!=0 && float(v)==0)) continue;
+        if(fields.size()>=20000) throw std::length_error("PPB field count");
+        fields.push_back({base+begin,base+last,key.ends_with('R'),0,key,{}});
+    }
+    return fields;
 }
-json config_fields(const Input& input,bool xml) {
-    auto fields=xml?xml_fields(input):txt_fields(input);
+}
+json config_fields(const Input& input,bool xml,bool ppb) {
+    auto fields=ppb?ppb_fields(input.bytes):xml?xml_fields(input):txt_fields(input);
     json rows=json::array();
     for(auto& f:fields) {
         json row={{"offset",f.begin},{"token",input.bytes.substr(f.begin,f.end-f.begin)},{"radius",f.radius}};
         if(!f.tag.empty()) {
-            row["label"]=std::string(f.tag)+"."+std::string(f.attribute);
+            row["label"]=ppb?std::string(f.tag):std::string(f.tag)+"."+std::string(f.attribute);
             if(f.joint) row["joint"]=f.joint;
         }
         rows.push_back(std::move(row));
     }
     return {{"sourceSha256",input.sha256},{"fields",std::move(rows)}};
 }
-std::string edit_config(const Input& input,bool xml,const json& job) {
+std::string edit_config(const Input& input,bool xml,const json& job,bool ppb) {
     if(job.at("sourceSha256")!=input.sha256 || !job.at("changes").is_array() || job.at("changes").empty())
         throw std::invalid_argument("missing changes or stale source");
-    auto fields=xml?xml_fields(input):txt_fields(input);
+    auto fields=ppb?ppb_fields(input.bytes):xml?xml_fields(input):txt_fields(input);
     std::map<size_t,double> changes;
     for(auto& op:job.at("changes")) {
         if(!op.at("field").is_number_unsigned() || !op.at("value").is_number())
@@ -159,6 +192,7 @@ std::string edit_config(const Input& input,bool xml,const json& job) {
         auto i=op.at("field").get<size_t>();
         double v=op.at("value").get<double>();
         if(!std::isfinite(v) || std::abs(v)>std::numeric_limits<float>::max() || (fields.at(i).radius && v<0) ||
+           (ppb && ((v!=0 && float(v)==0) || (fields.at(i).radius && v<=0))) ||
            !changes.emplace(i,v).second) throw std::invalid_argument("invalid field value or duplicate");
     }
     std::string result;

@@ -171,6 +171,7 @@ json physics_frames(const json& scene,const Input& hkxInput,const json& joints,c
             {"local",f.mapped?"hkx":"nif"},{"affected",f.affected}};
     }
     out["matched"]=matched;
+    out["animationBones"]=rig.animation.size();
     if(!joints.is_array()) throw std::invalid_argument("expected joint array");
     auto extra=attachments(scene,frames,mesh,source);
     for (auto& req:joints) {

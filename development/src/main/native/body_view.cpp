@@ -4,6 +4,29 @@
 namespace mb {
 using nlohmann::json;
 using namespace frame;
+static json setup_reference(const json& scene,const Input& hkx,const json& rag) {
+    json info={{"state",rag.at("state")},{"file",nullptr},{"sha256",nullptr},
+               {"scope","animation_reference_if_loaded"},{"matched",0}};
+    auto setup=json::object();
+    if(rag.at("state")=="read") {
+        info["file"]=rag.at("file");
+        info["sha256"]=hkx.sha256;
+        info["state"]="invalid_pose";
+        try {
+            auto reference=physics_frames(scene,hkx,json::array());
+            info["bones"]=reference.at("animationBones");
+            info["matched"]=reference.at("matched");
+            if(info["matched"]!=0) {
+                setup=std::move(reference.at("frames"));
+                for(auto& item:setup) item.erase("rest");
+                info["state"]="ready";
+            } else if(info["bones"]!=0) info["state"]="unmatched";
+        } catch(const std::invalid_argument&) {
+            // Ambiguous animation mapping must not affect the displayed skeleton.
+        }
+    }
+    return {{"info",std::move(info)},{"frames",std::move(setup)}};
+}
 void project_bodies(json& data,json scene,const std::filesystem::path& mapping) {
     Input hkx;
     json rag={{"state","absent"},{"file",nullptr},{"reason",nullptr},{"bones",0},{"unmatched",json::array()}};
@@ -22,6 +45,7 @@ void project_bodies(json& data,json scene,const std::filesystem::path& mapping) 
             rag["reason"]=error.what();
         }
     }
+    data["fsmpReference"]=setup_reference(scene,hkx,rag);
     if(result.is_null()) result=havok(std::move(scene),nullptr);
     const auto& nodes=data.at("skeletonNodes").at("nodeMatrices");
     data["source"]={{"skeleton",data.at("names").at("skeleton")},{"sha256",result.at("nifSha256")}};

@@ -8,6 +8,20 @@ import tempfile
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"main/application"))
 from morphbench import MorphBench
+from morphbench.physics.havok.ragdoll import RagdollMap
+
+
+def check_setup(setup, bench):
+    original = bench.fsmp_reference_source()
+    assert setup["info"] == original["info"], (setup["info"], original["info"])
+    assert setup["frames"].keys() == original["frames"].keys()
+    for name, frame in original["frames"].items():
+        actual = setup["frames"][name]
+        for key in ("local","root","affected"):
+            assert actual[key] == frame[key], (name,key)
+        np.testing.assert_allclose(actual["matrix"],frame["matrix"],atol=2e-4,rtol=0)
+    print(edition,setup["info"]["matched"],len(setup["frames"]))
+
 
 exe, mo = map(Path, sys.argv[1:])
 assets = Path("meshes/actors/character/character assets")
@@ -29,6 +43,16 @@ for edition in ("se", "vr"):
         data = json.loads(out.read_bytes())
         out.unlink()
         assert data["summary"]["ragdoll"]["state"] == bench.summary()["ragdoll"]["state"]
+        check_setup(data["fsmpReference"],bench)
+        if edition=="se":
+            hkx = mo/"mo2 se test/mods/BodySlide and Outfit Studio/CalienteTools/BodySlide/res/skeleton_male_sse.hkx"
+            explicit = json.loads(subprocess.check_output([exe,"payload",body,"--skeleton",skeleton,"--hkx",hkx]))
+            assert explicit["slots"]["anchors"] == data["slots"]["anchors"]
+            assert explicit["fsmpReference"]["info"]["matched"] > 0
+            reference = MorphBench()
+            reference.open(body, skeleton=skeleton)
+            reference.rig.ragdoll = RagdollMap.from_hkx(hkx)
+            check_setup(explicit["fsmpReference"],reference)
         editor = data["colliderEditor"]
         expected = bench.collider_editor_payload()
         assert bool(data["colliders"]["bumper"]) == bool(bench.rig.bumper)

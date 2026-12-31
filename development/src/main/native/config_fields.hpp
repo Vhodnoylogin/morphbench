@@ -3,5 +3,6 @@
 namespace mb {
 nlohmann::json config_fields(const Input& input,bool xml);
 std::string edit_config(const Input& input,bool xml,const nlohmann::json& job);
+nlohmann::json import_document(const nlohmann::json&);
 void validate_xml(const Input& input);
 }

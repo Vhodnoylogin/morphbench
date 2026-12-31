@@ -12,6 +12,8 @@ using View=std::string_view;
 struct FieldSpan {
     size_t begin,end;
     bool radius=false;
+    size_t joint=0;
+    std::string_view tag{},attribute{};
 };
 using Fields=std::vector<FieldSpan>;
 constexpr View ws=" \t\n\r";
@@ -43,6 +45,7 @@ Fields xml_fields(const Input& input) {
     const std::set<View> labels={"useLinearReferenceFrameA","tag","can-collide-with-tag","no-collide-with-tag",
                                  "can-collide-with-bone","no-collide-with-bone","disable-tag"};
     std::vector<View> tags;
+    size_t joint=0;
     Fields fields;
     auto need=[](size_t pos) {
         if(pos==View::npos) throw std::invalid_argument("invalid XML span");
@@ -68,6 +71,7 @@ Fields xml_fields(const Input& input) {
         }
         auto end=need(s.find_first_of(" \t\n\r/>",i+1));
         tags.push_back(s.substr(i+1,end-i-1));
+        if(tags.size()==2 && tags.back()=="generic-constraint") ++joint;
         i=end;
         for (;;) {
             i=need(s.find_first_not_of(ws,i));
@@ -77,7 +81,16 @@ Fields xml_fields(const Input& input) {
             auto key=s.substr(i,split-i);
             auto quote=need(s.find_first_of("\"'",split));
             i=need(s.find(s[quote],quote+1))+1;
-            if(!identities.contains(key)) numeric(fields,s,quote+1,i-1,ws,true);
+            if(!identities.contains(key)) {
+                auto count=fields.size();
+                numeric(fields,s,quote+1,i-1,ws,true);
+                if(fields.size()!=count) {
+                    auto& field=fields.back();
+                    field.tag=tags.back();
+                    field.attribute=key;
+                    if(tags.size()>=3 && tags[1]=="generic-constraint") field.joint=joint;
+                }
+            }
         }
     }
     return fields;
@@ -125,7 +138,14 @@ Fields txt_fields(const Input& input) {
 json config_fields(const Input& input,bool xml) {
     auto fields=xml?xml_fields(input):txt_fields(input);
     json rows=json::array();
-    for(auto& f:fields) rows.push_back({{"offset",f.begin},{"token",input.bytes.substr(f.begin,f.end-f.begin)},{"radius",f.radius}});
+    for(auto& f:fields) {
+        json row={{"offset",f.begin},{"token",input.bytes.substr(f.begin,f.end-f.begin)},{"radius",f.radius}};
+        if(!f.tag.empty()) {
+            row["label"]=std::string(f.tag)+"."+std::string(f.attribute);
+            if(f.joint) row["joint"]=f.joint;
+        }
+        rows.push_back(std::move(row));
+    }
     return {{"sourceSha256",input.sha256},{"fields",std::move(rows)}};
 }
 std::string edit_config(const Input& input,bool xml,const json& job) {

@@ -3,6 +3,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include "session.hpp"
+#include "config_fields.hpp"
 #include <iostream>
 #include <sstream>
 #include <algorithm>
@@ -155,6 +156,11 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
         catch(const std::invalid_argument&) {peer.reply("400 Bad Request",mime,"{}"); continue;}
         if(path.empty()) peer.reply("403 Forbidden",mime,"{}");
         else if(!body.empty()) {
+            if(path=="/api/physics/import") {
+                try {peer.reply("200 OK",mime,import_document(json::parse(body)).dump());}
+                catch(const std::exception&) {peer.reply("422 Unprocessable Content",mime,R"({"error":"Invalid physics document"})");}
+                continue;
+            }
             if(path!="/api/workspace/skeleton") {peer.reply("404 Not Found",mime,"{}");continue;}
             try {
                 auto model=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==current;});

@@ -1,6 +1,6 @@
 #include "config_fields.hpp"
 #include "cbpc.hpp"
-#include "export.hpp"
+#include "ppb.hpp"
 #include <charconv>
 #include <cmath>
 #include <map>
@@ -137,34 +137,8 @@ Fields txt_fields(const Input& input) {
 }
 Fields ppb_fields(View text) {
     Fields fields;
-    constexpr View space=" \t\v\f\r";
-    for(size_t pos=0;pos<text.size();) {
-        auto end=std::min(text.size(),text.find('\n',pos));
-        auto line=text.substr(pos,end-pos);
-        auto base=pos;
-        pos=end+1;
-        auto start=line.find_first_not_of(space);
-        if(start==View::npos) continue;
-        auto split=line.find_first_of(space,start);
-        if(split==View::npos) continue;
-        auto key=line.substr(start,split-start);
-        if(!ppb_key(key)) continue;
-        auto begin=line.find_first_not_of(space,split);
-        if(begin==View::npos) continue;
-        auto last=std::min(line.size(),line.find_first_of(" \t\v\f\r#;",begin));
-        auto token=line.substr(begin,last-begin);
-        if(token.starts_with('+')) {
-            token.remove_prefix(1);
-            if(token.starts_with('-')) continue;
-        }
-        if(token.empty()) continue;
-        double v=0;
-        auto [p,ec]=std::from_chars(token.data(),token.data()+token.size(),v);
-        if(ec!=std::errc{} || p!=token.data()+token.size() || !std::isfinite(v) ||
-           std::abs(v)>std::numeric_limits<float>::max() || (v!=0 && float(v)==0)) continue;
-        if(fields.size()>=20000) throw std::length_error("PPB field count");
-        fields.push_back({base+begin,base+last,key.ends_with('R'),0,key,{}});
-    }
+    for(auto& f:ppb_scan(text)) if(f.capsule && f.value)
+        fields.push_back({f.begin,f.end,f.key.ends_with('R'),0,f.key,{}});
     return fields;
 }
 }

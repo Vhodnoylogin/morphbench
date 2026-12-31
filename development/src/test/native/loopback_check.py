@@ -52,6 +52,18 @@ with TemporaryDirectory(dir=exe.parent) as tmp:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"main/application"))
         from morphbench.physics.document import parse_document
         endpoint = "/api/physics/import"
+        from morphbench.physics.havok.ppb import parse_document as parse_ppb
+        stock=mo/"mo2 vr test/mods/Precision Physic Bodies 3.0/SKSE/Plugins/PPB_tuning.txt"
+        complete="".join(f"capHandC1{k} 1\r\n" for k in ("Enable","AX","AY","AZ","BX","BY","BZ","R"))
+        for text in [stock.read_bytes().decode(),complete,
+                     "\ufeffcapForeR 2\n# \u0416\U0001f40d\ncapMirrorL 1\ncapMirrorL bad\n"+complete+
+                     "capHandC1R 3bad\ncapHandC1R -1\ncapComC43AX 3\ncapComC44AX 4\n"]:
+            doc=json.loads(export(dict(kind="ppb",text=text),path=endpoint))["document"]
+            ref=parse_ppb(text)
+            for key in ("text","groups","fields","capsules","controls","runtime_resolved","provenance"):
+                assert doc[key]==ref[key],(key,str(doc[key])[:300],str(ref[key])[:300])
+            assert [w["code"] for w in doc["warnings"]]==[w["code"] for w in ref["warnings"]]
+            print("PPB",len(doc["fields"]),len(doc["capsules"]))
         for kind, source_text in [
             ("cbpc", "# \u0416\U0001f40d\r\n[NPC Pelvis [Pelv]]\n1,2,3,4 & 2,3,4,5 | 1,2,3,5 & 2,3,4,6\n"),
             ("fsmp", "<system><!-- \u0416\U0001f40d --><bone name='A'><mass>2.15</mass></bone></system>"),

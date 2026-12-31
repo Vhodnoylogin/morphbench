@@ -22,16 +22,23 @@ Input read_input(const std::filesystem::path& path) {
     input.bytes.resize(static_cast<std::size_t>(length));
     if (!in.seekg(0).read(input.bytes.data(), length) || in.peek() != std::char_traits<char>::eof())
         throw std::runtime_error("Input changed length");
+    input.sha256=sha256(std::as_bytes(std::span(input.bytes)));
+    return input;
+}
+
+std::string sha256(std::span<const std::byte> bytes) {
+    if(bytes.size()>MAXDWORD) throw std::length_error("SHA-256 input");
+    std::string result;
     std::array<UCHAR,32> digest{};
-    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(input.bytes.data()),
-                   static_cast<ULONG>(input.bytes.size()), digest.data(), 32) != 0)
+    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(const_cast<std::byte*>(bytes.data())),
+                   static_cast<ULONG>(bytes.size()), digest.data(), 32) != 0)
         throw std::runtime_error("SHA-256 failed");
     constexpr char digits[] = "0123456789abcdef";
     for (auto byte : digest) {
-        input.sha256 += digits[byte >> 4];
-        input.sha256 += digits[byte & 15];
+        result += digits[byte >> 4];
+        result += digits[byte & 15];
     }
-    return input;
+    return result;
 }
 
 void write_new(const std::filesystem::path& path, std::string_view bytes) {

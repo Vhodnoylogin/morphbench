@@ -104,7 +104,8 @@ with TemporaryDirectory(dir=exe.parent) as tmp:
         request("/", 403, **{"Sec-Fetch-Dest": "iframe"})
         request("/", 403, **{"Sec-Fetch-Site": "cross-site"})
         request("/../main.cpp", 404)
-        assert len(json.loads(request("/api/catalog?all=1"))) == 2
+        models = json.loads(request("/api/catalog?all=1"))
+        assert len(models) == 2 and models[0]["tri"] == "malebody.tri"
         request("/api/payload?name=unknown", 404)
         request("/api/payload?name=%xx", 400)
         preview = json.loads(request("/api/preview-payload?root=.&name=CBBE%2Fbody&all=1"))

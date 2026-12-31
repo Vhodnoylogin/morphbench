@@ -1,6 +1,7 @@
 #include "physics_frames.hpp"
 #include "scene.hpp"
 #include "session.hpp"
+#include "addon.hpp"
 #define NOMINMAX
 #include <windows.h>
 #include "export.hpp"
@@ -34,6 +35,10 @@ int wmain(int argc, wchar_t** argv) {
     if(argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
+        if(cmd==L"addon" && argc==3) {
+            std::cout<<mb::read_addon(mb::read_input(argv[2])).meta.dump()<<std::endl;
+            return 0;
+        }
         if (cmd==L"web" || cmd==L"payload" || cmd==L"serve" || cmd==L"png") {
             wchar_t path[32768];
             auto len=GetModuleFileNameW(nullptr,path,32768);

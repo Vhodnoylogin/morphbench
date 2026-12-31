@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Morphbench LANGUAGES CXX)
+project(Morphbench LANGUAGES C CXX)
 set(MB_DEPS "" CACHE PATH "Local source directory containing nifly and nlohmann/json.hpp")
 find_package(Git REQUIRED)
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${MB_DEPS}/nifly" rev-parse HEAD
@@ -17,8 +17,16 @@ if(NOT sha STREQUAL "aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc
   message(FATAL_ERROR "Expected nlohmann/json 3.12.0 single header")
 endif()
 add_subdirectory("${MB_DEPS}/nifly" nifly EXCLUDE_FROM_ALL)
-add_library(mb_scene scene.cpp viewer.cpp png.cpp loopback.cpp workspace.cpp document.cpp catalog.cpp slots.cpp body_view.cpp havok.cpp files.cpp commands.cpp export_cbpc.cpp export_fsmp.cpp fsmp_xml.cpp config_fields.cpp limits.cpp cbpc.cpp physics_frames.cpp nif_edit.cpp pack.cpp rig.cpp trip.cpp tri_patch.cpp deform.cpp analysis.cpp)
-target_link_libraries(mb_scene PUBLIC nifly bcrypt crypt32 xmllite shlwapi windowscodecs ole32 ws2_32)
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${MB_DEPS}/miniz" rev-parse HEAD
+  OUTPUT_VARIABLE miniz_rev OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${MB_DEPS}/miniz" status --porcelain
+  OUTPUT_VARIABLE miniz_changes COMMAND_ERROR_IS_FATAL ANY)
+if(miniz_changes OR NOT miniz_rev STREQUAL "77d0dce8627735138c51770d1799a1ef48f2117d")
+  message(FATAL_ERROR "Expected clean miniz 3.1.2")
+endif()
+add_subdirectory("${MB_DEPS}/miniz" miniz EXCLUDE_FROM_ALL)
+add_library(mb_scene scene.cpp addon.cpp viewer.cpp png.cpp loopback.cpp workspace.cpp document.cpp catalog.cpp slots.cpp body_view.cpp havok.cpp files.cpp commands.cpp export_cbpc.cpp export_fsmp.cpp fsmp_xml.cpp config_fields.cpp limits.cpp cbpc.cpp physics_frames.cpp nif_edit.cpp pack.cpp rig.cpp trip.cpp tri_patch.cpp deform.cpp analysis.cpp)
+target_link_libraries(mb_scene PUBLIC nifly miniz bcrypt crypt32 xmllite shlwapi windowscodecs ole32 ws2_32)
 target_compile_features(mb_scene PUBLIC cxx_std_20)
 target_include_directories(mb_scene PUBLIC "${MB_DEPS}")
 add_executable(Morphbench main.cpp window.cpp)

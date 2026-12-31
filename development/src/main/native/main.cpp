@@ -1,6 +1,6 @@
 #include "physics_frames.hpp"
 #include "scene.hpp"
-#include "viewer.hpp"
+#include "session.hpp"
 #define NOMINMAX
 #include <windows.h>
 #include "export.hpp"
@@ -25,7 +25,13 @@ int usage() {
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc < 3) return usage();
+    if(argc==1 || ((argc==2 || (argc==4 && std::wstring_view(argv[2])==L"--check" && *argv[3])) && std::wstring_view(argv[1])==L"window")) {
+        wchar_t path[32768];
+        auto size=GetModuleFileNameW(nullptr,path,32768);
+        if(!size || size>=32768) return 1;
+        return mb::window(std::filesystem::path(path).parent_path()/"viewer",argc==4?argv[3]:L"");
+    }
+    if(argc < 3) return usage();
     const std::wstring_view cmd(argv[1]);
     try {
         if (cmd==L"web" || cmd==L"payload" || cmd==L"serve" || cmd==L"png") {

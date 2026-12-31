@@ -8,6 +8,5 @@ void attach_slots(nlohmann::json&,const std::filesystem::path&,const std::filesy
 struct Model {std::string name; std::filesystem::path nif,tri,skeleton,slots;};
 std::vector<Model> catalog(const std::filesystem::path&,const std::filesystem::path&,const std::filesystem::path&);
 std::string selected_name(std::string& path);
-void serve(const std::filesystem::path&,const std::vector<Model>&,unsigned short);
 std::string viewer_html(const std::filesystem::path& assets,const nlohmann::json& data);
 }

@@ -178,3 +178,21 @@ Disable a plugin before updating it. Restart to reload the stored selection.
 The default store is plugins next to the executable. Use --addon-store DIR
 on serve for an isolated registry. native-state.json pins full ZIP hashes.
 Updates retain previous packages and do not import Python registry settings.
+
+### External script migration
+
+Use the optional NumPy example in development/tools/morphbench_client.py
+from an external script. It is separate from the runtime distribution.
+
+```python
+from morphbench_client import read_body
+low, _ = read_body(exe, low_nif)
+high, morphs = read_body(exe, high_nif, tri)
+field = morphs.by_shape["CBBE"]["ForearmSize"]
+```
+
+The CLI writes payload JSON to stdout when --out is omitted. The example
+joins the scene and payload by NIF hash and rejects unmatched TRIP shapes.
+Coordinates are local XYZ before skinning. Copy arrays before editing.
+It covers built body geometry, weights, bind matrices and sparse XYZ fields.
+It does not emulate the Python GUI, face files or project authoring.

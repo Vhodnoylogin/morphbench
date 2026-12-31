@@ -32,3 +32,37 @@ with tempfile.TemporaryDirectory(dir=exe.parent) as tmp:
         # ZipInfo normalizes backslashes on Windows. Test the actual ZIP member bytes.
         path.write_bytes(path.read_bytes().replace(b"x/y.js", b"x\\y.js"))
         assert subprocess.run([exe,"addon",path],capture_output=True).returncode, name
+
+from contextlib import closing
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
+
+root = builds.parent/"Mo2/mo2 se test/mods/BodySlide Output - NeverNude/meshes/actors/character/character assets"
+args = [a for name in sources for a in ("--addon", builds/name)]
+with subprocess.Popen([exe,"serve",root/"malebody_1.nif",*args],stdout=subprocess.PIPE) as p:
+    try:
+        url = urlsplit(p.stdout.readline().decode().strip())
+
+        def get(path, dest, status=200):
+            with closing(HTTPConnection(url.netloc, timeout=6)) as http:
+                http.request("GET",path,headers={"Sec-Fetch-Dest":dest})
+                response = http.getresponse()
+                assert response.status == status, (path, response.status)
+                if dest=="iframe" and status==200:
+                    policy = response.getheader("Content-Security-Policy")
+                    assert "sandbox allow-scripts" in policy and "connect-src 'none'" in policy
+                return response.read()
+
+        entries = json.loads(get("/api/addons?rescan=1","empty"))["addons"]
+        assert len(entries)==3
+        for entry, name in zip(entries,sources):
+            base = f"/addon-assets/{entry['id']}/{entry['generation']}/"
+            with ZipFile(builds/name) as z:
+                for f in z.namelist():
+                    assert get(base+f,"iframe" if f==entry["entry"] else "script")==z.read(f)
+            get(base.replace(entry["generation"],"invalid")+entry["entry"], "iframe",404)
+        assert get("/web/addon-sdk.js","script")
+        get("/api/payload","iframe",403)
+    finally:
+        p.terminate()
+        p.wait(timeout=10)

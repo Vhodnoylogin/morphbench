@@ -1,3 +1,4 @@
+#include "addon.hpp"
 #include <charconv>
 #define NOMINMAX
 #include <winsock2.h>
@@ -31,11 +32,13 @@ struct Socket {
         }
         return true;
     }
-    void reply(string_view status,string_view mime,string_view body) const {
+    void reply(string_view status,string_view mime,string_view body,string_view policy={}) const {
         std::ostringstream head;
         head<<"HTTP/1.1 "<<status<<"\r\nContent-Type: "<<mime<<"\r\nContent-Length: "<<body.size()
-            <<"\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff"
-              "\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: close\r\n\r\n";
+            <<"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff";
+        if(policy.empty()) head<<"\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin";
+        else head<<"\r\nContent-Security-Policy: "<<policy;
+        head<<"\r\nConnection: close\r\n\r\n";
         if(send_all(head.str())) send_all(body);
         shutdown(fd,SD_SEND);
         if(status=="403 Forbidden") {
@@ -78,8 +81,10 @@ string route(const Socket& peer,const string& host,string& body) {
         v.erase(0,v.find_first_not_of(" \t"));
         if(!headers.emplace(lower(line.substr(0,i)),v).second) return {};
     }
-    if(headers["host"]!=host || headers.contains("transfer-encoding")
-        || (headers.contains("origin") && headers["origin"]!="http://"+host)
+    if(headers["host"]!=host || headers.contains("transfer-encoding")) return {};
+    if(!post && (path.starts_with("/addon-assets/") || path=="/web/addon-sdk.js"))
+        return buffer.size()==boundary+4 && !headers.contains("content-length")?path:string{};
+    if((headers.contains("origin") && headers["origin"]!="http://"+host)
         || lower(headers["sec-fetch-dest"])=="iframe"
         || (headers.contains("sec-fetch-site") && headers["sec-fetch-site"]!="none" && headers["sec-fetch-site"]!="same-origin"))
         return {};
@@ -102,7 +107,7 @@ string route(const Socket& peer,const string& host,string& body) {
 }
 }
 void serve(const std::filesystem::path& assets,const std::vector<Model>& models,unsigned short port,
-           std::stop_token stop,std::function<void(unsigned short)> ready) {
+           std::stop_token stop,std::function<void(unsigned short)> ready,const std::vector<std::filesystem::path>& packages) {
     Winsock app;
     Socket listener{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
     sockaddr_in address{};
@@ -117,10 +122,22 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
        || getsockname(listener.fd,reinterpret_cast<sockaddr*>(&address),&len))
         throw std::runtime_error("cannot bind loopback listener");
     string host="127.0.0.1:"+std::to_string(ntohs(address.sin_port));
+    std::map<string,Addon> plugins;
+    json registry={{"addons",json::array()},{"discoveryErrors",json::array()}};
+    string sdk;
+    if(!packages.empty()) sdk=read_input(assets.parent_path()/"addon-sdk.js").bytes;
+    for(auto& package:packages) {
+        auto plugin=read_addon(read_input(package));
+        auto id=plugin.meta.at("id").get<string>();
+        registry["addons"].push_back(plugin.meta);
+        if(!plugins.emplace(id,std::move(plugin)).second) throw std::invalid_argument("duplicate plugin");
+    }
     json entries=json::array();
     for(auto& m:models) {
         auto slash=m.name.rfind('/');
-        entries.push_back({{"name",m.name},{"nif",m.name},{"folder",slash==string::npos?"":m.name.substr(0,slash)},
+        auto file=m.tri.filename().u8string();
+        entries.push_back({{"index",entries.size()},{"tri",m.tri.empty()?json(nullptr):json(string(file.begin(),file.end()))},
+            {"name",m.name},{"nif",m.name},{"folder",slash==string::npos?"":m.name.substr(0,slash)},
             {"file",m.name.substr(slash+1)},{"kind",m.tri.empty()?json(nullptr):json("TRIP")}});
     }
     json env={{"pid",GetCurrentProcessId()},{"native",true},{"readOnly",true},{"root","."}};
@@ -186,7 +203,25 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
         }
         else if(path=="/api/catalog") peer.reply("200 OK",mime,entries.dump());
         else if(path=="/api/environment") peer.reply("200 OK",mime,env.dump());
-        else if(path=="/api/addons") peer.reply("200 OK",mime,"{\"addons\":[]}");
+        else if(path=="/api/addons") peer.reply("200 OK",mime,registry.dump());
+        else if(path=="/web/addon-sdk.js" && !sdk.empty())
+            peer.reply("200 OK","application/javascript",sdk,"default-src 'none'; sandbox");
+        else if(path.starts_with("/addon-assets/")) {
+            try {
+                const auto pos=path.find('/',14);
+                auto id=path.substr(14,pos-14);
+                auto& addon=plugins.at(id);
+                auto prefix="/addon-assets/"+id+"/"+addon.meta.at("generation").get<string>()+"/";
+                if(!path.starts_with(prefix)) throw std::invalid_argument("generation");
+                auto key=path.substr(prefix.size());
+                auto url="http://"+host+prefix;
+                auto policy="default-src 'none'; script-src "+url+" http://"+host+
+                    "/web/addon-sdk.js 'unsafe-inline' 'wasm-unsafe-eval'; style-src "+url+
+                    " 'unsafe-inline'; img-src "+url+" data:; connect-src 'none'; form-action 'none'; base-uri 'none'; "
+                    "frame-src 'none'; object-src 'none'; sandbox allow-scripts";
+                peer.reply("200 OK",asset_type(key),addon.files.at(key),policy);
+            } catch(const std::exception&) {peer.reply("404 Not Found",mime,"{}");}
+        }
         else if(path=="/favicon.ico") peer.reply("204 No Content","image/x-icon","");
         else peer.reply("404 Not Found",mime,"{}");
     }

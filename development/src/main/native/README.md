@@ -164,3 +164,11 @@ Use `--skeleton` to load the Havok view, optionally with `--hkx`. Without
 an override, the viewer looks for the same filename with .hkx extension.
 The ragdoll status distinguishes a mapped rig, missing data and a read error.
 Capsules carry their source blocks and local endpoints. Topology is fixed.
+
+### SDK v1
+
+`Morphbench addon plugin.zip` validates a package without executing its contents.
+Repeat `--addon plugin.zip` on `serve` to load local packages in memory for
+one session. Each browser frame uses a generation-bound URL derived from
+the ZIP digest. Only declared browser asset types are accepted. Files are
+served from memory with a per-package sandbox policy.

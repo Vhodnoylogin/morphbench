@@ -11,6 +11,8 @@ from morphbench.common.i18n import use, t
 
 folder=Path(sys.argv[1])
 folder.mkdir(exist_ok=True,parents=True)
+sdk=Path(__file__).resolve().parents[1]/"application/web/addon-sdk.js"
+(folder/"addon-sdk.js").write_bytes(sdk.read_bytes())
 for language in ("en","ru"):
     page=WebPage(MorphBench())
     use(language)

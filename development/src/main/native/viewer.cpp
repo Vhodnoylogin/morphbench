@@ -114,6 +114,7 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
         triName=filename(tri);
         kind="TRIP";
     }
+    json identities=json::object(),channels=json::object();
     std::set<string> names,bones,morphs;
     size_t count=0;
     for(auto* shape:file.GetShapes()) {
@@ -129,6 +130,12 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
         std::vector<Triangle> faces;
         for(auto& t:tris) faces.push_back({t.p1,t.p2,t.p3});
         auto topology=Topology::build(base,faces);
+        if(!tri.empty()) {
+            static_assert(sizeof(Point)==12 && sizeof(Triangle)==12);
+            identities[name]={{"vertices",base.size()},{"triangles",faces.size()},{"block",file.GetBlockID(shape)},
+                {"positions",sha256(std::as_bytes(std::span(base)))},{"topology",sha256(std::as_bytes(std::span(faces)))}};
+            channels[name]=json::array();
+        }
         bool compact=base.size()<65536;
         static_assert(sizeof(nifly::Triangle)==6);
         json row={{"name",name},{"vertices",encode(base)},{"vertexCount",base.size()},
@@ -162,6 +169,7 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
         data["shapes"].push_back(std::move(row));
         data["targets"]["shapes"].push_back(target(name,base));
         for(auto& group:fields) if(group.name==name) for(auto& f:group.fields) {
+            channels[name].push_back(f.name);
             morphs.insert(f.name);
             if(compact) field_data<uint16_t>(data,name,f,base,topology);
             else field_data<uint32_t>(data,name,f,base,topology);
@@ -170,6 +178,8 @@ json payload(const std::filesystem::path& assets,const std::filesystem::path& ni
     if(!tri.empty() && morphs.empty()) throw std::invalid_argument("no matching morph shapes");
     auto& shapes=data.at("shapes");
     std::sort(shapes.begin(),shapes.end(),[](const json& a,const json& b){return a.at("name")<b.at("name");});
+    if(!tri.empty()) data["fieldSource"]={{"fields",channels},{"identity",{{"format","morphbench.fields"},
+        {"version",1},{"basis","built"},{"sources",data["morphSource"]},{"shapes",identities}}}};
     data["morphs"]=morphs;
     data["names"]["nif"]=filename(nif);
     data["names"]["tri"]=triName;

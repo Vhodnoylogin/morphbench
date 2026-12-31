@@ -9,6 +9,7 @@ from base64 import b64decode
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"main/application"))
 from morphbench import MorphBench
+from morphbench.morphs.fields import preview_source
 from morphbench.gui.web import WebPage
 
 exe,mo=[Path(p).resolve() for p in sys.argv[1:]]
@@ -33,6 +34,7 @@ for mod,stem in (("NeverNude","femalebody"),("NeverNude","malebody"),("CLAW Neve
             subprocess.run([exe,"web",nif,"--tri",tri,"--out",out],check=True)
             html=out.read_text(encoding="utf-8")
             data=json.loads(html.split('id="mb-data"',1)[1].split(">",1)[1].split("</script>",1)[0])
+        assert data["fieldSource"] == preview_source(bench.model,bench.morph_set)
         assert data["morphSource"]==ref["morphSource"]
         assert data["fileVisibility"]["counts"]==ref["fileVisibility"]["counts"]
         assert data["fileVisibility"]["shapes"]==ref["fileVisibility"]["shapes"]

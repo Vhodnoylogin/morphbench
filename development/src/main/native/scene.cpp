@@ -120,17 +120,23 @@ json file_visibility(NifFile& file) {
     return {{"scope","nif-file"},{"runtimeEvaluated",false},{"respectFileVisibility",false},
             {"showFileHidden",false},{"complete",!unknown},{"counts",counts},{"shapes",std::move(rows)}};
 }
+json describe_graph(NifFile& file) {
+    Graph graph(file);
+    json mesh={{"nodes",json::array()},{"shapes",json::array()}};
+    for(auto* node:file.GetNodes()) mesh["nodes"].push_back(graph.describe(node));
+    for(auto* shape:file.GetShapes()) mesh["shapes"].push_back(graph.describe(shape));
+    return mesh;
+}
 json read_bodies(NifFile&,json&);
 json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies) {
     NifFile file;
     auto input = read_input(path);
     std::istringstream stream(std::move(input.bytes), std::ios::binary);
     if (file.Load(stream) != 0) throw std::runtime_error("Unable to load NIF");
-    Graph graph(file);
-    auto nodes = json::array(), shapes = json::array();
-    for (auto* node : file.GetNodes()) nodes.push_back(graph.describe(node));
+    auto result=describe_graph(file);
+    size_t index=0;
     for (auto* shape : file.GetShapes()) {
-        auto info = graph.describe(shape);
+        auto& info=result.at("shapes").at(index++);
         auto* verts = file.GetVertsForShape(shape);
         if (!verts || verts->size() != shape->GetNumVertices())
             throw std::runtime_error("Incomplete vertex data");
@@ -146,12 +152,10 @@ json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies)
             info["bounds"] = {{"min", {lo.x, lo.y, lo.z}}, {"max", {hi.x, hi.y, hi.z}}};
         }
         info["bones"] = palette(file, shape, weights);
-        shapes.push_back(std::move(info));
     }
-    json result{{"insideMo2", inside_mo2()}, {"nifSha256", input.sha256}};
+    result["insideMo2"]=inside_mo2();
+    result["nifSha256"]=input.sha256;
     if (bodies) result["bodies"]=read_bodies(file,result["bumper"]);
-    result["nodes"] = std::move(nodes);
-    result["shapes"] = std::move(shapes);
     return result;
 }
 }

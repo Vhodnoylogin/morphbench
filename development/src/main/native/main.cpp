@@ -81,8 +81,7 @@ int wmain(int argc, wchar_t** argv) {
                 mb::serve(assets,models,port,{},{},packages,store);
                 return 0;
             }
-            auto data=mb::payload(assets,argv[2],tri);
-            mb::attach_slots(data,skeleton,slots,mapping);
+            auto data=mb::payload(assets,mb::Model{"",argv[2],tri,skeleton,slots,mapping});
             if(out.empty()) return (std::cout<<data.dump()<<std::endl)?0:1;
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
             return 0;

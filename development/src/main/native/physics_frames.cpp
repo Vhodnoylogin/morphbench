@@ -61,7 +61,7 @@ struct Attached {
     json parents=json::object();
     std::string binding;
 };
-Attached attachments(const json& scene,const Frames& base,const json& mesh,const std::filesystem::path& source) {
+Attached mount_nodes(const json& scene,const Frames& base,const json& mesh) {
     Attached result;
     if(mesh.is_null()) return result;
     std::map<unsigned,const json*> blocks;
@@ -77,12 +77,6 @@ Attached attachments(const json& scene,const Frames& base,const json& mesh,const
             result.binding=entry.at("value").get<std::string>();
         }
     }
-    auto binding=fold(result.binding);
-    std::replace(binding.begin(),binding.end(),'\\','/');
-    auto file=fold(source.generic_string());
-    if(!binding.starts_with("skse/plugins/") || binding.find("..")!=std::string::npos ||
-       !binding.ends_with(".xml") || !(file==binding || file.ends_with("/"+binding)))
-        throw std::invalid_argument("XML differs from mesh binding path");
     result.frames=base;
     for(auto& n:mesh.at("nodes")) {
         auto name=n.at("name").get<std::string>();
@@ -104,6 +98,17 @@ Attached attachments(const json& scene,const Frames& base,const json& mesh,const
             result.parents[name]={{"parent",parent},{"block",n.at("block")}};
         } catch(const std::invalid_argument&) { continue; }
     }
+    return result;
+}
+Attached attachments(const json& scene,const Frames& base,const json& mesh,const std::filesystem::path& source) {
+    if(mesh.is_null()) return {};
+    auto result=mount_nodes(scene,base,mesh);
+    auto binding=fold(result.binding);
+    std::replace(binding.begin(),binding.end(),'\\','/');
+    auto file=fold(source.generic_string());
+    if(!binding.starts_with("skse/plugins/") || binding.find("..")!=std::string::npos ||
+       !binding.ends_with(".xml") || !(file==binding || file.ends_with("/"+binding)))
+        throw std::invalid_argument("XML differs from mesh binding path");
     return result;
 }
 json joint(const Frames& frames,const json& req) {
@@ -284,5 +289,57 @@ nlohmann::json skeleton_nodes(const nlohmann::json& scene) {
     return {{"space","scene"},{"sourceSha256",scene.at("nifSha256")},{"nodeMatrices",matrices},
         {"parents",parents},{"nodes",nodes},{"ambiguousNames",ambiguous},{"unresolved",unresolved},
         {"reflectedNames",reflected},{"issues",json::array()}};
+}
+}
+
+namespace mb {
+void mesh_guides(json& data,const json& mesh) {
+    auto& physics=data["physics"];
+    auto& paths=physics["nifFsmpBindings"]=json::array();
+    auto& body=data["morphBinding"]["bodyTri"]=json::array();
+    std::map<std::string,std::map<std::string,std::string>> declarations;
+    for(auto key:{"nodes","shapes"}) for(auto& n:mesh.at(key)) for(auto& entry:n.at("strings")) {
+        if(entry.at("key")=="BODYTRI") body.push_back(entry.at("value"));
+        if(entry.at("key")!="HDT Skinned Mesh Physics Object") continue;
+        auto path=entry.at("value").get<std::string>();
+        paths.push_back(path);
+        auto normalized=fold(path);
+        std::replace(normalized.begin(),normalized.end(),'\\','/');
+        declarations[normalized.substr(normalized.rfind('/')+1)][normalized]=path;
+    }
+    if(paths.empty()) return;
+    auto bindings=json::object(),frames=json::object();
+    for(auto& [name,variants]:declarations) if(!name.empty() && variants.size()==1)
+        bindings[name]=variants.begin()->second;
+    auto& source=data["fsmpMeshSource"];
+    source={{"identity",physics.at("nifIdentity")},{"bindings",bindings},{"sha256",data.at("morphSource").at("nifSha256")}};
+    std::set<std::string> reserved;
+    for(auto& shape:mesh.at("shapes")) reserved.insert(fold(shape.at("name")));
+    Frames base;
+    json scene={{"nodes",json::array()}};
+    if(data.contains("skeletonNodes") && data.at("skeletonNodes").is_object()) {
+        auto& nodes=data.at("skeletonNodes");
+        scene["nodes"]=nodes.at("nodes");
+        for(auto& n:scene.at("nodes")) reserved.insert(fold(n.at("name")));
+        for(auto& [name,f]:data.at("fsmpReference").at("frames").items()) {
+            if(!nodes.at("nodeMatrices").contains(name)) continue;
+            base.emplace(name,State{nodes.at("nodeMatrices").at(name).get<Matrix>(),f.at("matrix").get<Matrix>(),
+                                     f.at("root"),false,f.at("affected")});
+        }
+    }
+    Attached extra;
+    if(!base.empty() && paths.size()==1) extra=mount_nodes(scene,base,mesh);
+    auto rest=resolve(mesh,{});
+    for(auto& n:mesh.at("nodes")) {
+        auto name=n.at("name").get<std::string>();
+        if(!rest.contains(name) || reserved.contains(fold(name))) continue;
+        auto& row=frames[name];
+        row={{"source","mesh"},{"block",n.at("block")},{"matrix",rest.at(name).rest}};
+        if(!extra.parents.contains(name)) continue;
+        auto& f=extra.frames.at(name);
+        row["attachment"]={{"parent",extra.parents.at(name).at("parent")},{"rest",f.rest},
+            {"setup",{{"root",f.root},{"local","mesh"},{"affected",f.affected},{"matrix",f.setup}}}};
+    }
+    source["frames"]=std::move(frames);
 }
 }

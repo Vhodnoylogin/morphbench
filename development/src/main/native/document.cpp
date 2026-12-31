@@ -1,5 +1,6 @@
 #include <set>
 #include "config_fields.hpp"
+#include "ppb.hpp"
 #include "physics_frames.hpp"
 #include "cbpc.hpp"
 #include <charconv>
@@ -110,7 +111,7 @@ json import_document(const json& input) {
     const auto& text=input.at("text").get_ref<const string&>();
     auto kind=input.at("kind").get<string>();
     bool xml=kind=="fsmp";
-    if((!xml && kind!="cbpc") || characters(text)>2000000 || text.find('\0')!=string::npos)
+    if((!xml && kind!="cbpc" && kind!="ppb") || characters(text)>2000000 || text.find('\0')!=string::npos)
         throw std::invalid_argument("invalid physics source");
     json doc={{"kind",kind},{"text",text},{"fields",json::array()},{"records",json::array()},
               {"warnings",json::array()},{"groups",json::array()}};
@@ -121,6 +122,10 @@ json import_document(const json& input) {
            std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32 || c==127;}))
             throw std::invalid_argument("invalid source name");
         doc["sourceName"]=name;
+    }
+    if(kind=="ppb") {
+        ppb_document(doc);
+        return {{"document",std::move(doc)}};
     }
     auto source=config_fields({text,{}},xml);
     if(source.at("fields").size()>20000) throw std::length_error("field count");

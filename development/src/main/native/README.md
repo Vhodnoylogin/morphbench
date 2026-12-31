@@ -2,13 +2,15 @@
 
 The Windows x64 prototype links [nifly](https://github.com/ousnius/nifly)
 (GPL-3.0) for NIF parsing and uses [nlohmann/json](https://github.com/nlohmann/json)
-(MIT) to serialize diagnostics. The two upstream projects are build inputs,
+(MIT) to serialize diagnostics. [miniz 3.1.2](https://github.com/richgel999/miniz/tree/77d0dce8627735138c51770d1799a1ef48f2117d)
+(MIT) reads stored and Deflate SDK v1 ZIP assets in memory. These are build inputs,
 not installed Python packages. Preserve their license notices and provide
 the corresponding pinned source with any binary distribution.
 
 From the repository root, using x64 MSVC and CMake:
 
 ```powershell
+git clone --branch 3.1.2 --depth 1 https://github.com/richgel999/miniz.git target/native-deps/miniz
 git clone https://github.com/ousnius/nifly.git target/native-deps/nifly
 git -C target/native-deps/nifly checkout --detach c90c8e9c83715c538c41822271b49f9ae5eb0702
 New-Item -ItemType Directory target/native-deps/nlohmann -Force

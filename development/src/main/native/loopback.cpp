@@ -1,4 +1,4 @@
-#include "addon.hpp"
+#include "addon_store.hpp"
 #include <charconv>
 #define NOMINMAX
 #include <winsock2.h>
@@ -90,12 +90,13 @@ string route(const Socket& peer,const string& host,string& body) {
         return {};
     body=buffer.substr(boundary+4);
     if(!post) return body.empty() && !headers.contains("content-length")?path:string{};
-    if(headers["origin"]!="http://"+host || lower(headers["content-type"])!="application/json") return {};
+    bool upload=path=="/api/addons/install" || path=="/api/addons/update";
+    if(headers["origin"]!="http://"+host || lower(headers["content-type"])!=(upload?"application/zip":"application/json")) return {};
     const auto& length=headers["content-length"];
     size_t size=0;
     auto end=length.data()+length.size();
     auto parsed=std::from_chars(length.data(),end,size);
-    if(parsed.ec!=std::errc() || parsed.ptr!=end || !size || size>8388608 || body.size()>size) return {};
+    if(parsed.ec!=std::errc() || parsed.ptr!=end || !size || size>(upload?16777216u:8388608u) || body.size()>size) return {};
     while(body.size()<size) {
         if(GetTickCount64()-start>=10000) return {};
         char chunk[8192];
@@ -107,7 +108,7 @@ string route(const Socket& peer,const string& host,string& body) {
 }
 }
 void serve(const std::filesystem::path& assets,const std::vector<Model>& models,unsigned short port,
-           std::stop_token stop,std::function<void(unsigned short)> ready,const std::vector<std::filesystem::path>& packages) {
+           std::stop_token stop,std::function<void(unsigned short)> ready,const std::vector<std::filesystem::path>& packages,const std::filesystem::path& store) {
     Winsock app;
     Socket listener{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
     sockaddr_in address{};
@@ -122,16 +123,8 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
        || getsockname(listener.fd,reinterpret_cast<sockaddr*>(&address),&len))
         throw std::runtime_error("cannot bind loopback listener");
     string host="127.0.0.1:"+std::to_string(ntohs(address.sin_port));
-    std::map<string,Addon> plugins;
-    json registry={{"addons",json::array()},{"discoveryErrors",json::array()}};
-    string sdk;
-    if(!packages.empty()) sdk=read_input(assets.parent_path()/"addon-sdk.js").bytes;
-    for(auto& package:packages) {
-        auto plugin=read_addon(read_input(package));
-        auto id=plugin.meta.at("id").get<string>();
-        registry["addons"].push_back(plugin.meta);
-        if(!plugins.emplace(id,std::move(plugin)).second) throw std::invalid_argument("duplicate plugin");
-    }
+    AddonStore plugins(store.empty()?assets.parent_path().parent_path()/"plugins":store,packages);
+    auto sdk=read_input(assets.parent_path()/"addon-sdk.js").bytes;
     json entries=json::array();
     for(auto& m:models) {
         auto slash=m.name.rfind('/');
@@ -173,6 +166,16 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
         catch(const std::invalid_argument&) {peer.reply("400 Bad Request",mime,"{}"); continue;}
         if(path.empty()) peer.reply("403 Forbidden",mime,"{}");
         else if(!body.empty()) {
+            if(path=="/api/addons/install" || path=="/api/addons/update" || path=="/api/addons/enabled") {
+                try {
+                    auto result=path=="/api/addons/enabled"?plugins.toggle(json::parse(body)):
+                        plugins.upload(std::move(body),path=="/api/addons/update");
+                    peer.reply("200 OK",mime,result.dump());
+                } catch(const std::exception&) {
+                    peer.reply("422 Unprocessable Content",mime,R"({"error":"Check package, disabled state and registry permissions"})");
+                }
+                continue;
+            }
             if(path=="/api/physics/import") {
                 try {peer.reply("200 OK",mime,import_document(json::parse(body)).dump());}
                 catch(const std::exception&) {peer.reply("422 Unprocessable Content",mime,R"({"error":"Invalid physics document"})");}
@@ -203,14 +206,14 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
         }
         else if(path=="/api/catalog") peer.reply("200 OK",mime,entries.dump());
         else if(path=="/api/environment") peer.reply("200 OK",mime,env.dump());
-        else if(path=="/api/addons") peer.reply("200 OK",mime,registry.dump());
+        else if(path=="/api/addons") peer.reply("200 OK",mime,plugins.list().dump());
         else if(path=="/web/addon-sdk.js" && !sdk.empty())
             peer.reply("200 OK","application/javascript",sdk,"default-src 'none'; sandbox");
         else if(path.starts_with("/addon-assets/")) {
             try {
                 const auto pos=path.find('/',14);
                 auto id=path.substr(14,pos-14);
-                auto& addon=plugins.at(id);
+                auto& addon=plugins.enabled(id);
                 auto prefix="/addon-assets/"+id+"/"+addon.meta.at("generation").get<string>()+"/";
                 if(!path.starts_with(prefix)) throw std::invalid_argument("generation");
                 auto key=path.substr(prefix.size());

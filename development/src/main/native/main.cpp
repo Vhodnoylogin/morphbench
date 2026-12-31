@@ -46,7 +46,7 @@ int wmain(int argc, wchar_t** argv) {
             std::vector<std::filesystem::path> packages;
             bool ru=false;
             unsigned short port=0;
-            std::filesystem::path tri,out,options,manifest,skeleton,slots,mapping;
+            std::filesystem::path tri,out,options,manifest,skeleton,slots,mapping,store;
             for(int i=3;i<argc;++i) {
                 std::wstring_view arg=argv[i];
                 if(arg==L"--tri" && tri.empty() && i+1<argc) tri=argv[++i];
@@ -54,6 +54,7 @@ int wmain(int argc, wchar_t** argv) {
                 else if(arg==L"--skeleton" && cmd!=L"png" && skeleton.empty() && i+1<argc) skeleton=argv[++i];
                 else if(arg==L"--hkx" && cmd!=L"png" && mapping.empty() && i+1<argc) mapping=argv[++i];
                 else if(arg==L"--slots" && cmd!=L"png" && slots.empty() && i+1<argc) slots=argv[++i];
+                else if(arg==L"--addon-store" && cmd==L"serve" && store.empty() && i+1<argc) store=argv[++i];
                 else if(arg==L"--addon" && cmd==L"serve" && i+1<argc) packages.emplace_back(argv[++i]);
                 else if(arg==L"--catalog" && cmd==L"serve" && manifest.empty() && i+1<argc) manifest=argv[++i];
                 else if(arg==L"--port" && cmd==L"serve" && i+1<argc) {
@@ -77,7 +78,7 @@ int wmain(int argc, wchar_t** argv) {
                 models.front().skeleton=skeleton;
                 models.front().slots=slots;
                 models.front().hkx=mapping;
-                mb::serve(assets,models,port,{},{},packages);
+                mb::serve(assets,models,port,{},{},packages,store);
                 return 0;
             }
             auto data=mb::payload(assets,argv[2],tri);

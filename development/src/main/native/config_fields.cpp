@@ -1,6 +1,6 @@
 #include "config_fields.hpp"
 #include "cbpc.hpp"
-#include "ppb.hpp"
+#include "physics/ppb/tuning.hpp"
 #include <charconv>
 #include <cmath>
 #include <map>

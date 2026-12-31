@@ -1,4 +1,4 @@
-#include "ppb.hpp"
+#include "tuning.hpp"
 #include <charconv>
 #include <cmath>
 #include <set>
@@ -20,9 +20,12 @@ std::optional<double> number(View token) {
        std::abs(v)>std::numeric_limits<float>::max() || (v!=0 && float(v)==0)) return {};
     return v;
 }
-const std::set<View> controls={"capMirrorL","capMirrorComputedTol","capAutoFit","pelvisFollow",
-    "bodyFollowThighTop","bodyFollowWaist","bodyFollowShoulder","rigWorld","rigWorldRoom",
-    "rigWorldPlayerBody","pcwOthers","pcwCreatures","pcwOne"};
+bool control(View key) {
+    // Recorded in the source, but not part of the private-world defaults.
+    if(key=="pcwOne") return true;
+    for(auto [name,initial]:ppb_defaults) if(name==key) return true;
+    return false;
+}
 bool candidate(View key) {
     if(!key.starts_with("cap")) return false;
     for(auto end:{"Enable","AX","AY","AZ","BX","BY","BZ","R"})
@@ -43,7 +46,7 @@ std::vector<Assignment> ppb_scan(View text) {
         if(start==View::npos) continue;
         auto split=std::min(line.size(),line.find_first_of(space,start));
         auto key=line.substr(start,split-start);
-        if(!controls.contains(key) && !candidate(key) && !(lineNo==1 && key.starts_with("\xef\xbb\xbf"))) continue;
+        if(!control(key) && !candidate(key) && !(lineNo==1 && key.starts_with("\xef\xbb\xbf"))) continue;
         auto begin=std::min(line.size(),line.find_first_not_of(space,split));
         auto last=std::min(line.size(),line.find_first_of(" \t\v\f\r#;",begin));
         auto cap=ppb_key(key);
@@ -78,7 +81,7 @@ void ppb_document(json& doc) {
         auto end=ch+row.end-row.begin;
         string key(row.key);
         if(!row.capsule) {
-            if(controls.contains(key)) {
+            if(control(key)) {
                 auto& item=settings[key];
                 if(row.value) item={{"value",*row.value},{"line",row.line},{"start",ch},{"end",end},
                     {"editable",false},{"ambiguous",item.is_object() && item.value("ambiguous",false)}};

@@ -5,6 +5,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include "export.hpp"
+#include "physics/ppb/settings.hpp"
+#include "physics/ppb/tuning.hpp"
 #include "config_fields.hpp"
 #include <iostream>
 
@@ -16,6 +18,7 @@ int usage() {
                  "       Morphbench cbpc skeleton.nif config.txt weight [--out new.json]\n"
                  "       Morphbench export-ppb skeleton.nif --bone name --out new.txt\n"
                  "       Morphbench export-fsmp|export-cbpc chains.json --out new-file\n"
+                 "       Morphbench ppb-settings profile.json\n"
                  "       Morphbench ppb-fields tuning.txt | edit-ppb tuning.txt changes.json --out new.txt\n"
                  "       Morphbench config-fields source.xml|source.txt [--out new.json]\n"
                  "       Morphbench edit-config source.xml|source.txt changes.json --out new-file\n"
@@ -86,6 +89,13 @@ int wmain(int argc, wchar_t** argv) {
             auto data=mb::payload(assets,mb::Model{"",argv[2],tri,skeleton,slots,mapping});
             if(out.empty()) return (std::cout<<data.dump()<<std::endl)?0:1;
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
+            return 0;
+        }
+        if(cmd==L"ppb-settings" && argc==3) {
+            auto profile=nlohmann::json::parse(mb::read_input(argv[2]).bytes);
+            auto source=mb::import_document({{"kind","ppb"},{"text",profile.at("tuning")}});
+            std::cout<<mb::PpbSettings::resolve(source.at("document").at("controls"),
+                profile.at("settings"),profile.at("choices")).dump()<<std::endl;
             return 0;
         }
         if(cmd==L"export-ppb") {

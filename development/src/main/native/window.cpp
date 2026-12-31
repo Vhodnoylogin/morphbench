@@ -68,7 +68,7 @@ struct Window {
             return;
         }
         port=static_cast<unsigned short>(std::stoi(number));
-        Model model{"",value(0),value(1),value(2),value(3)};
+        Model model{"",value(0),value(1),value(2),value(3),{}};
         auto name=model.nif.filename().u8string();
         model.name.assign(name.begin(),name.end());
         EnableWindow(start,FALSE);

@@ -120,7 +120,7 @@ json file_visibility(NifFile& file) {
     return {{"scope","nif-file"},{"runtimeEvaluated",false},{"respectFileVisibility",false},
             {"showFileHidden",false},{"complete",!unknown},{"counts",counts},{"shapes",std::move(rows)}};
 }
-json read_bodies(NifFile&);
+json read_bodies(NifFile&,json&);
 json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies) {
     NifFile file;
     auto input = read_input(path);
@@ -149,7 +149,7 @@ json inspect_scene(const std::filesystem::path& path, bool weights, bool bodies)
         shapes.push_back(std::move(info));
     }
     json result{{"insideMo2", inside_mo2()}, {"nifSha256", input.sha256}};
-    if (bodies) result["bodies"]=read_bodies(file);
+    if (bodies) result["bodies"]=read_bodies(file,result["bumper"]);
     result["nodes"] = std::move(nodes);
     result["shapes"] = std::move(shapes);
     return result;

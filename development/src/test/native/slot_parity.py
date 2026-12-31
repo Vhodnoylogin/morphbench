@@ -28,6 +28,19 @@ for edition in ("se", "vr"):
         subprocess.run(cmd, check=True)
         data = json.loads(out.read_bytes())
         out.unlink()
+        assert data["summary"]["ragdoll"]["state"] == bench.summary()["ragdoll"]["state"]
+        editor = data["colliderEditor"]
+        expected = bench.collider_editor_payload()
+        assert bool(data["colliders"]["bumper"]) == bool(bench.rig.bumper)
+        assert len(editor["capsules"]) == len(expected["capsules"]) > 0
+        for cap in expected["capsules"]:
+            actual = next(a for a in editor["capsules"] if a["sourceBlock"] == cap["sourceBlock"])
+            for key in ("bone","index","kind","shapeKind","material","editable"):
+                assert actual[key] == cap[key], (key, actual[key], cap[key])
+            for key in ("p1","p2","radius"):
+                np.testing.assert_allclose(actual[key], cap[key], atol=2e-4, rtol=0)
+            np.testing.assert_allclose(editor["bodyMatrices"][cap["bone"]],
+                                       expected["bodyMatrices"][cap["bone"]], atol=2e-4, rtol=0)
         nodes = data["skeletonNodes"]
         for key in ("sourceSha256","parents","nodes","ambiguousNames","unresolved","reflectedNames"):
             assert nodes[key] == ref[key], key

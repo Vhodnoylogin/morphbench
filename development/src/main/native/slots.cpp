@@ -23,17 +23,26 @@ double uniform(const Matrix& m,double tolerance,bool rotation) {
     return s;
 }
 }
-void attach_slots(json& data,const std::filesystem::path& skeleton,const std::filesystem::path& project) {
+void project_bodies(json&,json,const std::filesystem::path&);
+void attach_slots(json& data,const std::filesystem::path& skeleton,const std::filesystem::path& project,const std::filesystem::path& mapping) {
     if(skeleton.empty()) {
-        if(!project.empty()) throw std::invalid_argument("placements require skeleton");
+        if(!project.empty() || !mapping.empty()) throw std::invalid_argument("missing skeleton");
         return;
     }
-    auto nodes=skeleton_nodes(inspect_scene(skeleton,false));
+    auto scene=inspect_scene(skeleton,false,true);
+    auto nodes=skeleton_nodes(scene);
     auto file=skeleton.filename().u8string();
     data["names"]["skeleton"]=data["summary"]["skeleton"]=std::string(file.begin(),file.end());
     auto& state=data.at("slots");
     auto& anchors=state["anchors"]=nodes.at("nodeMatrices");
     data["skeletonNodes"]=std::move(nodes);
+    auto hkx=mapping;
+    if(hkx.empty()) {
+        auto sibling=skeleton;
+        sibling.replace_extension(".hkx");
+        if(std::filesystem::is_regular_file(sibling)) hkx=sibling;
+    }
+    project_bodies(data,std::move(scene),hkx);
     if(project.empty()) return;
     auto input=json::parse(read_input(project).bytes);
     auto rows=input.at("placements");

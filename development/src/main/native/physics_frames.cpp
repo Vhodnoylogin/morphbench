@@ -221,6 +221,7 @@ json havok(json scene,const Input* mapping) {
         auto rig=hkx::read(mapping->bytes);
         for (auto& entry:rig.mappings) offsets[rig.animation[entry.animation].name]=entry.offset;
         scene["hkxSha256"]=mapping->sha256;
+        scene["mappingCount"]=rig.mappings.size();
     }
     for (auto& row:scene.at("bodies")) {
         auto name=row.at("node").get<std::string>();

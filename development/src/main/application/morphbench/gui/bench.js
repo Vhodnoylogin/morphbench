@@ -30,9 +30,10 @@ class BenchMirror {
     // Capsules exist only when a skeleton is open: the bodies in pieces, one per bone, and the
     // bumper apart. They are unpacked and given their normals once - sliders never touch them.
     const raw = data.colliders || null;
+    const unpack = (b, name, bone) => b.matrix ? editorCapsuleMesh(b, b.matrix, data.settings.colliderSegments) : new ColliderMesh(name, b, bone);
     this._colliderMeshes = raw
-      ? raw.bodies.map((b) => new ColliderMesh("colliders:" + b.bone, b, b.bone)) : null;
-    this._bumperMesh = raw && raw.bumper ? new ColliderMesh("colliders:bumper", raw.bumper) : null;
+      ? raw.bodies.map((b) => unpack(b, "colliders:" + b.bone, b.bone)) : null;
+    this._bumperMesh = raw && raw.bumper ? unpack(raw.bumper, "colliders:bumper") : null;
     this.view = new ViewMirror(data.settings, data.presets, data.view);
     this._indexedRows=this._visibilityIndex=null;
     this._fileVisibility = data.fileVisibility || {source:this.summary?this.summary.nif:null,scope:"nif-file",runtimeEvaluated:false,complete:false,shapes:[]};

@@ -29,16 +29,22 @@ json leaf(NiHeader& h,uint32_t block) {
     return item;
 }
 }
-json read_bodies(NifFile& file) {
+json read_bodies(NifFile& file,json& bumper) {
     auto& h=file.GetHeader();
     auto out=json::array();
     for (auto* node:file.GetNodes()) {
         auto* obj=h.GetBlock<bhkNiCollisionObject>(node->collisionRef.index);
         if (!obj) continue;
         auto* body=h.GetBlock<bhkRigidBody>(obj->bodyRef.index);
-        if (!body) continue;
+        if (!body) {
+            if(auto* phantom=h.GetBlock<bhkSimpleShapePhantom>(obj->bodyRef.index))
+                bumper={{"bone",node->name.get()},{"shape",leaf(h,phantom->shapeRef.index)}};
+            continue;
+        }
         auto root=body->shapeRef.index;
-        json row={{"node",node->name.get()},{"nodeBlock",file.GetBlockID(node)},
+        auto* shape=h.GetBlock<bhkShape>(root);
+        json row={{"kind",body->GetBlockName()},{"shapeKind",shape?shape->GetBlockName():"unknown"},
+                  {"node",node->name.get()},{"nodeBlock",file.GetBlockID(node)},
                   {"body",obj->bodyRef.index},{"root",root},{"children",json::array()},{"shapes",json::array()}};
         if (auto* list=h.GetBlock<bhkListShape>(root)) {
             for(auto& child:list->subShapeRefs) {

@@ -40,12 +40,13 @@ int wmain(int argc, wchar_t** argv) {
             if (!len || len>=32768) throw std::runtime_error("missing application path");
             bool ru=false;
             unsigned short port=0;
-            std::filesystem::path tri,out,options,manifest,skeleton,slots;
+            std::filesystem::path tri,out,options,manifest,skeleton,slots,mapping;
             for(int i=3;i<argc;++i) {
                 std::wstring_view arg=argv[i];
                 if(arg==L"--tri" && tri.empty() && i+1<argc) tri=argv[++i];
                 else if(arg==L"--out" && out.empty() && i+1<argc) out=argv[++i];
                 else if(arg==L"--skeleton" && cmd!=L"png" && skeleton.empty() && i+1<argc) skeleton=argv[++i];
+                else if(arg==L"--hkx" && cmd!=L"png" && mapping.empty() && i+1<argc) mapping=argv[++i];
                 else if(arg==L"--slots" && cmd!=L"png" && slots.empty() && i+1<argc) slots=argv[++i];
                 else if(arg==L"--catalog" && cmd==L"serve" && manifest.empty() && i+1<argc) manifest=argv[++i];
                 else if(arg==L"--port" && cmd==L"serve" && i+1<argc) {
@@ -68,11 +69,12 @@ int wmain(int argc, wchar_t** argv) {
                 auto models=mb::catalog(argv[2],tri,manifest);
                 models.front().skeleton=skeleton;
                 models.front().slots=slots;
+                models.front().hkx=mapping;
                 mb::serve(assets,models,port);
                 return 0;
             }
             auto data=mb::payload(assets,argv[2],tri);
-            mb::attach_slots(data,skeleton,slots);
+            mb::attach_slots(data,skeleton,slots,mapping);
             mb::write_new(out,cmd==L"web"?mb::viewer_html(assets,data):data.dump());
             return 0;
         }

@@ -157,3 +157,8 @@ optionally a TRI, skeleton and slots project, then start the session. Copy the
 displayed loopback address into the browser. Stop releases the port. Closing
 waits for the serving thread. For a hidden lifecycle check use
 `Morphbench window --check model.nif` (start, stop, reuse the same port, close).
+
+Use `--skeleton` to load the Havok view, optionally with `--hkx`. Without
+an override, the viewer looks for the same filename with .hkx extension.
+The ragdoll status distinguishes a mapped rig, missing data and a read error.
+Capsules carry their source blocks and local endpoints. Topology is fixed.

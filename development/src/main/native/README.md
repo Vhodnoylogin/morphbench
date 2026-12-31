@@ -149,3 +149,11 @@ entries. Preview requests leave the current model unchanged.
 `--slots placements.json` (the authored metadata and placements project).
 Catalog entries may likewise specify skeleton and slots. Anchors use the NIF
 node hierarchy. A missing anchor leaves the placement unavailable.
+
+### Windows session
+
+Run Morphbench.exe without arguments or use `Morphbench window`. Select a NIF,
+optionally a TRI, skeleton and slots project, then start the session. Copy the
+displayed loopback address into the browser. Stop releases the port. Closing
+waits for the serving thread. For a hidden lifecycle check use
+`Morphbench window --check model.nif` (start, stop, reuse the same port, close).

@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include <winsock2.h>
 #include <windows.h>
-#include "viewer.hpp"
+#include "session.hpp"
 #include <iostream>
 #include <sstream>
 #include <algorithm>
@@ -74,7 +74,8 @@ string route(const Socket& peer,const string& host) {
     return path;
 }
 }
-void serve(const std::filesystem::path& assets,const std::vector<Model>& models,unsigned short port) {
+void serve(const std::filesystem::path& assets,const std::vector<Model>& models,unsigned short port,
+           std::stop_token stop,std::function<void(unsigned short)> ready) {
     Winsock app;
     Socket listener{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
     sockaddr_in address{};
@@ -106,8 +107,15 @@ void serve(const std::filesystem::path& assets,const std::vector<Model>& models,
     };
     auto data=load(models.at(0));
     auto current=models.front().name;
-    std::cout<<"http://"<<host<<"/"<<std::endl;
-    for(;;) {
+    if(ready) ready(ntohs(address.sin_port));
+    else std::cout<<"http://"<<host<<"/"<<std::endl;
+    while(!stop.stop_requested()) {
+        fd_set incoming{};
+        FD_SET(listener.fd,&incoming);
+        timeval wait{0,150000};
+        int count=select(0,&incoming,nullptr,nullptr,&wait);
+        if(count==SOCKET_ERROR) throw std::runtime_error("listener wait failed");
+        if(!count) continue;
         Socket peer{accept(listener.fd,nullptr,nullptr)};
         if(peer.fd==INVALID_SOCKET) throw std::runtime_error("accept failed");
         DWORD timeout=3000;
